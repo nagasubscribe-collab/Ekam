@@ -419,6 +419,7 @@ The `/docs` folder is a **zero-build GitHub Pages documentation site** (search, 
 - [**Tutorial 4: 3-Layer Testing Pyramid**](docs/tutorials/04-testing-pyramid.md) — `StoreTestHarness`, BDD `EkamComposeRobot`, Android Studio Journeys
 - [**Tutorial 5: Customizing All 15 Platform Ports**](docs/tutorials/05-customizing-platform-ports.md) — Drop-in recipes for Firebase, LaunchDarkly, Statsig, Ktor, Sentry, Play Core & Gemini Nano
 - [**Tutorial 6: Gradle Plugins, BOM & Catalog**](docs/tutorials/06-gradle-bom-and-publishing.md) — Multi-module setup & single-version upgrades
+- [**Tutorial 7: Dependency Injection (Hilt, Koin & Manual DI)**](docs/tutorials/07-dependency-injection.md) — Wire `EkamPlatform` & `EkamViewModel` with Hilt, Koin, or Manual DI
 - [**AI Coding Tools Guide**](docs/ai-tools/AI_CODING_TOOLS_GUIDE.md) — Setup & prompts for Claude Code, Antigravity, OpenCode, VS Code, Cursor & Android Studio
 - [`AGENTS.md`](AGENTS.md) · [`CLAUDE.md`](CLAUDE.md) · [`docs/MVI_FRAMEWORK_SPEC.md`](docs/MVI_FRAMEWORK_SPEC.md) · [`docs/llm/FEATURE_PLAYBOOK.md`](docs/llm/FEATURE_PLAYBOOK.md) · [`docs/llm/ANTI_PATTERNS.md`](docs/llm/ANTI_PATTERNS.md)
 

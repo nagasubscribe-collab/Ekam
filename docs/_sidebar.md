@@ -9,6 +9,7 @@
   - [4. 3-Layer Testing Pyramid](tutorials/04-testing-pyramid.md)
   - [5. Customizing All 15 Platform Ports](tutorials/05-customizing-platform-ports.md)
   - [6. Gradle Plugins, BOM & Catalog](tutorials/06-gradle-bom-and-publishing.md)
+  - [7. Dependency Injection (Hilt, Koin, Manual)](tutorials/07-dependency-injection.md)
 
 - **AI Coding Tools**
   - [Claude Code, Antigravity, OpenCode & VS Code](ai-tools/AI_CODING_TOOLS_GUIDE.md)

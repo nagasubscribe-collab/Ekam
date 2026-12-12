@@ -61,7 +61,8 @@ flowchart LR
 5. **[Tutorial 4: 3-Layer Testing Pyramid](tutorials/04-testing-pyramid.md)** — Combine millisecond `StoreTestHarness` tests, BDD `EkamComposeRobot` tests, and Android Studio `.journey.xml` flows.
 6. **[Tutorial 5: Customizing All 15 Platform Ports](tutorials/05-customizing-platform-ports.md)** — Swap any default port with Firebase, LaunchDarkly, Statsig, Sentry, Retrofit/Ktor, Play Core, or custom on-device AI.
 7. **[Tutorial 6: Gradle Plugins, BOM & Catalog](tutorials/06-gradle-bom-and-publishing.md)** — Publish and upgrade Ekam across multi-module or multi-repo apps in one version bump.
-8. **[AI Coding Tools Guide](ai-tools/AI_CODING_TOOLS_GUIDE.md)** — Supercharge Claude Code, Antigravity, OpenCode, VS Code, and Cursor with Ekam's built-in LLM pack.
+8. **[Tutorial 7: Dependency Injection (Hilt, Koin & Manual DI)](tutorials/07-dependency-injection.md)** — Wire `EkamPlatform` and `EkamViewModel` cleanly into Hilt, Koin, or zero-framework Manual DI.
+9. **[AI Coding Tools Guide](ai-tools/AI_CODING_TOOLS_GUIDE.md)** — Supercharge Claude Code, Antigravity, OpenCode, VS Code, and Cursor with Ekam's built-in LLM pack.
 
 ## Enabling GitHub Pages on Your Fork / Repo
 
