@@ -75,6 +75,18 @@ import com.ekam.mvi.platform.UpdateMode
 import com.ekam.mvi.platform.UpdateProgress
 import java.util.Locale
 
+/**
+ * Top-level Compose entry point for the RoastOps Specialty Coffee showcase feature.
+ *
+ * Collects [RoastOpsContract.State] lifecycle-safely via `collectState()`, handles one-shot
+ * snackbar effects via `CollectEffects`, intercepts system back navigation when on sub-steps,
+ * and routes between Catalog, Bean Detail, Cart, and Order Receipt views.
+ *
+ * @param holder Feature store holder providing parent and child stores.
+ * @param assets Drawable resources injected by the host application.
+ * @param snackbarHostState Shared [SnackbarHostState] for transient toast/snackbar feedback.
+ * @param modifier Optional [Modifier] applied to the root container.
+ */
 @Composable
 fun RoastOpsFeatureRoot(
   holder: RoastOpsStoreHolder,

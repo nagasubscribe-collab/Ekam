@@ -8,6 +8,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
 
+/** Geometric display font family (`Space Grotesk`) bundled locally for headings and labels. */
 val SpaceGroteskFontFamily = FontFamily(
   Font(R.font.space_grotesk, FontWeight.Normal),
   Font(R.font.space_grotesk, FontWeight.Medium),
@@ -15,6 +16,7 @@ val SpaceGroteskFontFamily = FontFamily(
   Font(R.font.space_grotesk, FontWeight.Bold),
 )
 
+/** Clean sans-serif body font family (`Inter`) bundled locally for readable prose and list copy. */
 val InterFontFamily = FontFamily(
   Font(R.font.inter, FontWeight.Normal),
   Font(R.font.inter, FontWeight.Medium),
@@ -22,12 +24,14 @@ val InterFontFamily = FontFamily(
   Font(R.font.inter, FontWeight.Bold),
 )
 
+/** Monospace technical font family (`JetBrains Mono`) used for trace entries, diffs, and badges. */
 val JetBrainsMonoFontFamily = FontFamily(
   Font(R.font.jetbrains_mono, FontWeight.Normal),
   Font(R.font.jetbrains_mono, FontWeight.Medium),
   Font(R.font.jetbrains_mono, FontWeight.SemiBold),
 )
 
+/** Material 3 [Typography] scale pairing `Space Grotesk`, `Inter`, and `JetBrains Mono`. */
 val EkamTypography = Typography(
   displaySmall = TextStyle(
     fontFamily = SpaceGroteskFontFamily,

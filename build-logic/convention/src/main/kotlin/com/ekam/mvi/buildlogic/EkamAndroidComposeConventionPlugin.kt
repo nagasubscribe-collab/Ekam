@@ -6,6 +6,13 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.dependencies
 
+/**
+ * Gradle convention plugin (`ekam.android.compose`) enabling Jetpack Compose on either an Android
+ * library or Android application module.
+ *
+ * Applies the Kotlin Compose Compiler plugin, activates `buildFeatures.compose = true`, and adds
+ * the standardized Compose BOM, Material 3, Material Icons, and preview tooling dependencies.
+ */
 class EkamAndroidComposeConventionPlugin : Plugin<Project> {
   override fun apply(target: Project) {
     with(target) {

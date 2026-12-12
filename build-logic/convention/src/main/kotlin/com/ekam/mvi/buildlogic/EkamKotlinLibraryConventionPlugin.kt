@@ -8,6 +8,13 @@ import org.gradle.kotlin.dsl.configure
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 
+/**
+ * Gradle convention plugin (`ekam.kotlin.library`) for pure Kotlin/JVM library modules such as
+ * `:ekam-core`.
+ *
+ * Applies `org.jetbrains.kotlin.jvm` and aligns both Java and Kotlin bytecode compilation to
+ * JVM 11 with zero Android SDK dependencies.
+ */
 class EkamKotlinLibraryConventionPlugin : Plugin<Project> {
   override fun apply(target: Project) {
     with(target) {

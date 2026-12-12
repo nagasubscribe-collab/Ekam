@@ -3,21 +3,37 @@ package com.ekam.mvi.core
 import kotlinx.coroutines.CoroutineScope
 
 /**
- * Ergonomic builder scope for lightweight [SimpleEkamStore] screens (ADR-008 Two-Tier Ergonomics).
- * Compiles down to the exact same pure [Transition] & [EkamStore] runtime with ~60% less ceremony.
+ * Receiver DSL scope passed to [SimpleStoreBuilder.on] handlers inside Tier-1 [ekamStore] definitions.
+ *
+ * Accumulates synchronous state reductions via [reduce] and one-shot UI effects via [emitEffect],
+ * compiling down to the exact same pure [Transition] executed by [EkamStore].
+ *
+ * @param S Immutable [EkamState] type.
+ * @param E One-shot [EkamEffect] type.
  */
 class SimpleTransitionScope<S : EkamState, E : EkamEffect>(
   private var currentState: S,
 ) {
   private val emittedEffects = mutableListOf<E>()
 
+  /** Current immutable state snapshot within this handler block (reflects prior [reduce] calls). */
   val state: S
     get() = currentState
 
+  /**
+   * Updates the transition's state by applying a pure [transform] function to [state].
+   *
+   * @param transform Pure receiver lambda returning the next immutable state.
+   */
   fun reduce(transform: S.() -> S) {
     currentState = currentState.transform()
   }
 
+  /**
+   * Enqueues a one-shot [effect] to be emitted on the store's buffered effect channel.
+   *
+   * @param effect One-shot UI event to deliver once.
+   */
   fun emitEffect(effect: E) {
     emittedEffects += effect
   }
@@ -26,10 +42,23 @@ class SimpleTransitionScope<S : EkamState, E : EkamEffect>(
     Transition(state = currentState, commands = emptyList(), effects = emittedEffects.toList())
 }
 
+/**
+ * Declarative intent-handler registry backing the Tier-1 [ekamStore] DSL (ADR-008).
+ *
+ * @param S Immutable [EkamState] type.
+ * @param I Base [EkamIntent] sealed hierarchy.
+ * @param E One-shot [EkamEffect] type.
+ */
 class SimpleStoreBuilder<S : EkamState, I : EkamIntent, E : EkamEffect> {
   @PublishedApi
   internal val handlers = mutableMapOf<Class<out I>, SimpleTransitionScope<S, E>.(I) -> Unit>()
 
+  /**
+   * Registers a synchronous transition handler for intents of type [SubIntent].
+   *
+   * @param SubIntent Specific [EkamIntent] subtype handled by [block].
+   * @param block Transition block invoking [SimpleTransitionScope.reduce] and/or [SimpleTransitionScope.emitEffect].
+   */
   @Suppress("UNCHECKED_CAST")
   inline fun <reified SubIntent : I> on(
     noinline block: SimpleTransitionScope<S, E>.(SubIntent) -> Unit,
@@ -50,8 +79,24 @@ class SimpleStoreBuilder<S : EkamState, I : EkamIntent, E : EkamEffect> {
 }
 
 /**
- * Lightweight two-tier MVI store for simple screens (settings, configurators, forms)
- * that still inherit Time-Travel, Analytics, StrictMode, and SavedStateHandle automatically.
+ * Tier-1 lightweight MVI store builder for simple screens, filters, toggles, and reusable child
+ * widgets with ~60% less boilerplate than a full `Reducer` + `EffectHandler` setup.
+ *
+ * Returns a standard [EkamStore] (`C = NoCommand`), so it seamlessly inherits Time-Travel
+ * inspection, [StrictModeValidator], [EventSource]s, [EkamStore.connectChild], and `StateSaver`.
+ *
+ * @param name Unique store identifier for Inspector and telemetry hooks.
+ * @param initialState Initial immutable state snapshot.
+ * @param scope Owning [CoroutineScope] (e.g., `viewModelScope`).
+ * @param dispatchers Injectable [EkamDispatchers] bundle.
+ * @param clock Injectable [EkamClock] for deterministic timestamps.
+ * @param eventSources Optional reactive [EventSource] streams feeding intents into the store.
+ * @param observers Optional read-only [StoreObserver] hooks.
+ * @param enableInspector Enables [TimeTravelObserver] and [EkamInspectorRegistry] registration.
+ * @param enableStrictMode Enables [StrictModeValidator] immutability checks.
+ * @param onStatePersisted Optional persistence callback invoked after every state update.
+ * @param block DSL block registering intent handlers via [SimpleStoreBuilder.on].
+ * @return A configured [EkamStore] ready to collect in Compose or compose via [EkamStore.connectChild].
  */
 fun <S : EkamState, I : EkamIntent, E : EkamEffect> ekamStore(
   name: String,

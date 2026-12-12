@@ -5,18 +5,48 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 
 /**
- * First-class async UI data primitive preventing impossible (isLoading && error) states.
- * Preserves [previous] data during refresh or retry for smooth stale-while-revalidate UX.
+ * First-class asynchronous UI data primitive preventing impossible states such as
+ * `isLoading == true && error != null`.
+ *
+ * Both [Loading] and [Failure] optionally preserve [previous] data so screens can render smooth
+ * stale-while-revalidate refreshes or non-destructive retry banners.
+ *
+ * @param T Data payload type rendered in [Success].
  */
 sealed interface Loadable<out T> {
+  /** Initial state before any load has been triggered. */
   data object Idle : Loadable<Nothing>
+
+  /**
+   * Active loading state, optionally retaining [previous] data for pull-to-refresh or search updates.
+   *
+   * @property previous Last known good value prior to this load, if any.
+   */
   data class Loading<T>(val previous: T? = null) : Loadable<T>
+
+  /**
+   * Terminal loaded state holding non-null [data].
+   *
+   * @property data Successfully loaded content.
+   */
   data class Success<T>(val data: T) : Loadable<T>
+
+  /**
+   * Failed load state carrying a structured [error] and optional [previous] fallback data.
+   *
+   * @property error Structured [EkamError] describing the failure.
+   * @property previous Last known good value before the failure, if any.
+   */
   data class Failure<T>(val error: EkamError, val previous: T? = null) : Loadable<T>
 
+  /** `true` when this [Loadable] is currently in the [Loading] state. */
   val isLoading: Boolean
     get() = this is Loading
 
+  /**
+   * Returns the best available data snapshot ([Success.data], or [Loading.previous] / [Failure.previous]),
+   * or `null` when no data has ever been loaded.
+   */
   fun dataOrNull(): T? = when (this) {
     is Idle -> null
     is Loading -> previous
@@ -24,17 +54,33 @@ sealed interface Loadable<out T> {
     is Failure -> previous
   }
 
+  /** Returns the [EkamError] if this [Loadable] is [Failure], or `null` otherwise. */
   fun errorOrNull(): EkamError? = (this as? Failure)?.error
 }
 
+/**
+ * Transitions this [Loadable] into [Loadable.Loading] while preserving any existing [Loadable.dataOrNull].
+ */
 fun <T> Loadable<T>.toLoading(): Loadable.Loading<T> = Loadable.Loading(previous = dataOrNull())
 
+/**
+ * Transitions this [Loadable] into [Loadable.Failure] with [error] while preserving any existing [Loadable.dataOrNull].
+ *
+ * @param error Structured failure details.
+ */
 fun <T> Loadable<T>.toFailure(error: EkamError): Loadable.Failure<T> =
   Loadable.Failure(error = error, previous = dataOrNull())
 
 /**
- * Pure, immutable pagination state primitive designed to pair with [ConcurrencyPolicy.Drop]
- * on LoadNextPage commands.
+ * Pure, immutable cursor-based pagination state primitive designed to pair with
+ * [ConcurrencyPolicy.Drop] on append/load-next-page commands.
+ *
+ * @param T Element type contained in [items].
+ * @property items Accumulated immutable list of loaded items across pages.
+ * @property nextCursor Opaque server/repository cursor for the next page, or `null` when exhausted.
+ * @property initialLoad Load status for the first page / full refresh.
+ * @property appendLoad Load status for appending subsequent pages.
+ * @property endReached `true` when no further pages exist.
  */
 data class PagedState<T>(
   val items: List<T> = emptyList(),
@@ -43,14 +89,22 @@ data class PagedState<T>(
   val appendLoad: Loadable<Unit> = Loadable.Idle,
   val endReached: Boolean = false,
 ) {
+  /** `true` when a next page cursor is available and neither initial nor append loads are running. */
   val canLoadMore: Boolean
     get() = !endReached && nextCursor != null && !appendLoad.isLoading && !initialLoad.isLoading
 
+  /** Marks the start of a first-page load or refresh, resetting [appendLoad] to [Loadable.Idle]. */
   fun beginInitial(): PagedState<T> = copy(
     initialLoad = Loadable.Loading(),
     appendLoad = Loadable.Idle,
   )
 
+  /**
+   * Commits the result of an initial page load.
+   *
+   * @param newItems Replacement list of items from page 1.
+   * @param cursor Next-page cursor, or `null` if this was the final page.
+   */
   fun onInitialLoaded(newItems: List<T>, cursor: String?): PagedState<T> = copy(
     items = newItems,
     nextCursor = cursor,
@@ -59,8 +113,15 @@ data class PagedState<T>(
     endReached = cursor == null,
   )
 
+  /** Marks the start of an append (load-more) operation. */
   fun beginAppend(): PagedState<T> = copy(appendLoad = Loadable.Loading())
 
+  /**
+   * Appends [moreItems] from a subsequent page and updates [nextCursor] / [endReached].
+   *
+   * @param moreItems Newly fetched page items to append to [items].
+   * @param cursor Next-page cursor, or `null` if no further pages remain.
+   */
   fun onAppendLoaded(moreItems: List<T>, cursor: String?): PagedState<T> = copy(
     items = items + moreItems,
     nextCursor = cursor,
@@ -68,6 +129,12 @@ data class PagedState<T>(
     endReached = cursor == null || moreItems.isEmpty(),
   )
 
+  /**
+   * Records a pagination failure on either [appendLoad] or [initialLoad].
+   *
+   * @param error Structured failure details.
+   * @param isAppend `true` if the failure occurred while appending a next page; `false` for initial load.
+   */
   fun onFailure(error: EkamError, isAppend: Boolean): PagedState<T> = if (isAppend) {
     copy(appendLoad = Loadable.Failure(error))
   } else {
@@ -76,25 +143,34 @@ data class PagedState<T>(
 }
 
 /**
- * Deterministic clock abstraction eliminating hardcoded System.currentTimeMillis() calls.
+ * Deterministic wall-clock abstraction eliminating hardcoded `System.currentTimeMillis()` calls
+ * so cooldowns, trace timestamps, and TTLs remain 100% testable with `TestClock`.
  */
 fun interface EkamClock {
+  /** Returns the current epoch timestamp in milliseconds. */
   fun nowEpochMillis(): Long
 }
 
+/** Production [EkamClock] delegating to [System.currentTimeMillis]. */
 object SystemEkamClock : EkamClock {
   override fun nowEpochMillis(): Long = System.currentTimeMillis()
 }
 
 /**
- * Deterministic coroutine dispatcher bundle for zero-flake testing.
+ * Injectable coroutine dispatcher bundle enabling zero-flake virtual-time tests via `TestEkamDispatchers`.
  */
 interface EkamDispatchers {
+  /** Main/UI thread dispatcher. */
   val main: CoroutineDispatcher
+
+  /** Blocking I/O dispatcher. */
   val io: CoroutineDispatcher
+
+  /** CPU-bound / default background dispatcher used for command execution. */
   val default: CoroutineDispatcher
 }
 
+/** Production [EkamDispatchers] backed by standard `kotlinx.coroutines.Dispatchers`. */
 object DefaultEkamDispatchers : EkamDispatchers {
   override val main: CoroutineDispatcher = Dispatchers.Main
   override val io: CoroutineDispatcher = Dispatchers.IO
@@ -102,31 +178,48 @@ object DefaultEkamDispatchers : EkamDispatchers {
 }
 
 /**
- * Controls when an external [EventSource] stays subscribed.
+ * Lifecycle subscription strategy controlling when an [EventSource] stays connected inside [EkamStore].
  */
 sealed interface SubscriptionMode {
-  /** Active for the full lifetime of the store. */
+  /** Keeps the upstream [Flow] active for the entire lifetime of the store until [EkamStore.close]. */
   data object AlwaysActive : SubscriptionMode
 
   /**
-   * Automatically pauses upstream collection after [stopTimeoutMs] when no UI collector
-   * is observing the store's state (battery-safe backgrounding).
+   * Automatically pauses upstream collection after [stopTimeoutMs] once no UI collectors observe
+   * [EkamStore.state], saving battery and network resources while backgrounded.
+   *
+   * @property stopTimeoutMs Grace period in milliseconds before cancelling upstream collection
+   *   (defaults to `5_000L` to survive brief configuration changes).
    */
   data class WhileSubscribed(val stopTimeoutMs: Long = 5_000L) : SubscriptionMode
 }
 
 /**
- * Reactive external stream (database Flow, connectivity monitor, feature flags, WebSocket)
- * feeding typed [EkamIntent]s into an [EkamStore].
+ * Reactive external stream (database `Flow`, connectivity monitor, feature flags, A/B experiments,
+ * WebSocket) that continuously feeds typed [EkamIntent]s into an [EkamStore].
+ *
+ * @param I [EkamIntent] type emitted into the store.
  */
 interface EventSource<out I : EkamIntent> {
+  /** Human-readable name used for diagnostics and logging. */
   val name: String
+
+  /** Subscription policy controlling when [observe] is actively collected. Defaults to [SubscriptionMode.WhileSubscribed]. */
   val mode: SubscriptionMode
     get() = SubscriptionMode.WhileSubscribed()
 
+  /** Creates or returns the upstream cold/hot [Flow] emitting intents. */
   fun observe(): Flow<I>
 }
 
+/**
+ * Convenience builder creating an [EventSource] from a lambda [provider].
+ *
+ * @param name Human-readable identifier for this event source.
+ * @param mode Subscription lifecycle mode (defaults to [SubscriptionMode.WhileSubscribed]).
+ * @param provider Lambda returning the upstream [Flow] of intents.
+ * @return A configured [EventSource] ready to pass into [EkamStore].
+ */
 fun <I : EkamIntent> eventSource(
   name: String,
   mode: SubscriptionMode = SubscriptionMode.WhileSubscribed(),
@@ -138,10 +231,30 @@ fun <I : EkamIntent> eventSource(
 }
 
 /**
- * Explicit, R8-safe process-death persistence contract (maps compact user state to/from key-value maps).
- * Bridged directly to Android SavedStateHandle in :ekam-android.
+ * Explicit, R8-safe process-death persistence contract mapping compact user draft state to and from
+ * primitive key-value maps.
+ *
+ * Bridged onto Android's `SavedStateHandle` by `SavedStateHandleBridge` in `:ekam-android`, keeping
+ * `:ekam-core` free of Android dependencies while preventing `TransactionTooLargeException`.
+ *
+ * @param S Immutable [EkamState] type being persisted.
  */
 interface StateSaver<S : EkamState> {
+  /**
+   * Extracts a small, Binder-safe map of primitive values to persist across process death.
+   *
+   * @param state Current immutable state snapshot.
+   * @return Map of key names to Bundle-compatible primitive values.
+   */
   fun save(state: S): Map<String, Any?>
+
+  /**
+   * Reconstructs an initial state from [saved] values, falling back to [fallback] for missing keys
+   * or transient flags (such as `isLoading`).
+   *
+   * @param saved Previously saved key-value entries.
+   * @param fallback Clean default initial state.
+   * @return Restored [EkamState] instance.
+   */
   fun restore(saved: Map<String, Any?>, fallback: S): S
 }

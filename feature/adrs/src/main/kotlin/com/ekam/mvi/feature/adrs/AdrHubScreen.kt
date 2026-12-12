@@ -60,6 +60,15 @@ private enum class AdrHubTab(val label: String) {
   LlmGuide("LLM Playbook"),
 }
 
+/**
+ * Top-level Compose entry point for the in-app Architecture Hub.
+ *
+ * Displays searchable, expandable cards for `ADR-001..011`, a horizontally scrollable Top-5 MVI
+ * framework comparison matrix, and a one-tap copyable `AGENTS.md` LLM Playbook viewer.
+ *
+ * @param snackbarHostState Shared [SnackbarHostState] for clipboard copy confirmations.
+ * @param modifier Optional [Modifier] applied to the root container.
+ */
 @Composable
 fun AdrHubFeatureRoot(
   snackbarHostState: SnackbarHostState,

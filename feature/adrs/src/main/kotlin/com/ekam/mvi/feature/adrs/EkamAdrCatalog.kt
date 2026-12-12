@@ -1,5 +1,18 @@
 package com.ekam.mvi.feature.adrs
 
+/**
+ * Structured representation of an Ekam Architecture Decision Record (ADR).
+ *
+ * @property id Sequential ADR identifier (e.g., `"ADR-001"`).
+ * @property title Concise title summarizing the architectural decision.
+ * @property status Decision lifecycle state (e.g., `"Accepted"`).
+ * @property chosen Summary of the adopted design.
+ * @property context Problem statement and architectural forces driving the decision.
+ * @property pros Key advantages of the chosen approach.
+ * @property cons Known trade-offs and constraints.
+ * @property alternativesRejected Summary of evaluated alternatives and why they were not chosen.
+ * @property contractSnippet Illustrative Kotlin code snippet showing the public API contract.
+ */
 data class AdrDocument(
   val id: String,
   val title: String,
@@ -12,6 +25,17 @@ data class AdrDocument(
   val contractSnippet: String,
 )
 
+/**
+ * Single comparison row in the Top-5 Kotlin MVI Framework benchmark matrix rendered by [AdrHubFeatureRoot].
+ *
+ * @property capability Architectural capability being compared.
+ * @property orbit Support summary for Orbit MVI.
+ * @property mavericks Support summary for Mavericks (MvRx).
+ * @property mviKotlin Support summary for MVIKotlin.
+ * @property mobius Support summary for Spotify Mobius.
+ * @property flowMvi Support summary for FlowMVI.
+ * @property ekam Support summary for Ekam MVI 1.0.
+ */
 data class FrameworkBenchmarkRow(
   val capability: String,
   val orbit: String,
@@ -22,7 +46,12 @@ data class FrameworkBenchmarkRow(
   val ekam: String,
 )
 
+/**
+ * Static in-app catalog containing Ekam's 11 Architecture Decision Records (`ADR-001` through
+ * `ADR-011`), the Top-5 MVI benchmark matrix, and the copyable `AGENTS.md` LLM playbook summary.
+ */
 object EkamAdrCatalog {
+  /** Ordered list of all accepted Ekam Architecture Decision Records. */
   val adrs: List<AdrDocument> = listOf(
     AdrDocument(
       id = "ADR-001",

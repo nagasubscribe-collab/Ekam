@@ -62,6 +62,16 @@ import com.ekam.mvi.platform.NetworkSimulationMode
 import com.ekam.mvi.platform.OnDeviceAiContract
 import kotlinx.coroutines.launch
 
+/**
+ * Top-level Compose entry point for the Ekam Interactive Architecture Lab.
+ *
+ * Hosts five selectable benches — Concurrency Race Track, Process-Death Simulator, Child Stores
+ * & EventSource, 15 Platform Ports, and On-Device AI Playground — wired directly to [holder].
+ *
+ * @param holder Store holder exposing `EkamLabStore`, child stores, and [EkamPlatform].
+ * @param snackbarHostState Shared [SnackbarHostState] for displaying one-shot lab messages.
+ * @param modifier Optional [Modifier] applied to the root container.
+ */
 @OptIn(EkamExperimentalApi::class)
 @Composable
 fun LabFeatureRoot(

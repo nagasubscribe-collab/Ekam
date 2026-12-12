@@ -10,6 +10,7 @@ import com.ekam.mvi.core.StateSaver
 import com.ekam.mvi.platform.NetworkSimulationMode
 import com.ekam.mvi.platform.OnDeviceAiContract
 
+/** Interactive diagnostic benches available inside the Ekam Architecture Lab screen. */
 enum class LabBench(val label: String) {
   Concurrency("Concurrency"),
   ProcessDeath("Process Death"),
@@ -18,8 +19,17 @@ enum class LabBench(val label: String) {
   OnDeviceAi("On-Device AI"),
 }
 
+/** Terminal or active execution status of a simulated job on the Concurrency Race Track. */
 enum class JobRunStatus { Running, Completed, Cancelled, Dropped }
 
+/**
+ * Single row displayed in the Concurrency Race Track swimlane list.
+ *
+ * @property id Monotonic job identifier assigned when dispatched.
+ * @property policy [ConcurrencyPolicy] active when this job was launched.
+ * @property status Current [JobRunStatus] (`Running`, `Completed`, `Cancelled`, or `Dropped`).
+ * @property note Human-readable explanation of the job's outcome.
+ */
 data class ConcurrencyRunItem(
   val id: Int,
   val policy: ConcurrencyPolicy,
@@ -28,13 +38,23 @@ data class ConcurrencyRunItem(
 )
 
 /**
- * Intentionally holds a mutable ArrayList ONLY when triggered via the StrictMode demo
- * so developers can see StrictModeValidator catch state-immutability bugs live.
+ * Intentionally holds a mutable [ArrayList] ONLY when triggered via the StrictMode demo
+ * so developers can observe `StrictModeValidator` catching state-immutability bugs live.
  */
 data class StrictModeDemoState(
   val badList: ArrayList<String> = arrayListOf("mutated-in-place"),
 ) : EkamState
 
+/**
+ * Sample state demonstrating the split between persisted fields (surviving OS process death via
+ * [ProcessDeathDraftSaver]) and transient UI fields (resetting cleanly upon restore).
+ *
+ * @property draftTitle User-entered title persisted into `SavedStateHandle`.
+ * @property persistedCounter Durable counter preserved across simulated process death.
+ * @property transientBannerVisible Ephemeral UI flag intentionally excluded from persistence.
+ * @property transientSessionTicks Ephemeral session counter reset to `0` on restore.
+ * @property restoreCount Number of simulated kill-and-restore cycles executed.
+ */
 data class ProcessDeathDraftState(
   val draftTitle: String = "RoastOps v1.0 launch spec",
   val persistedCounter: Int = 3,
@@ -43,6 +63,11 @@ data class ProcessDeathDraftState(
   val restoreCount: Int = 0,
 ) : EkamState
 
+/**
+ * Explicit [StateSaver] for [ProcessDeathDraftState] that preserves [ProcessDeathDraftState.draftTitle],
+ * [ProcessDeathDraftState.persistedCounter], and [ProcessDeathDraftState.restoreCount] while
+ * resetting transient fields upon restoration.
+ */
 object ProcessDeathDraftSaver : StateSaver<ProcessDeathDraftState> {
   override fun save(state: ProcessDeathDraftState): Map<String, Any?> = mapOf(
     "draftTitle" to state.draftTitle,
@@ -60,8 +85,15 @@ object ProcessDeathDraftSaver : StateSaver<ProcessDeathDraftState> {
     )
 }
 
+/**
+ * Self-contained MVI contract for the Ekam Interactive Architecture Lab screen.
+ *
+ * Unifies state, intents, commands, and effects across all five diagnostic benches: Concurrency,
+ * Process Death, Child Stores, Platform Ports, and On-Device AI.
+ */
 @OptIn(EkamExperimentalApi::class)
 object LabContract {
+  /** Immutable state snapshot backing all five benches of the Architecture Lab. */
   data class State(
     val activeBench: LabBench = LabBench.Concurrency,
     // Bench 1: Concurrency Race Track
@@ -88,6 +120,7 @@ object LabContract {
     val classifyInput: String = "Checkout crashed with HTTP 500 error on slow network",
   ) : EkamState
 
+  /** User actions and projected child-store/event-source intents for the Lab screen. */
   sealed interface Intent : EkamIntent {
     data class SelectBench(val bench: LabBench) : Intent
 
@@ -125,7 +158,9 @@ object LabContract {
     data class ClassifyInputChanged(val text: String) : Intent
   }
 
+  /** Asynchronous diagnostic commands executed by `LabStoreHolder`'s effect handler. */
   sealed interface Command : EkamCommand {
+    /** Simulates timed async work under the chosen [concurrencyPolicy] on a policy-scoped key. */
     data class RunSimulatedJob(
       val jobId: Int,
       override val concurrencyPolicy: ConcurrencyPolicy,
@@ -133,28 +168,34 @@ object LabContract {
       override val concurrencyKey: String = "lab_track_${concurrencyPolicy.name}"
     }
 
+    /** Executes a GET probe against `EkamPlatform.httpClient` using [ConcurrencyPolicy.Latest]. */
     data object ExecuteHttpProbe : Command {
       override val concurrencyPolicy = ConcurrencyPolicy.Latest
       override val concurrencyKey = "lab_http_probe"
     }
 
+    /** Intentionally throws inside `EffectHandler` to demonstrate crash breadcrumb & `onError` recovery. */
     data object ExecuteCrashingCommand : Command {
       override val concurrencyPolicy = ConcurrencyPolicy.Concurrent
       override val concurrencyKey = "lab_crash_demo"
     }
 
+    /** Records a qualifying action against `EkamAppReviewer` using [ConcurrencyPolicy.Drop]. */
     data object ExecuteReviewCheck : Command {
       override val concurrencyPolicy = ConcurrencyPolicy.Drop
       override val concurrencyKey = "lab_review"
     }
 
+    /** Enqueues a demo background sync job via `EkamWorkScheduler` using [ConcurrencyPolicy.Sequential]. */
     data object ExecuteBackgroundSync : Command {
       override val concurrencyPolicy = ConcurrencyPolicy.Sequential
       override val concurrencyKey = "lab_work"
     }
   }
 
+  /** One-shot UI effects emitted by the Lab store. */
   sealed interface Effect : EkamEffect {
+    /** Displays a transient snackbar message in [LabFeatureRoot]. */
     data class ShowMessage(val text: String) : Effect
   }
 }

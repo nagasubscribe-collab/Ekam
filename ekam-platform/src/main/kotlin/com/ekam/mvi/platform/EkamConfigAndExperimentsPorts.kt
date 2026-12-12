@@ -29,24 +29,52 @@ private val Context.ekamDataStore: DataStore<Preferences> by preferencesDataStor
 // Port 7: Key-Value Preferences (Default: Jetpack DataStore Preferences)
 // ---------------------------------------------------------------------------
 
+/**
+ * Pluggable Key-Value Preferences port (Port 7). Default: [DataStoreKeyValueStore] (Jetpack DataStore).
+ * Swap for EncryptedSharedPreferences, Tink-encrypted DataStore, or MMKV in [EkamPlatform.build].
+ */
 interface EkamKeyValueStore {
+  /** Observes a string preference reactively, emitting [default] when unset. */
   fun observeString(key: String, default: String = ""): Flow<String>
+
+  /** Observes a boolean preference reactively, emitting [default] when unset. */
   fun observeBoolean(key: String, default: Boolean = false): Flow<Boolean>
+
+  /** Observes an integer preference reactively, emitting [default] when unset. */
   fun observeInt(key: String, default: Int = 0): Flow<Int>
+
+  /** Observes a long preference reactively, emitting [default] when unset. */
   fun observeLong(key: String, default: Long = 0L): Flow<Long>
 
+  /** Reads the current string value for [key] or [default]. */
   suspend fun getString(key: String, default: String = ""): String
+
+  /** Reads the current boolean value for [key] or [default]. */
   suspend fun getBoolean(key: String, default: Boolean = false): Boolean
+
+  /** Reads the current integer value for [key] or [default]. */
   suspend fun getInt(key: String, default: Int = 0): Int
+
+  /** Reads the current long value for [key] or [default]. */
   suspend fun getLong(key: String, default: Long = 0L): Long
 
+  /** Persists a string [value] under [key]. */
   suspend fun putString(key: String, value: String)
+
+  /** Persists a boolean [value] under [key]. */
   suspend fun putBoolean(key: String, value: Boolean)
+
+  /** Persists an integer [value] under [key]. */
   suspend fun putInt(key: String, value: Int)
+
+  /** Persists a long [value] under [key]. */
   suspend fun putLong(key: String, value: Long)
+
+  /** Deletes any stored entry associated with [key]. */
   suspend fun remove(key: String)
 }
 
+/** Pure JVM in-memory [EkamKeyValueStore] ideal for fast unit tests and ephemeral environments. */
 class InMemoryKeyValueStore : EkamKeyValueStore {
   private val data = MutableStateFlow<Map<String, Any>>(emptyMap())
 
@@ -95,6 +123,7 @@ class InMemoryKeyValueStore : EkamKeyValueStore {
   }
 }
 
+/** Production [EkamKeyValueStore] backed by Jetpack Preferences DataStore. */
 class DataStoreKeyValueStore(context: Context) : EkamKeyValueStore {
   private val store = context.applicationContext.ekamDataStore
 
@@ -152,20 +181,41 @@ class DataStoreKeyValueStore(context: Context) : EkamKeyValueStore {
 // Port 8: Feature Flags & Remote Config (Swappable for Firebase Remote Config, LaunchDarkly, Statsig)
 // ---------------------------------------------------------------------------
 
+/**
+ * Typed definition of a boolean feature flag evaluated through [EkamFeatureFlags].
+ *
+ * @property key Remote/local flag identifier (e.g., `"roastops_ai_barista_notes"`).
+ * @property defaultValue Safe fallback value used when no remote config or QA override is set.
+ * @property description Optional human-readable description surfaced in debug QA tooling.
+ */
 data class BooleanFlag(
   val key: String,
   val defaultValue: Boolean,
   val description: String = "",
 )
 
+/**
+ * Pluggable Feature Flags & Remote Config port (Port 8). Swap [DefaultFeatureFlags] for Firebase
+ * Remote Config, LaunchDarkly, or Statsig inside [EkamPlatform.build].
+ */
 interface EkamFeatureFlags {
+  /** Active local QA overrides keyed by [BooleanFlag.key]. */
   val overrides: StateFlow<Map<String, Boolean>>
+
+  /** Evaluates [flag] synchronously, respecting any active local QA override first. */
   fun isEnabled(flag: BooleanFlag): Boolean
+
+  /** Emits updates whenever the effective value of [flag] changes (suitable for [com.ekam.mvi.core.EventSource]). */
   fun observeFlag(flag: BooleanFlag): Flow<Boolean>
+
+  /** Forces [key] to [value] locally for QA or developer testing. */
   fun setOverride(key: String, value: Boolean)
+
+  /** Removes a local QA override for [key], reverting to remote/default evaluation. */
   fun clearOverride(key: String)
 }
 
+/** Default in-memory [EkamFeatureFlags] supporting initial values and live QA overrides. */
 class DefaultFeatureFlags(
   initialValues: Map<String, Boolean> = emptyMap(),
 ) : EkamFeatureFlags {
@@ -191,6 +241,15 @@ class DefaultFeatureFlags(
 // Port 9: A/B Testing & Experimentation (Swappable for Firebase A/B, Statsig, LaunchDarkly, Optimizely)
 // ---------------------------------------------------------------------------
 
+/**
+ * Strongly typed A/B experiment descriptor parameterized by a closed enum of variants [V].
+ *
+ * @param V Enum representing all possible experiment treatments.
+ * @property key Canonical experiment key used in bucketing and `experiment_exposure` analytics.
+ * @property variants Ordered list of eligible variants.
+ * @property defaultVariant Safe fallback variant when evaluation cannot determine a bucket.
+ * @property description Optional human-readable description for QA tooling.
+ */
 data class EkamExperiment<V : Enum<V>>(
   val key: String,
   val variants: List<V>,
@@ -198,6 +257,14 @@ data class EkamExperiment<V : Enum<V>>(
   val description: String = "",
 )
 
+/**
+ * Outcome of evaluating an [EkamExperiment] for the current user session.
+ *
+ * @property experimentKey Key of the evaluated experiment.
+ * @property variant Assigned enum treatment.
+ * @property isOverridden `true` if forced locally via [EkamExperiments.forceVariant].
+ * @property bucketingId Stable anonymous/user ID hashed during assignment.
+ */
 data class ExperimentAssignment<V : Enum<V>>(
   val experimentKey: String,
   val variant: V,
@@ -205,20 +272,38 @@ data class ExperimentAssignment<V : Enum<V>>(
   val bucketingId: String,
 )
 
+/**
+ * Pluggable A/B Testing & Experimentation port (Port 9). Swap [DefaultEkamExperiments] for Statsig,
+ * Optimizely, GrowthBook, LaunchDarkly, or Firebase A/B Testing inside [EkamPlatform.build].
+ */
 interface EkamExperiments {
+  /** Active local QA variant overrides keyed by [EkamExperiment.key]. */
   val overrides: StateFlow<Map<String, String>>
+
+  /**
+   * Evaluates [experiment] for the current session and optionally records a deduplicated
+   * `experiment_exposure` analytics event when [trackExposure] is `true`.
+   */
   fun <V : Enum<V>> evaluate(
     experiment: EkamExperiment<V>,
     trackExposure: Boolean = true,
   ): ExperimentAssignment<V>
 
+  /**
+   * Observes [experiment] reactively, re-evaluating whenever the user session or QA overrides change.
+   */
   fun <V : Enum<V>> observe(
     experiment: EkamExperiment<V>,
     trackExposure: Boolean = false,
   ): Flow<ExperimentAssignment<V>>
 
+  /** Forces [experiment] to [variant] locally for QA or Compose preview verification. */
   fun <V : Enum<V>> forceVariant(experiment: EkamExperiment<V>, variant: V)
+
+  /** Clears any forced QA override for [experimentKey]. */
   fun clearOverride(experimentKey: String)
+
+  /** Resets in-memory exposure deduplication (useful after sign-out or in tests). */
   fun resetExposureDeduplication()
 }
 
@@ -315,23 +400,37 @@ class DefaultEkamExperiments(
 // Port 10: Connectivity Monitor (Real ConnectivityManager + Offline Simulator Override)
 // ---------------------------------------------------------------------------
 
+/** Active physical network transport reported by [ConnectivityStatus.Online]. */
 enum class NetworkTransport { Wifi, Cellular, Ethernet, Other }
 
+/** Current network reachability snapshot emitted by [EkamConnectivity.status]. */
 sealed interface ConnectivityStatus {
+  /** Device has validated internet capability over [transport]. */
   data class Online(
     val transport: NetworkTransport = NetworkTransport.Wifi,
     val isMetered: Boolean = false,
   ) : ConnectivityStatus
 
+  /** Device is offline (either physically or via [EkamConnectivity.setSimulatedOffline]). */
   data object Offline : ConnectivityStatus
 }
 
+/**
+ * Pluggable Connectivity Monitor port (Port 10) combining real OS reachability with an optional
+ * simulated-offline switch for QA and Lab testing.
+ */
 interface EkamConnectivity {
+  /** Reactive effective connectivity state (respects [isSimulatedOffline]). */
   val status: StateFlow<ConnectivityStatus>
+
+  /** `true` when offline mode is actively simulated via [setSimulatedOffline]. */
   val isSimulatedOffline: StateFlow<Boolean>
+
+  /** Toggles simulated offline mode for testing offline banners and retry flows. */
   fun setSimulatedOffline(offline: Boolean)
 }
 
+/** Production [EkamConnectivity] backed by Android's [ConnectivityManager.NetworkCallback]. */
 class AndroidConnectivityMonitor(context: Context) : EkamConnectivity {
   private val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
   private val _realStatus = MutableStateFlow(readCurrentStatus())

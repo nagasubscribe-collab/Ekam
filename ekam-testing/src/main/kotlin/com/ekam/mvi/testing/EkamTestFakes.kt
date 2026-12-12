@@ -39,6 +39,14 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
 
+/**
+ * Deterministic in-memory [EkamConnectivity] fake for JVM unit and Robolectric tests.
+ *
+ * Starts in [initial] state (online over Wi-Fi by default) and allows tests to toggle offline
+ * simulation synchronously via [setSimulatedOffline].
+ *
+ * @param initial Initial connectivity state exposed by [status].
+ */
 class FakeConnectivity(
   initial: ConnectivityStatus = ConnectivityStatus.Online(NetworkTransport.Wifi, false),
 ) : EkamConnectivity {
@@ -54,6 +62,14 @@ class FakeConnectivity(
   }
 }
 
+/**
+ * Pure JVM [EkamPerformanceTracer] fake that records deterministic [PerformanceSpan] entries
+ * without calling Android `Trace.beginSection` APIs.
+ *
+ * Every [EkamTrace.stop] records a fixed `100L` microsecond span timestamped via [clock].
+ *
+ * @param clock Deterministic clock used to timestamp recorded spans.
+ */
 class FakePerformanceTracer(private val clock: EkamClock) : EkamPerformanceTracer {
   private val _spans = MutableStateFlow<List<PerformanceSpan>>(emptyList())
   override val recentSpans: StateFlow<List<PerformanceSpan>> = _spans.asStateFlow()
@@ -71,6 +87,12 @@ class FakePerformanceTracer(private val clock: EkamClock) : EkamPerformanceTrace
   }
 }
 
+/**
+ * Pure JVM [EkamWorkScheduler] fake that immediately marks enqueued jobs as
+ * [EkamWorkState.Succeeded] and supports state observation and cancellation without Android WorkManager.
+ *
+ * @param clock Deterministic clock used to timestamp job updates.
+ */
 class FakeWorkScheduler(private val clock: EkamClock) : EkamWorkScheduler {
   private val _jobs = MutableStateFlow<List<EkamWorkRecord>>(emptyList())
   override val jobs: StateFlow<List<EkamWorkRecord>> = _jobs.asStateFlow()
@@ -95,6 +117,13 @@ class FakeWorkScheduler(private val clock: EkamClock) : EkamWorkScheduler {
   }
 }
 
+/**
+ * Recording [EkamNavigator] test double that captures all visited routes, deep links, and back
+ * stack pop counts for straightforward assertions in unit tests.
+ *
+ * @property navigatedRoutes Ordered log of route strings and deep-link URIs passed to this navigator.
+ * @property popCount Total number of times [popBackStack] was invoked.
+ */
 class RecordingNavigator : EkamNavigator {
   val navigatedRoutes = mutableListOf<String>()
   var popCount = 0
@@ -115,10 +144,20 @@ class RecordingNavigator : EkamNavigator {
 }
 
 /**
- * Factory creating a complete 15-port [EkamPlatform] backed by pure deterministic fakes
- * requiring zero Android Context for millisecond JVM tests.
+ * Factory creating a complete 15-port [EkamPlatform] backed by pure deterministic fakes.
+ *
+ * Requires zero Android `Context` or instrumentation, enabling sub-millisecond JVM unit tests for
+ * any feature store or platform integration.
  */
 object FakeEkamPlatform {
+  /**
+   * Builds a fully wired test [EkamPlatform] instance.
+   *
+   * @param clock Deterministic [TestClock] shared by telemetry, reviewer, and scheduler fakes.
+   * @param dispatchers Coroutine dispatcher bundle (defaults to [TestEkamDispatchers] with [StandardTestDispatcher]).
+   * @param httpHandler Customizable stub responder backing the underlying [EkamHttpClient].
+   * @return A ready-to-use [EkamPlatform] container for tests.
+   */
   fun create(
     clock: TestClock = TestClock(),
     dispatchers: EkamDispatchers = TestEkamDispatchers(StandardTestDispatcher()),

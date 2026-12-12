@@ -4,6 +4,13 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.dependencies
 
+/**
+ * Gradle convention plugin (`ekam.android.feature`) for vertical Ekam MVI feature modules.
+ *
+ * Composes `ekam.android.library` and `ekam.android.compose`, wires `:ekam-core`, `:ekam-platform`,
+ * and `:ekam-android`, adds Lifecycle/Navigation Compose runtime dependencies, and configures the
+ * standard `:ekam-testing` + Robolectric + Compose UI test stack.
+ */
 class EkamAndroidFeatureConventionPlugin : Plugin<Project> {
   override fun apply(target: Project) {
     with(target) {

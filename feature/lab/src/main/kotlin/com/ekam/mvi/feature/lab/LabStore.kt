@@ -32,17 +32,35 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 
+/** State for the Lab's Tier-1 `metricChildStore` demonstrating `connectChild` projection. */
 data class LabMetricChildState(val metric: Int = 42) : EkamState
+
+/** Intents accepted by [LabStoreHolder.metricChildStore]. */
 sealed interface LabMetricChildIntent : EkamIntent {
+  /** Increments the child metric by 5. */
   data object Bump : LabMetricChildIntent
+
+  /** Resets the child metric to 0. */
   data object Reset : LabMetricChildIntent
 }
 
+/** State for the Lab's Tier-1 `filterChildStore` demonstrating tag selection projection. */
 data class LabFilterChildState(val activeTag: String = "All") : EkamState
+
+/** Intents accepted by [LabStoreHolder.filterChildStore]. */
 sealed interface LabFilterChildIntent : EkamIntent {
+  /** Selects a new filter [tag]. */
   data class SelectTag(val tag: String) : LabFilterChildIntent
 }
 
+/**
+ * Holds and wires the `EkamLabStore` parent together with three composable child stores
+ * (`metricChildStore`, `filterChildStore`, and `onDeviceAiStore`) plus a `WhileSubscribed` ticker
+ * `EventSource` and a custom `StoreObserver` tracking dropped jobs.
+ *
+ * @property platform Shared [EkamPlatform] container used by the 15-port diagnostics bench.
+ * @param scope Parent [CoroutineScope] controlling the lifetime of the parent and child stores.
+ */
 @OptIn(EkamExperimentalApi::class)
 class LabStoreHolder(
   val platform: EkamPlatform,
@@ -50,6 +68,7 @@ class LabStoreHolder(
 ) {
   private val simulatedHandle = SavedStateHandle()
 
+  /** Tier-1 `SimpleEkamStore` child store projecting numeric metric updates to [store]. */
   val metricChildStore = ekamStore<LabMetricChildState, LabMetricChildIntent, NoEffect>(
     name = "LabMetricChild",
     initialState = LabMetricChildState(),
@@ -60,6 +79,7 @@ class LabStoreHolder(
     on<LabMetricChildIntent.Reset> { reduce { copy(metric = 0) } }
   }
 
+  /** Tier-1 `SimpleEkamStore` child store projecting filter tag selections to [store]. */
   val filterChildStore = ekamStore<LabFilterChildState, LabFilterChildIntent, NoEffect>(
     name = "LabFilterChild",
     initialState = LabFilterChildState(),
@@ -69,6 +89,7 @@ class LabStoreHolder(
     on<LabFilterChildIntent.SelectTag> { intent -> reduce { copy(activeTag = intent.tag) } }
   }
 
+  /** Drop-in On-Device AI child store powering the Lab's AI Playground bench. */
   val onDeviceAiStore = createOnDeviceAiChildStore(
     ai = platform.onDeviceAi,
     scope = scope,
@@ -328,5 +349,6 @@ class LabStoreHolder(
       )
     }
 
+  /** Closes `EkamLabStore` along with all connected child stores and event sources. */
   fun close() = store.close()
 }

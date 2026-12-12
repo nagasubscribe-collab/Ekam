@@ -18,15 +18,21 @@ import java.util.concurrent.TimeUnit
 // Port 5: Auth / Session Provider (Swappable for Credential Manager, OAuth2, Firebase Auth)
 // ---------------------------------------------------------------------------
 
+/**
+ * Represents the active user identity state used for API authorization and sticky A/B bucketing.
+ */
 sealed interface EkamSession {
+  /** Stable anonymous or authenticated identifier hashed by [EkamExperiments] for sticky bucketing. */
   val stableBucketingId: String
 
+  /** Unauthenticated guest session backed by an anonymous device/install identifier. */
   data class Guest(
     val anonymousId: String = "anon-ekam-device",
   ) : EkamSession {
     override val stableBucketingId: String = anonymousId
   }
 
+  /** Signed-in user session holding profile metadata and a bearer [accessToken]. */
   data class Authenticated(
     val userId: String,
     val displayName: String,
@@ -37,13 +43,25 @@ sealed interface EkamSession {
   }
 }
 
+/**
+ * Pluggable Authentication & Session port (Port 5). Swap [DefaultSessionProvider] for Firebase Auth,
+ * Jetpack Credential Manager, or AppAuth OAuth2 inside [EkamPlatform.build].
+ */
 interface EkamSessionProvider {
+  /** Reactive [StateFlow] emitting the active [EkamSession]. */
   val session: StateFlow<EkamSession>
+
+  /** Returns the current bearer access token if authenticated, or `null` for guests. */
   suspend fun getAccessToken(): String?
+
+  /** Signs in a demo user (primarily used by the showcase Lab and local QA). */
   suspend fun signInDemoUser(displayName: String = "Aarav Rao", email: String = "aarav@roastops.dev")
+
+  /** Clears authenticated credentials and returns to [EkamSession.Guest]. */
   suspend fun signOut()
 }
 
+/** Default in-memory [EkamSessionProvider] supporting instant Guest/Authenticated toggling. */
 class DefaultSessionProvider(
   initialSession: EkamSession = EkamSession.Guest(),
 ) : EkamSessionProvider {
@@ -71,8 +89,18 @@ class DefaultSessionProvider(
 // Port 6: Networking Client (Swappable for Retrofit, Ktor, Apollo GraphQL, Cronet)
 // ---------------------------------------------------------------------------
 
+/** HTTP verbs supported by [EkamHttpClient]. */
 enum class EkamHttpMethod { GET, POST, PUT, PATCH, DELETE }
 
+/**
+ * Immutable HTTP request descriptor executed by [EkamHttpClient].
+ *
+ * @property url Absolute target URL (or `ekam://` demo route handled by [LocalDemoEkamHttpClient]).
+ * @property method HTTP method (defaults to [EkamHttpMethod.GET]).
+ * @property headers Request HTTP headers.
+ * @property body Optional UTF-8 request body payload.
+ * @property contentType MIME type of [body] (defaults to `"application/json"`).
+ */
 data class EkamHttpRequest(
   val url: String,
   val method: EkamHttpMethod = EkamHttpMethod.GET,
@@ -81,23 +109,41 @@ data class EkamHttpRequest(
   val contentType: String = "application/json",
 )
 
+/**
+ * Immutable HTTP response returned inside [EkamResult.Success] by [EkamHttpClient].
+ *
+ * @property statusCode HTTP status code (e.g., `200`, `201`).
+ * @property body Response payload decoded as UTF-8 text.
+ * @property headers Response HTTP headers.
+ * @property latencyMs Measured round-trip duration in milliseconds.
+ */
 data class EkamHttpResponse(
   val statusCode: Int,
   val body: String,
   val headers: Map<String, String> = emptyMap(),
   val latencyMs: Long = 0L,
 ) {
+  /** `true` when [statusCode] lies in the `200..299` range. */
   val isSuccessful: Boolean
     get() = statusCode in 200..299
 }
 
+/**
+ * Suspending request/response middleware chain contract executed before [EkamHttpClient] dispatches
+ * over the wire (e.g., auth headers, correlation IDs, logging, or token refresh).
+ */
 fun interface EkamNetworkInterceptor {
+  /** Intercepts [request], optionally transforms it, and delegates to [proceed]. */
   suspend fun intercept(
     request: EkamHttpRequest,
     proceed: suspend (EkamHttpRequest) -> EkamResult<EkamHttpResponse>,
   ): EkamResult<EkamHttpResponse>
 }
 
+/**
+ * Built-in [EkamNetworkInterceptor] that automatically injects `Authorization: Bearer <token>`
+ * whenever [sessionProvider] holds an active access token.
+ */
 class AuthHeaderNetworkInterceptor(
   private val sessionProvider: EkamSessionProvider,
 ) : EkamNetworkInterceptor {
@@ -115,7 +161,12 @@ class AuthHeaderNetworkInterceptor(
   }
 }
 
+/**
+ * Pluggable HTTP networking port (Port 6). Swap [OkHttpEkamClient] for Retrofit, Ktor Client,
+ * Cronet, or Apollo GraphQL inside [EkamPlatform.build].
+ */
 interface EkamHttpClient {
+  /** Executes [request] asynchronously and returns an [EkamResult] without throwing on HTTP errors. */
   suspend fun execute(request: EkamHttpRequest): EkamResult<EkamHttpResponse>
 }
 
@@ -195,9 +246,15 @@ class OkHttpEkamClient(
     }
 }
 
+/** Fault-injection profiles supported by [LocalDemoEkamHttpClient] for QA and Lab benches. */
 enum class NetworkSimulationMode {
+  /** Fast 200 OK response (~140ms). */
   Healthy,
+
+  /** Slow 200 OK response (~900ms) for testing spinners and `Latest` cancellation. */
   HighLatency,
+
+  /** Recoverable `HTTP_500` failure for testing `RetryPolicy` and error UI. */
   ServerError500,
 }
 

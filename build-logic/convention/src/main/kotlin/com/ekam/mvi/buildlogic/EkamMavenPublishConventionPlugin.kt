@@ -9,6 +9,15 @@ import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.create
 import java.net.URI
 
+/**
+ * Gradle convention plugin (`ekam.maven.publish`) configuring Maven publications for both Android
+ * library modules (publishing the `release` variant with sources JAR) and Kotlin/JVM library
+ * modules (publishing the `java` component).
+ *
+ * Publishes artifacts under `com.ekam.mvi:<module-name>:<ekamVersion>` with Apache 2.0 POM
+ * metadata. Optionally registers a remote Maven repository when `EKAM_MAVEN_URL` (and optional
+ * `EKAM_MAVEN_USERNAME` / `EKAM_MAVEN_PASSWORD`) environment variables are provided.
+ */
 class EkamMavenPublishConventionPlugin : Plugin<Project> {
   override fun apply(target: Project) {
     with(target) {

@@ -6,6 +6,13 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.configure
 
+/**
+ * Gradle convention plugin (`ekam.android.library`) configuring Android library modules.
+ *
+ * Applies `com.android.library`, sets `compileSdk = 36` and `minSdk = 24`, automatically attaches
+ * `consumer-rules.pro` when present, configures Java 11 compatibility, and enables Android
+ * resources in JVM unit tests for Robolectric.
+ */
 class EkamAndroidLibraryConventionPlugin : Plugin<Project> {
   override fun apply(target: Project) {
     with(target) {

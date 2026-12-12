@@ -79,6 +79,15 @@ private val EkamShapes = Shapes(
   extraLarge = RoundedCornerShape(24.dp),
 )
 
+/**
+ * Material 3 theme for the Ekam MVI Showcase application.
+ *
+ * Applies either the dark Obsidian Studio color scheme or the light Alabaster Studio color scheme
+ * together with [EkamTypography] and rounded studio component shapes.
+ *
+ * @param darkTheme When `true` (default), applies the dark Obsidian Studio palette.
+ * @param content Composable content tree rendered within this theme.
+ */
 @Composable
 fun EkamMviTheme(
   darkTheme: Boolean = true,

@@ -6,6 +6,13 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.configure
 
+/**
+ * Gradle convention plugin (`ekam.android.application`) configuring Android application modules.
+ *
+ * Applies `com.android.application` and `ekam.android.compose`, standardizes SDK targets
+ * (`minSdk = 24`, `targetSdk = 36`), enables Java 11 bytecode compatibility and `BuildConfig`,
+ * and configures unit tests to include Android resources for Robolectric.
+ */
 class EkamAndroidApplicationConventionPlugin : Plugin<Project> {
   override fun apply(target: Project) {
     with(target) {

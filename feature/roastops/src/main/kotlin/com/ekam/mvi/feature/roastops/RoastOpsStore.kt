@@ -29,7 +29,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
+/**
+ * In-memory specialty coffee dataset powering the RoastOps catalog pagination and filtering demo.
+ */
 object RoastOpsCatalogData {
+  /** Complete list of 8 single-origin coffee lots available in the showcase catalog. */
   val allBeans: List<CoffeeBean> = listOf(
     CoffeeBean("eth-yirg", "Yirgacheffe Kochere", "Ethiopia", RoastLevel.Light, "Jasmine, Bergamot, White Peach", "2,050m", 21.0, isFeaturedLight = true),
     CoffeeBean("col-huila", "Huila Pink Bourbon", "Colombia", RoastLevel.Medium, "Blood Orange, Panelas, Silky Cacao", "1,850m", 19.5),
@@ -41,6 +45,14 @@ object RoastOpsCatalogData {
     CoffeeBean("bra-mog", "Mogiana Velvet Espresso", "Brazil", RoastLevel.Dark, "Roasted Pecan, Espresso Crema, Fudge", "1,250m", 16.5),
   )
 
+  /**
+   * Filters [allBeans] by [search] and [roast], returning a 4-item page slice and the next cursor
+   * (or `null` when the end of the filtered catalog has been reached).
+   *
+   * @param search Case-insensitive substring matched against name, origin, and tasting notes.
+   * @param roast Roast profile filter (`RoastLevel.All` disables roast filtering).
+   * @param cursor Zero-based page index encoded as a string, or `null` for the first page.
+   */
   fun query(search: String, roast: RoastLevel, cursor: String?): Pair<List<CoffeeBean>, String?> {
     val filtered = allBeans.filter { bean ->
       val matchesRoast = roast == RoastLevel.All || bean.roast == roast
@@ -60,12 +72,22 @@ object RoastOpsCatalogData {
   }
 }
 
-/** Two-Tier SimpleEkamStore child store managing roast filters cleanly (ADR-006 + ADR-008). */
+/** State of the Tier-1 `SimpleEkamStore` child store managing the selected roast filter (ADR-006/008). */
 data class FilterChildState(val selectedRoast: RoastLevel = RoastLevel.All) : EkamState
+
+/** Intents handled by the roast filter child store. */
 sealed interface FilterChildIntent : EkamIntent {
+  /** Selects a new [roast] filter and projects it to the parent RoastOps store. */
   data class Select(val roast: RoastLevel) : FilterChildIntent
 }
 
+/**
+ * Pure, synchronous MVI [Reducer] for the RoastOps feature.
+ *
+ * Transforms [RoastOpsContract.State] deterministically in response to [RoastOpsContract.Intent]
+ * values and declares side-effect [RoastOpsContract.Command]s and one-shot [RoastOpsContract.Effect]s
+ * without performing any I/O or coroutine launches.
+ */
 class RoastOpsReducer :
   Reducer<RoastOpsContract.State, RoastOpsContract.Intent, RoastOpsContract.Command, RoastOpsContract.Effect> {
   override fun reduce(
@@ -241,6 +263,12 @@ class RoastOpsReducer :
   }
 }
 
+/**
+ * Side-effect executor for [RoastOpsContract.Command] backed exclusively by vendor-neutral
+ * [EkamPlatform] ports (HTTP client, on-device AI, experiments, work scheduler, and in-app review).
+ *
+ * @param platform Shared [EkamPlatform] service container.
+ */
 class RoastOpsEffectHandler(
   private val platform: EkamPlatform,
 ) : EffectHandler<RoastOpsContract.Command, RoastOpsContract.Intent> {
@@ -343,11 +371,21 @@ class RoastOpsEffectHandler(
     RoastOpsContract.Intent.OrderFailed(throwable.message ?: "Unexpected checkout error")
 }
 
+/**
+ * Composes the parent `RoastOpsStore` together with its two child stores (`filterChildStore` and
+ * `appUpdateChildStore`) and reactive `WhileSubscribed` event sources for connectivity, feature
+ * flags, and checkout A/B experiments.
+ *
+ * @property platform Shared [EkamPlatform] dependency container.
+ * @param scope Parent [CoroutineScope] (typically `viewModelScope`) controlling store lifetime.
+ * @param initialState Optional restored state snapshot hydrated via [RoastOpsStateSaver].
+ */
 class RoastOpsStoreHolder(
   val platform: EkamPlatform,
   scope: CoroutineScope,
   initialState: RoastOpsContract.State = RoastOpsContract.State(),
 ) {
+  /** Child store created with the Tier-1 `ekamStore` DSL managing roast filter selection. */
   val filterChildStore = ekamStore<FilterChildState, FilterChildIntent, NoEffect>(
     name = "RoastOpsFilterChild",
     initialState = FilterChildState(initialState.activeRoastFilter),
@@ -413,22 +451,27 @@ class RoastOpsStoreHolder(
       )
     }
 
+  /** Dispatches a roast level selection into [filterChildStore], which projects into [store]. */
   fun selectRoastFilter(roast: RoastLevel) {
     filterChildStore.dispatch(FilterChildIntent.Select(roast))
   }
 
+  /** Starts an in-app update flow on [appUpdateChildStore] using [mode]. */
   fun startUpdate(mode: com.ekam.mvi.platform.UpdateMode) {
     appUpdateChildStore.dispatch(AppUpdateContract.Intent.StartUpdate(mode))
   }
 
+  /** Completes installation of a downloaded flexible update on [appUpdateChildStore]. */
   fun completeUpdate() {
     appUpdateChildStore.dispatch(AppUpdateContract.Intent.CompleteInstall)
   }
 
+  /** Dismisses the in-app update banner on [appUpdateChildStore]. */
   fun dismissUpdate() {
     appUpdateChildStore.dispatch(AppUpdateContract.Intent.DismissBanner)
   }
 
+  /** Closes the parent store and cancels all connected child stores and event sources. */
   fun close() {
     store.close()
   }

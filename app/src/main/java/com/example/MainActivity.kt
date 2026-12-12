@@ -95,6 +95,15 @@ import com.example.ui.theme.EkamMviTheme
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
+/**
+ * Top-level navigation destinations displayed in the adaptive `NavigationBar` / `NavigationRail`
+ * of [EkamShowcaseAppShell].
+ *
+ * @property routeId Stable identifier used for Compose `testTag` naming (`nav_<routeId>`).
+ * @property label Short human-readable tab title.
+ * @property selectedIcon Filled Material icon rendered when this destination is active.
+ * @property unselectedIcon Outlined Material icon rendered when this destination is inactive.
+ */
 enum class EkamDestination(
   val routeId: String,
   val label: String,
@@ -107,11 +116,23 @@ enum class EkamDestination(
   Adrs("adrs", "ADRs", Icons.Filled.Architecture, Icons.Outlined.Architecture),
 }
 
+/**
+ * Application-level host [ViewModel] owning the shared [EkamPlatform] container and the feature
+ * store holders ([roastOpsHolder] and [labHolder]) across configuration changes.
+ *
+ * Automatically restores compact RoastOps state from [savedStateHandle] via
+ * [SavedStateHandleBridge], persists updates continuously, and closes both feature store holders
+ * in [onCleared].
+ *
+ * @param application Host [Application] supplying the application context for [EkamPlatform.default].
+ * @param savedStateHandle Process-death state handle bridged with [RoastOpsStateSaver].
+ */
 class EkamHostViewModel(
   application: Application,
   savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
+  /** Shared 15-port [EkamPlatform] service container injected across all showcase screens. */
   val platform: EkamPlatform = EkamPlatform.default(application.applicationContext)
 
   private val restoredRoastOpsState: RoastOpsContract.State =
@@ -151,6 +172,7 @@ class EkamHostViewModel(
   }
 
   companion object {
+    /** Custom [ViewModelProvider.Factory] injecting both [Application] and [SavedStateHandle]. */
     val Factory: ViewModelProvider.Factory = object : ViewModelProvider.Factory {
       @Suppress("UNCHECKED_CAST")
       override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
@@ -162,6 +184,12 @@ class EkamHostViewModel(
   }
 }
 
+/**
+ * Single-activity entry point for the Ekam MVI 1.0 Showcase application.
+ *
+ * Enables edge-to-edge system bar rendering, wires [EkamHostViewModel], provides
+ * [LocalEkamPlatform], and hosts the adaptive [EkamShowcaseAppShell].
+ */
 class MainActivity : ComponentActivity() {
   private val hostViewModel: EkamHostViewModel by viewModels { EkamHostViewModel.Factory }
 
@@ -210,6 +238,19 @@ class MainActivity : ComponentActivity() {
   }
 }
 
+/**
+ * Adaptive Material 3 shell framing the four Ekam Showcase destinations (`RoastOps`, `Lab`,
+ * `Inspector`, and `ADRs`).
+ *
+ * Switches automatically between a bottom `NavigationBar` on compact screens and a side
+ * `NavigationRail` on medium/expanded screens (`maxWidth >= 600.dp`), provides a theme toggle,
+ * and overlays a live floating `TRACE` pill that opens the Time-Travel Inspector in a modal sheet.
+ *
+ * @param hostViewModel Host [EkamHostViewModel] owning platform ports and feature stores.
+ * @param roastOpsAssets Drawable assets forwarded to [RoastOpsFeatureRoot].
+ * @param darkTheme Whether dark mode is currently active.
+ * @param onToggleTheme Callback invoked when the user taps the top-bar theme toggle button.
+ */
 @OptIn(ExperimentalMaterial3Api::class, EkamExperimentalApi::class)
 @Composable
 fun EkamShowcaseAppShell(

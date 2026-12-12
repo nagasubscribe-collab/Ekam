@@ -2,7 +2,10 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Precision Engineering Studio — Dark-First Palette (Obsidian Slate + Teal + Amber + Violet)
+/**
+ * Precision Engineering Studio dark-first color tokens (Obsidian Slate surfaces with Teal primary,
+ * Amber secondary, and Violet tertiary accents) plus matching Alabaster light-mode tokens.
+ */
 val ObsidianBackground = Color(0xFF0B0F17)
 val ObsidianSurface = Color(0xFF111827)
 val ObsidianSurfaceContainer = Color(0xFF151E2E)

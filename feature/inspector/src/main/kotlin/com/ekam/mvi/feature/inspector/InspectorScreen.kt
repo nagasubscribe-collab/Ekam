@@ -63,6 +63,18 @@ private enum class InspectorTab(val label: String) {
   AiExport("Crashes & JSON"),
 }
 
+/**
+ * Top-level Compose entry point for the in-app Live MVI Inspector and Time-Travel Debugger.
+ *
+ * Connects to [EkamInspectorRegistry] and [platform] telemetry flows to let developers switch
+ * between active stores, scrub historical state snapshots with side effects paused, inspect
+ * analytics/A/B exposures, review performance spans and structured logs, and export AI-ready
+ * JSON traces plus crash breadcrumbs to the clipboard.
+ *
+ * @param platform Shared [EkamPlatform] supplying analytics, logs, performance spans, and crash records.
+ * @param snackbarHostState Shared [SnackbarHostState] for copy-to-clipboard confirmations.
+ * @param modifier Optional [Modifier] applied to the root container.
+ */
 @OptIn(EkamExperimentalApi::class)
 @Composable
 fun InspectorFeatureRoot(

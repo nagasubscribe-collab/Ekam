@@ -4,23 +4,57 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlin.reflect.KProperty1
 
+/**
+ * Lifecycle outcome recorded for an [EkamCommand] executed by [EkamStore].
+ */
 enum class CommandOutcome {
+  /** Command was handed to the concurrency scheduler. */
   Scheduled,
+
+  /** Command completed normally inside [EffectHandler.handle]. */
   Executed,
+
+  /** In-flight command was cancelled because a newer [ConcurrencyPolicy.Latest] command arrived on the same key. */
   CancelledByLatest,
+
+  /** Incoming command was ignored because a [ConcurrencyPolicy.Drop] command was already active on the same key. */
   DroppedWhileBusy,
+
+  /** Command failed on an intermediate attempt and was scheduled for backoff retry via [RetryPolicy]. */
   Retried,
+
+  /** Command terminated with an uncaught exception after exhausting any configured retries. */
   Failed,
 }
 
+/**
+ * Single changed property between two consecutive [EkamState] snapshots computed by [StateDiffCalculator].
+ *
+ * @property field Property name extracted from the state's `toString()` representation.
+ * @property before Value string before the transition (or `"<none>"`).
+ * @property after Value string after the transition (or `"<none>"`).
+ */
 data class StateDiffField(
   val field: String,
   val before: String,
   val after: String,
 )
 
+/**
+ * Immutable audit record emitted after every [Reducer.reduce] execution inside [EkamStore].
+ *
+ * @property index Monotonically increasing transition sequence number within [TimeTravelObserver].
+ * @property storeName Name of the [EkamStore] that produced this transition.
+ * @property timestampMs Epoch timestamp in milliseconds obtained from [EkamClock].
+ * @property intentSummary Human-readable summary of the triggering [EkamIntent].
+ * @property stateSnapshot Exact immutable [EkamState] snapshot captured for time-travel restoration.
+ * @property stateSummary String representation of [stateSnapshot].
+ * @property diffs Field-by-field differences relative to the prior state.
+ * @property commands Summary labels of commands scheduled by this transition.
+ * @property effects Summary labels of one-shot effects emitted by this transition.
+ * @property reducerDurationMicros Pure synchronous execution time of [Reducer.reduce] in microseconds.
+ */
 data class TraceEntry(
   val index: Int,
   val storeName: String,
@@ -34,6 +68,17 @@ data class TraceEntry(
   val reducerDurationMicros: Long,
 )
 
+/**
+ * Telemetry event describing a command scheduling, cancellation, drop, retry, or completion event.
+ *
+ * @property storeName Originating [EkamStore.name].
+ * @property timestampMs Epoch timestamp in milliseconds.
+ * @property commandName Simple class name of the [EkamCommand].
+ * @property policy [ConcurrencyPolicy] governing this command.
+ * @property key [EkamCommand.concurrencyKey] lane identifier.
+ * @property outcome Observed [CommandOutcome].
+ * @property detail Optional diagnostic context (e.g., retry delay or error message).
+ */
 data class CommandTraceEvent(
   val storeName: String,
   val timestampMs: Long,
@@ -44,6 +89,15 @@ data class CommandTraceEvent(
   val detail: String = "",
 )
 
+/**
+ * Actionable debug warning raised by [StrictModeValidator] when state immutability or frame-budget
+ * invariants are violated.
+ *
+ * @property storeName Store where the violation occurred.
+ * @property timestampMs Epoch timestamp in milliseconds.
+ * @property message Human-readable summary of the detected problem.
+ * @property fixHint Concrete remediation hint for developers and AI coding assistants.
+ */
 data class StrictModeWarning(
   val storeName: String,
   val timestampMs: Long,
@@ -53,20 +107,38 @@ data class StrictModeWarning(
 
 /**
  * Read-only observer hook for cross-cutting concerns (Time-Travel, Analytics, Crash Breadcrumbs,
- * Performance Tracing, StrictMode validation) without polluting pure reducers.
+ * Performance Tracing, StrictMode validation) without polluting pure [Reducer]s.
+ *
+ * All callbacks default to no-ops so observers only implement the events they care about.
  */
 interface StoreObserver {
+  /** Called immediately before an [intent] enters [Reducer.reduce]. */
   fun onIntentReceived(storeName: String, intent: EkamIntent) {}
+
+  /** Called after [Reducer.reduce] commits a new state snapshot and builds its [TraceEntry]. */
   fun onTransition(entry: TraceEntry) {}
+
+  /** Called whenever a command is scheduled, executed, cancelled, dropped, retried, or fails. */
   fun onCommandEvent(event: CommandTraceEvent) {}
+
+  /** Called when an [EkamCommand] fails with an unhandled [throwable] after exhausting retries. */
   fun onUnhandledError(storeName: String, command: EkamCommand, throwable: Throwable) {}
+
+  /** Called when [StrictModeValidator] detects a mutable state field or slow reducer. */
   fun onStrictModeWarning(warning: StrictModeWarning) {}
 }
 
 /**
- * Extracts readable key=value fields from Kotlin data class toString() without kotlin-reflect.
+ * Lightweight, reflection-free field diff calculator that parses Kotlin `data class` `toString()`
+ * output while respecting nested parentheses, brackets, and braces.
  */
 object StateDiffCalculator {
+  /**
+   * Parses top-level `field=value` pairs from a Kotlin `data class` [state].
+   *
+   * @param state Immutable state instance.
+   * @return Insertion-ordered map of property names to stringified values.
+   */
   fun parseFields(state: EkamState): Map<String, String> {
     val raw = state.toString()
     val start = raw.indexOf('(')
@@ -110,6 +182,14 @@ object StateDiffCalculator {
     }
   }
 
+  /**
+   * Computes a list of [StateDiffField] entries representing every field whose stringified value
+   * changed between [previous] and [next].
+   *
+   * @param previous State before reduction.
+   * @param next State after reduction.
+   * @return List of changed fields, or an empty list if [previous] equals [next].
+   */
   fun diff(previous: EkamState, next: EkamState): List<StateDiffField> {
     if (previous == next) return emptyList()
     val prevFields = parseFields(previous)
@@ -124,7 +204,15 @@ object StateDiffCalculator {
 }
 
 /**
- * Debug-mode guardrail checking state immutability and reducer responsiveness.
+ * Debug-mode guardrail checking [EkamState] immutability and [Reducer] frame-budget responsiveness.
+ *
+ * Inspects declared state fields for exposed mutable collections (`ArrayList`, `HashMap`, `HashSet`,
+ * `MutableList`, `MutableMap`) and flags reducers exceeding [slowReducerThresholdMicros].
+ *
+ * @property enabled When `false`, all checks become no-ops (recommended for release builds).
+ * @property slowReducerThresholdMicros Maximum expected synchronous reducer duration in microseconds (default `16_000L` = 16ms).
+ * @property clock Clock used to stamp emitted [StrictModeWarning]s.
+ * @property onWarning Callback invoked immediately whenever a warning is emitted.
  */
 class StrictModeValidator(
   private val enabled: Boolean = true,
@@ -134,8 +222,17 @@ class StrictModeValidator(
 ) : StoreObserver {
 
   private val _warnings = MutableStateFlow<List<StrictModeWarning>>(emptyList())
+
+  /** Reactive stream of the most recent 50 [StrictModeWarning]s recorded by this validator. */
   val warnings: StateFlow<List<StrictModeWarning>> = _warnings.asStateFlow()
 
+  /**
+   * Inspects [state] fields for exposed mutable Java/Kotlin collection types.
+   *
+   * @param storeName Name of the owning store.
+   * @param state State instance to inspect.
+   * @return List of newly discovered [StrictModeWarning]s (empty if valid or disabled).
+   */
   fun inspectState(storeName: String, state: EkamState): List<StrictModeWarning> {
     if (!enabled) return emptyList()
     val found = mutableListOf<StrictModeWarning>()
@@ -196,7 +293,11 @@ class StrictModeValidator(
 }
 
 /**
- * Bounded ring-buffer Time-Travel Observer with AI-ready JSON trace export.
+ * Bounded ring-buffer [StoreObserver] powering Ekam's in-app Time-Travel Debugger and 1-click
+ * AI-ready JSON trace export.
+ *
+ * @property storeName Name of the observed [EkamStore].
+ * @property maxEntries Maximum number of transitions and command events retained in memory.
  */
 @EkamExperimentalApi
 class TimeTravelObserver(
@@ -205,16 +306,28 @@ class TimeTravelObserver(
 ) : StoreObserver {
 
   private val _entries = MutableStateFlow<List<TraceEntry>>(emptyList())
+
+  /** Ordered ring buffer of recorded state transitions, starting with `<InitialState>`. */
   val entries: StateFlow<List<TraceEntry>> = _entries.asStateFlow()
 
   private val _commandEvents = MutableStateFlow<List<CommandTraceEvent>>(emptyList())
+
+  /** Ordered ring buffer of command scheduling, cancellation, drop, retry, and failure events. */
   val commandEvents: StateFlow<List<CommandTraceEvent>> = _commandEvents.asStateFlow()
 
   private val _warnings = MutableStateFlow<List<StrictModeWarning>>(emptyList())
+
+  /** Ordered ring buffer of [StrictModeWarning]s captured for this store. */
   val warnings: StateFlow<List<StrictModeWarning>> = _warnings.asStateFlow()
 
   private var nextIndex = 0
 
+  /**
+   * Seeds the timeline with the store's initial state snapshot at index `0`.
+   *
+   * @param state Initial [EkamState] snapshot.
+   * @param timestampMs Creation epoch timestamp in milliseconds.
+   */
   fun recordInitial(state: EkamState, timestampMs: Long) {
     val entry = TraceEntry(
       index = nextIndex++,
@@ -244,6 +357,9 @@ class TimeTravelObserver(
     _warnings.update { (it + warning).takeLast(50) }
   }
 
+  /**
+   * Resets historical trace entries while retaining the latest live head snapshot at index `0`.
+   */
   fun clear() {
     val head = _entries.value.lastOrNull()
     _entries.value = if (head != null) listOf(head.copy(index = 0)) else emptyList()
@@ -252,8 +368,12 @@ class TimeTravelObserver(
   }
 
   /**
-   * Produces a compact, self-contained JSON report tailored for pasting into an LLM
-   * to diagnose state bugs, concurrency races, or unexpected side effects.
+   * Serializes the most recent transitions, command policy outcomes, and StrictMode warnings into
+   * a compact JSON payload designed for pasting directly into an LLM (Claude, Gemini, ChatGPT) to
+   * diagnose state bugs or concurrency races.
+   *
+   * @param limit Maximum number of recent transitions and command events to include.
+   * @return Formatted JSON document string.
    */
   fun exportTraceJson(limit: Int = 25): String {
     val recentEntries = _entries.value.takeLast(limit)
@@ -309,7 +429,17 @@ class TimeTravelObserver(
       .take(240)
 }
 
-/** Handle exposed by active stores to the live Inspector overlay. */
+/**
+ * Control handle registered by an active [EkamStore] with [EkamInspectorRegistry] so the in-app
+ * Inspector UI and floating Trace Pill can inspect and time-travel the store safely.
+ *
+ * @property storeName Unique store identifier.
+ * @property observer Backing [TimeTravelObserver] holding transitions and command traces.
+ * @property isTimeTraveling Reactive flag indicating whether the store is currently paused on a historical snapshot.
+ * @property activeCursorIndex Currently selected trace index while time-traveling, or `null` when live.
+ * @property timeTravelTo Callback jumping UI state to a recorded trace index without re-running side effects.
+ * @property resumeLive Callback exiting time-travel mode and restoring live head state.
+ */
 @EkamExperimentalApi
 data class InspectableStoreHandle(
   val storeName: String,
@@ -320,20 +450,28 @@ data class InspectableStoreHandle(
   val resumeLive: () -> Unit,
 )
 
-/** Global debug registry allowing the Live Inspector & Trace Pill to observe active Ekam stores. */
+/**
+ * Process-wide debug registry allowing the Live Inspector screen and floating Trace Pill to discover
+ * and scrub all currently active [EkamStore] instances.
+ */
 @EkamExperimentalApi
 object EkamInspectorRegistry {
   private val _stores = MutableStateFlow<Map<String, InspectableStoreHandle>>(emptyMap())
+
+  /** Reactive map of active store names to their [InspectableStoreHandle]s. */
   val stores: StateFlow<Map<String, InspectableStoreHandle>> = _stores.asStateFlow()
 
+  /** Registers or replaces an active store [handle]. */
   fun register(handle: InspectableStoreHandle) {
     _stores.update { it + (handle.storeName to handle) }
   }
 
+  /** Removes a closed store from the registry by [storeName]. */
   fun unregister(storeName: String) {
     _stores.update { it - storeName }
   }
 
+  /** Clears all registered handles (primarily useful in unit test teardown). */
   fun clear() {
     _stores.value = emptyMap()
   }

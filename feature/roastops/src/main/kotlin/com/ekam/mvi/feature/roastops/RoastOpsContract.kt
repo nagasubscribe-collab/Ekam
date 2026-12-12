@@ -17,13 +17,16 @@ import com.ekam.mvi.platform.EkamExperiment
 import com.ekam.mvi.platform.TrackableIntent
 import com.ekam.mvi.platform.UpdateMode
 
+/** Filterable roast profiles for the RoastOps specialty coffee catalog. */
 enum class RoastLevel(val label: String) {
+  /** Shows beans across every roast profile. */
   All("All Roasts"),
   Light("Light"),
   Medium("Medium"),
   Dark("Dark"),
 }
 
+/** Grind profiles selectable on the RoastOps bean configurator screen. */
 enum class GrindOption(val label: String) {
   WholeBean("Whole Bean"),
   PourOver("Pour-Over"),
@@ -31,18 +34,43 @@ enum class GrindOption(val label: String) {
   FrenchPress("French Press"),
 }
 
+/**
+ * Available coffee bag sizes and their price multipliers relative to [CoffeeBean.basePriceUsd].
+ *
+ * @property label Human-readable bag weight label.
+ * @property multiplier Multiplier applied to the base 250g price.
+ */
 enum class BagWeight(val label: String, val multiplier: Double) {
   G250("250g", 1.0),
   G500("500g", 1.85),
   KG1("1kg", 3.4),
 }
 
+/**
+ * Multivariate A/B experiment variants for the RoastOps checkout call-to-action button.
+ *
+ * @property label Short variant display name.
+ * @property ctaText Primary button copy shown on the checkout screen.
+ * @property badge Diagnostic badge shown in the cart header for QA visibility.
+ */
 enum class CheckoutCtaVariant(val label: String, val ctaText: String, val badge: String) {
   Control("Control", "Place Order", "A/B: Control"),
   ExpressBadge("Express", "Express Roast Checkout", "A/B: Express Badge"),
   SocialProof("Social Proof", "Order Fresh Batch • 4.9★", "A/B: Social Proof"),
 }
 
+/**
+ * Immutable catalog item representing a single-origin coffee offering.
+ *
+ * @property id Stable unique identifier used for Compose list keys and analytics parameters.
+ * @property name Display name of the coffee lot.
+ * @property origin Country or region of origin.
+ * @property roast Roast level classification.
+ * @property tastingNotes Comma-separated flavor descriptors.
+ * @property elevation Growing altitude label.
+ * @property basePriceUsd Price in USD for a standard 250g bag.
+ * @property isFeaturedLight Whether this bean uses the light-roast hero artwork.
+ */
 data class CoffeeBean(
   val id: String,
   val name: String,
@@ -54,6 +82,15 @@ data class CoffeeBean(
   val isFeaturedLight: Boolean = false,
 )
 
+/**
+ * Configured coffee item stored inside the user's RoastOps shopping cart.
+ *
+ * @property id Composite identifier combining bean ID, grind, and bag weight.
+ * @property bean Selected [CoffeeBean].
+ * @property grind Selected [GrindOption].
+ * @property weight Selected [BagWeight].
+ * @property quantity Number of bags for this configuration.
+ */
 data class CartLine(
   val id: String,
   val bean: CoffeeBean,
@@ -61,10 +98,22 @@ data class CartLine(
   val weight: BagWeight,
   val quantity: Int,
 ) {
+  /** Computed subtotal in USD for this cart line (`basePriceUsd * weight.multiplier * quantity`). */
   val lineTotalUsd: Double
     get() = bean.basePriceUsd * weight.multiplier * quantity
 }
 
+/**
+ * Confirmation summary produced after a successful RoastOps checkout submission.
+ *
+ * @property orderId Generated order confirmation identifier.
+ * @property itemCount Total bag count across all cart lines.
+ * @property totalUsd Grand total charged in USD.
+ * @property variantUsed Checkout A/B variant active when the order was placed.
+ * @property authHeaderIncluded Whether an `Authorization` header was attached by the network interceptor.
+ * @property reviewStatusMessage Outcome message returned by `EkamAppReviewer`.
+ * @property workSyncJobName Unique background sync job name enqueued via `EkamWorkScheduler`.
+ */
 data class OrderReceipt(
   val orderId: String,
   val itemCount: Int,
@@ -75,18 +124,26 @@ data class OrderReceipt(
   val workSyncJobName: String,
 )
 
+/**
+ * Bundled drawable resource IDs injected from `:app` into the `:feature:roastops` UI module so
+ * the feature stays decoupled from the host app's `R` class.
+ */
 data class RoastOpsAssets(
   @DrawableRes val heroBannerRes: Int,
   @DrawableRes val ethiopiaBeanRes: Int,
   @DrawableRes val colombiaEspressoRes: Int,
 )
 
+/** Feature flag definitions observed reactively by [RoastOpsStoreHolder]. */
 object RoastOpsFlags {
+  /** Controls whether the On-Device AI Barista Guide card renders on the bean detail step. */
   val AiBaristaNotes = BooleanFlag(
     key = "roastops_ai_barista_notes",
     defaultValue = true,
     description = "Enable on-device AI barista brew tips on RoastOps Bean Detail.",
   )
+
+  /** Controls whether the `FRESH` express dispatch badge renders on catalog bean cards. */
   val ExpressRoastBadge = BooleanFlag(
     key = "roastops_express_roast_badge",
     defaultValue = true,
@@ -94,7 +151,9 @@ object RoastOpsFlags {
   )
 }
 
+/** Experiment definitions evaluated by [RoastOpsEffectHandler] and observed by [RoastOpsStoreHolder]. */
 object RoastOpsExperiments {
+  /** Multivariate A/B test controlling checkout CTA styling and copy. */
   val CheckoutCta = EkamExperiment(
     key = "roastops_checkout_cta_v1",
     variants = CheckoutCtaVariant.entries,
@@ -103,14 +162,40 @@ object RoastOpsExperiments {
   )
 }
 
+/** Navigation sub-steps rendered inside [RoastOpsFeatureRoot]. */
 enum class RoastOpsScreenStep { Catalog, Detail, Cart, Receipt }
 
 /**
- * Self-contained 3-file feature contract (ADR-010 LLM-First Design).
- * All State, Intent, Command, and Effect types live in one predictable namespace.
+ * Self-contained 3-file feature contract for the RoastOps showcase (ADR-010 LLM-First Design).
+ *
+ * Groups [State], [Intent], [Command], and [Effect] into a single namespace so developers and
+ * coding agents can inspect the entire state machine vocabulary in one file.
  */
 object RoastOpsContract {
 
+  /**
+   * Immutable state snapshot driving all four steps of the RoastOps feature.
+   *
+   * @property step Currently displayed step (`Catalog`, `Detail`, `Cart`, or `Receipt`).
+   * @property searchQuery Active catalog search filter text.
+   * @property activeRoastFilter Active roast profile projected from `FilterChildStore`.
+   * @property catalog Cursor-paginated catalog state backed by [PagedState].
+   * @property selectedBean Currently inspected bean when on [RoastOpsScreenStep.Detail].
+   * @property selectedGrind Selected grind profile on the detail configurator.
+   * @property selectedWeight Selected bag weight on the detail configurator.
+   * @property cart Current list of configured [CartLine] items.
+   * @property isSubmittingOrder `true` while [Command.SubmitOrder] is in flight.
+   * @property checkoutError Error message from the most recent failed order attempt, or `null`.
+   * @property lastReceipt Receipt displayed on [RoastOpsScreenStep.Receipt].
+   * @property isOffline Live connectivity status projected from `EkamConnectivity`.
+   * @property aiNotesEnabled Live value of [RoastOpsFlags.AiBaristaNotes].
+   * @property expressBadgeEnabled Live value of [RoastOpsFlags.ExpressRoastBadge].
+   * @property checkoutVariant Active A/B variant for [RoastOpsExperiments.CheckoutCta].
+   * @property aiBaristaTip Latest brew tip generated by `EkamOnDeviceAi`, if available.
+   * @property aiTipEngine Name of the on-device AI engine that produced [aiBaristaTip].
+   * @property isLoadingAiTip `true` while an on-device barista tip is being generated.
+   * @property updateState In-app update banner state projected from `AppUpdateChildStore`.
+   */
   data class State(
     val step: RoastOpsScreenStep = RoastOpsScreenStep.Catalog,
     val searchQuery: String = "",
@@ -136,6 +221,7 @@ object RoastOpsContract {
     val cartTotalUsd: Double get() = cart.sumOf { it.lineTotalUsd }
   }
 
+  /** All user interactions, analytics-trackable actions, and internal async results for RoastOps. */
   sealed interface Intent : EkamIntent {
     // User actions
     data class SearchChanged(val query: String) : Intent
@@ -184,7 +270,9 @@ object RoastOpsContract {
     data class UpdateChildStateChanged(val state: AppUpdateContract.State) : Intent
   }
 
+  /** Asynchronous side-effect commands declaring explicit per-key [ConcurrencyPolicy] rules. */
   sealed interface Command : EkamCommand {
+    /** Fetches either an initial/filtered page (`Latest`) or an append page (`Drop`). */
     data class FetchCatalog(val query: String, val roast: RoastLevel, val cursor: String?) : Command {
       override val concurrencyPolicy: ConcurrencyPolicy =
         if (cursor == null) ConcurrencyPolicy.Latest else ConcurrencyPolicy.Drop
@@ -192,11 +280,13 @@ object RoastOpsContract {
         if (cursor == null) "roastops_search" else "roastops_next_page"
     }
 
+    /** Persists a cart addition in strict FIFO order using [ConcurrencyPolicy.Sequential]. */
     data class PersistCartAdd(val bean: CoffeeBean, val grind: GrindOption, val weight: BagWeight) : Command {
       override val concurrencyPolicy = ConcurrencyPolicy.Sequential
       override val concurrencyKey = "roastops_cart_mutation"
     }
 
+    /** Submits the order with duplicate-tap protection ([ConcurrencyPolicy.Drop]) and 2-attempt retry. */
     data class SubmitOrder(
       val cart: List<CartLine>,
       val variant: CheckoutCtaVariant,
@@ -206,24 +296,33 @@ object RoastOpsContract {
       override val retryPolicy = RetryPolicy(maxAttempts = 2, initialDelayMs = 150L)
     }
 
+    /** Generates an on-device barista tip, cancelling stale requests via [ConcurrencyPolicy.Latest]. */
     data class GenerateAiBaristaTip(val bean: CoffeeBean, val grind: GrindOption) : Command {
       override val concurrencyPolicy = ConcurrencyPolicy.Latest
       override val concurrencyKey = "roastops_ai_tip"
     }
 
+    /** Evaluates the checkout A/B experiment and records a deduplicated exposure event. */
     data object EvaluateCheckoutExposure : Command {
       override val concurrencyPolicy = ConcurrencyPolicy.Concurrent
       override val concurrencyKey = "roastops_ab_exposure"
     }
   }
 
+  /** One-shot UI effects delivered via `Channel(Channel.BUFFERED)` to [RoastOpsFeatureRoot]. */
   sealed interface Effect : EkamEffect {
+    /** Displays a transient snackbar notification. */
     data class ShowSnackbar(val message: String) : Effect
+
+    /** Signals completion haptic feedback for [orderId]. */
     data class OrderCompletedHaptic(val orderId: String) : Effect
   }
 }
 
-/** Explicit, R8-safe SavedStateHandle persistence adapter (ADR-004). */
+/**
+ * Explicit, R8-safe [StateSaver] bridging compact RoastOps user selections (search query, roast
+ * filter, grind, and bag weight) across Android OS process death via `SavedStateHandle` (ADR-004).
+ */
 object RoastOpsStateSaver : StateSaver<RoastOpsContract.State> {
   override fun save(state: RoastOpsContract.State): Map<String, Any?> = mapOf(
     "searchQuery" to state.searchQuery,

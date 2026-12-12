@@ -21,14 +21,37 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Core Ekam MVI Store implementing:
- * - Pure synchronous [Reducer] transitions
- * - Isolated [EffectHandler] execution with per-key [ConcurrencyPolicy] scheduling
- * - Declarative [RetryPolicy] & centralized [EffectHandler.onError] recovery
- * - Buffered [Channel] one-shot UI effects
- * - [EventSource] collection with [SubscriptionMode.WhileSubscribed] battery safety
- * - Composable child store bindings via [connectChild]
- * - Debug [TimeTravelObserver] & [StrictModeValidator]
+ * Core unidirectional MVI state container powering Ekam MVI 1.0.
+ *
+ * Coordinates the complete Elm/Mobius loop on top of Kotlin Coroutines & Flows:
+ * - Serializes state mutations through a [Mutex]-protected pure synchronous [Reducer].
+ * - Schedules typed [EkamCommand]s on an isolated [EffectHandler] according to each command's
+ *   per-key [ConcurrencyPolicy] (`Latest`, `Sequential`, `Drop`, `Concurrent`).
+ * - Executes declarative exponential-backoff [RetryPolicy] retries and routes terminal uncaught
+ *   exceptions to [EffectHandler.onError] and [StoreObserver.onUnhandledError].
+ * - Emits one-shot [EkamEffect]s via a buffered [Channel] exposed as [effects].
+ * - Subscribes to reactive external [EventSource]s with [SubscriptionMode.WhileSubscribed] battery safety.
+ * - Supports modular child-store composition via [connectChild], debug [TimeTravelObserver] scrubbing,
+ *   and [StrictModeValidator] immutability guards.
+ *
+ * @param S Immutable [EkamState] snapshot type.
+ * @param I [EkamIntent] input type.
+ * @param C [EkamCommand] async command type.
+ * @param E [EkamEffect] one-shot UI effect type.
+ * @property name Unique store identifier used for Inspector traces, analytics, and crash breadcrumbs.
+ * @param initialState Initial immutable state snapshot (possibly restored via [StateSaver]).
+ * @param reducer Pure synchronous [Reducer] computing transitions.
+ * @param effectHandler Isolated async command executor (defaults to a no-op handler for pure stores).
+ * @param parentScope Owning [CoroutineScope] (e.g., `viewModelScope` or `TestScope`); a child
+ *   `SupervisorJob` scope is derived from it so individual command failures never cancel the store.
+ * @param dispatchers Injectable [EkamDispatchers] bundle for deterministic testing.
+ * @param clock Injectable [EkamClock] for deterministic trace timestamps.
+ * @param bootstrapCommands Optional commands scheduled automatically upon store initialization.
+ * @param eventSources External reactive streams feeding intents into the store.
+ * @param observers Additional read-only [StoreObserver] hooks (e.g., Analytics, Perf, Crash breadcrumbs).
+ * @param enableInspector Enables [TimeTravelObserver] recording and registration in [EkamInspectorRegistry].
+ * @param enableStrictMode Enables [StrictModeValidator] state immutability and reducer frame-budget checks.
+ * @param onStatePersisted Optional callback invoked after every state reduction to persist compact state (e.g., via `SavedStateHandle`).
  */
 @OptIn(EkamExperimentalApi::class)
 open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEffect>(
@@ -54,25 +77,40 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
 
   private val reduceMutex = Mutex()
   private val _state = MutableStateFlow(initialState)
+
+  /** Hot, conflated [StateFlow] emitting the current immutable UI state snapshot. */
   val state: StateFlow<S> = _state.asStateFlow()
 
   private var liveHeadState: S = initialState
 
   private val _effects = Channel<E>(Channel.BUFFERED)
+
+  /**
+   * Buffered one-shot effect [Flow] backed by `Channel(Channel.BUFFERED)`.
+   *
+   * Collect in Jetpack Compose via `store.CollectEffects { ... }` to guarantee at-most-once
+   * lifecycle-aware delivery.
+   */
   val effects: Flow<E> = _effects.receiveAsFlow()
 
   private val _isTimeTraveling = MutableStateFlow(false)
+
+  /** `true` while [timeTravelTo] has paused the UI on a historical snapshot. */
   val isTimeTraveling: StateFlow<Boolean> = _isTimeTraveling.asStateFlow()
 
   private val _timeTravelCursor = MutableStateFlow<Int?>(null)
+
+  /** Active historical trace index when [isTimeTraveling] is `true`, or `null` when live. */
   val timeTravelCursor: StateFlow<Int?> = _timeTravelCursor.asStateFlow()
 
+  /** Attached [TimeTravelObserver] when `enableInspector = true`, or `null` when disabled. */
   val timeTravelObserver: TimeTravelObserver? = if (enableInspector) {
     TimeTravelObserver(storeName = name).also { it.recordInitial(initialState, clock.nowEpochMillis()) }
   } else {
     null
   }
 
+  /** Attached [StrictModeValidator] when `enableStrictMode = true`, or `null` when disabled. */
   val strictModeValidator: StrictModeValidator? = if (enableStrictMode) {
     StrictModeValidator(enabled = true, clock = clock) { warning ->
       timeTravelObserver?.onStrictModeWarning(warning)
@@ -88,7 +126,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     strictModeValidator?.let { add(it) }
   }
 
-  // Concurrency policy state per key
+  // Per-key concurrency coordination structures
   private val latestJobs = ConcurrentHashMap<String, Job>()
   private val activeDropKeys = ConcurrentHashMap<String, AtomicBoolean>()
   private val sequentialChannels = ConcurrentHashMap<String, Channel<C>>()
@@ -117,14 +155,24 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     }
   }
 
-  /** Dispatches an intent into the unidirectional loop (safe to call from UI or background). */
+  /**
+   * Non-suspending fire-and-forget entry point for UI callbacks and external triggers to submit an
+   * [intent] into the store's unidirectional loop.
+   *
+   * @param intent Action or event to reduce.
+   */
   fun dispatch(intent: I) {
     storeScope.launch {
       processIntent(intent)
     }
   }
 
-  /** Suspending variant used by EffectHandlers and tests to guarantee sequential processing. */
+  /**
+   * Suspending entry point that waits until [intent] has been reduced and its effects/commands
+   * scheduled. Ideal for deterministic virtual-time tests and sequential `EffectHandler` flows.
+   *
+   * @param intent Action or event to reduce.
+   */
   suspend fun send(intent: I) {
     processIntent(intent)
   }
@@ -336,8 +384,15 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   }
 
   /**
-   * Composes an independent child store into this parent store via explicit unidirectional
+   * Composes an independent [child] store into this parent store via explicit unidirectional
    * state projection and child-effect-to-parent-intent forwarding (ADR-006).
+   *
+   * When [close] is invoked on the parent store, the child subscriptions and [child] itself are
+   * automatically closed.
+   *
+   * @param child Independent child [EkamStore] to connect.
+   * @param mapStateToParentIntent Maps each child state update to a parent [EkamIntent], or `null` to skip.
+   * @param mapEffectToParentIntent Optional mapper forwarding child one-shot effects as parent [EkamIntent]s.
    */
   fun <CS : EkamState, CI : EkamIntent, CC : EkamCommand, CE : EkamEffect> connectChild(
     child: EkamStore<CS, CI, CC, CE>,
@@ -362,7 +417,10 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   }
 
   /**
-   * Jumps UI state to a historical recorded snapshot without re-executing side effects.
+   * Jumps [state] to a historical recorded snapshot identified by [traceIndex] without re-executing
+   * commands or side effects. Dispatching any new live intent automatically invokes [resumeLive].
+   *
+   * @param traceIndex Target [TraceEntry.index] captured by [timeTravelObserver].
    */
   @Suppress("UNCHECKED_CAST")
   fun timeTravelTo(traceIndex: Int) {
@@ -373,7 +431,9 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     _state.value = target.stateSnapshot as S
   }
 
-  /** Exits Time-Travel Mode and restores live head state. */
+  /**
+   * Exits Time-Travel Mode and restores [state] to the latest live head snapshot.
+   */
   fun resumeLive() {
     if (_isTimeTraveling.value) {
       _isTimeTraveling.value = false
@@ -382,7 +442,10 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     }
   }
 
-  /** Cancels all active jobs, child stores, and unregisters from the debug Inspector. */
+  /**
+   * Cancels all active coroutines, closes connected child stores and sequential queues, and
+   * unregisters this store from [EkamInspectorRegistry].
+   */
   open fun close() {
     childClosables.forEach { it() }
     childClosables.clear()

@@ -35,16 +35,28 @@ import kotlinx.coroutines.flow.update
 // Port 11: Multi-Module Navigation Contract (Decouples :feature:* modules)
 // ---------------------------------------------------------------------------
 
+/** Typed navigation destination route passed to [EkamNavigator]. */
 interface EkamRoute {
+  /** Canonical route string (e.g., `"roastops/detail/eth-yirg"`). */
   val route: String
 }
 
+/**
+ * Pluggable Multi-Module Navigation port (Port 11) decoupling `:feature:*` modules from concrete
+ * navigation libraries (Jetpack Navigation Compose, Navigation 3, or Circuit).
+ */
 interface EkamNavigator {
+  /** Navigates to [route], optionally popping the back stack up to [popUpToRoute]. */
   fun navigate(route: EkamRoute, popUpToRoute: String? = null, inclusive: Boolean = false)
+
+  /** Pops the top destination from the back stack, returning `true` if navigation occurred. */
   fun popBackStack(): Boolean
+
+  /** Navigates to a deep-link [uri], returning `true` if a matching destination handled it. */
   fun openDeepLink(uri: String): Boolean
 }
 
+/** Default no-op [EkamNavigator] used when navigation is handled locally or in headless tests. */
 class NoOpEkamNavigator : EkamNavigator {
   override fun navigate(route: EkamRoute, popUpToRoute: String?, inclusive: Boolean) = Unit
   override fun popBackStack(): Boolean = false
@@ -55,10 +67,15 @@ class NoOpEkamNavigator : EkamNavigator {
 // Port 12: Play-Compliant In-App Updates + Reusable AppUpdateChildStore
 // ---------------------------------------------------------------------------
 
+/** Play-compliant update delivery modes supported by [EkamAppUpdater]. */
 enum class UpdateMode { Flexible, Immediate }
 
+/** Availability result returned by [EkamAppUpdater.checkForUpdate]. */
 sealed interface UpdateAvailability {
+  /** Installed app version is already current. */
   data object UpToDate : UpdateAvailability
+
+  /** Newer release [versionName] is available through Google Play. */
   data class Available(
     val versionName: String,
     val releaseNotes: String,
@@ -67,27 +84,44 @@ sealed interface UpdateAvailability {
     val immediateAllowed: Boolean = true,
   ) : UpdateAvailability
 
+  /** Update availability query failed with [reason]. */
   data class CheckFailed(val reason: String) : UpdateAvailability
 }
 
+/** Reactive download and installation progress emitted by [EkamAppUpdater.startUpdateFlow]. */
 sealed interface UpdateProgress {
+  /** No update download is currently active. */
   data object Idle : UpdateProgress
+
+  /** Download in progress at [percent] (`0..100`). */
   data class Downloading(val percent: Int) : UpdateProgress
+
+  /** Flexible update downloaded and waiting for user confirmation to restart and install. */
   data object DownloadedReadyToInstall : UpdateProgress
+
+  /** Update installation has completed. */
   data object Installed : UpdateProgress
+
+  /** Update flow failed with [reason]. */
   data class Failed(val reason: String) : UpdateProgress
 }
 
 /**
- * Play-compliant In-App Updates abstraction (wraps Google Play Core app-update-ktx in production).
- * Strictly no Dynamic Code Loading or APK sideloading.
+ * Play-compliant In-App Updates port (Port 12). Wrap Google Play Core `AppUpdateManager` in
+ * production; strictly no Dynamic Code Loading or APK sideloading.
  */
 interface EkamAppUpdater {
+  /** Queries whether an app update is currently available. */
   suspend fun checkForUpdate(): UpdateAvailability
+
+  /** Starts a [mode] update flow and streams [UpdateProgress] milestones. */
   fun startUpdateFlow(mode: UpdateMode): Flow<UpdateProgress>
+
+  /** Triggers completion/restart for a downloaded [UpdateMode.Flexible] update. */
   suspend fun completeFlexibleUpdate(): UpdateProgress
 }
 
+/** Simulated [EkamAppUpdater] enabling end-to-end In-App Update UI testing on emulators and debug builds. */
 class DefaultSimulatedAppUpdater(
   private val availableVersion: String = "1.1.0",
 ) : EkamAppUpdater {
@@ -156,6 +190,14 @@ object AppUpdateContract {
   }
 }
 
+/**
+ * Creates a reusable drop-in child [EkamStore] managing Play In-App Update checks, downloads,
+ * and banner dismissal for composition via [EkamStore.connectChild].
+ *
+ * @param updater Backing [EkamAppUpdater] implementation.
+ * @param scope Owning [CoroutineScope].
+ * @param autoCheck When `true`, schedules [AppUpdateContract.Command.RunCheck] on startup.
+ */
 fun createAppUpdateChildStore(
   updater: EkamAppUpdater,
   scope: CoroutineScope,
@@ -221,18 +263,37 @@ fun createAppUpdateChildStore(
 // Port 13: Play-Compliant Throttled In-App Review
 // ---------------------------------------------------------------------------
 
+/** Outcome returned by [EkamAppReviewer.recordQualifyingAction] after evaluating frequency caps. */
 sealed interface ReviewPromptResult {
+  /** Quota and cooldown rules passed; safe to invoke Play Core `ReviewManager`. */
   data class Triggered(val trigger: String, val totalQualifyingActions: Int) : ReviewPromptResult
+
+  /** User has not yet completed [requiredActions] positive actions. */
   data class ThrottledMinActions(val currentActions: Int, val requiredActions: Int) : ReviewPromptResult
+
+  /** Review was already prompted recently; wait [remainingHours] hours before re-prompting. */
   data class ThrottledCooldown(val remainingHours: Long) : ReviewPromptResult
 }
 
+/**
+ * Pluggable Play-compliant In-App Review port (Port 13) preventing review-prompt fatigue via
+ * minimum action counts and cooldown windows.
+ */
 interface EkamAppReviewer {
+  /** Most recent [ReviewPromptResult] decision for QA inspection. */
   val lastResult: StateFlow<ReviewPromptResult?>
+
+  /** Records a positive user milestone (e.g., `"checkout_completed"`) and evaluates whether to prompt. */
   suspend fun recordQualifyingAction(trigger: String): ReviewPromptResult
+
+  /** Resets persisted counters and cooldown timestamps (useful for QA testing). */
   suspend fun resetThrottling()
 }
 
+/**
+ * Default [EkamAppReviewer] persisting action counts and cooldown timestamps in [EkamKeyValueStore]
+ * and using injectable [EkamClock] for deterministic unit testing.
+ */
 class DefaultThrottledAppReviewer(
   private val kvStore: EkamKeyValueStore,
   private val clock: EkamClock = SystemEkamClock,
@@ -280,8 +341,10 @@ class DefaultThrottledAppReviewer(
 // Port 14: Background Work Scheduler (Default: Jetpack WorkManager)
 // ---------------------------------------------------------------------------
 
+/** Lifecycle state of a background job tracked by [EkamWorkScheduler]. */
 enum class EkamWorkState { Enqueued, Running, Succeeded, Failed, Cancelled }
 
+/** Snapshot describing a scheduled or completed background work item. */
 data class EkamWorkRecord(
   val uniqueName: String,
   val taskType: String,
@@ -290,19 +353,38 @@ data class EkamWorkRecord(
   val updatedAtMs: Long,
 )
 
+/**
+ * Descriptor for a uniquely named background task enqueued via [EkamWorkScheduler].
+ *
+ * @property uniqueName Deduplication key preventing duplicate background jobs.
+ * @property taskType Logical worker task identifier (e.g., `"receipt_sync"`).
+ * @property payload Key-value string input arguments passed to the background worker.
+ */
 data class EkamWorkRequest(
   val uniqueName: String,
   val taskType: String,
   val payload: Map<String, String> = emptyMap(),
 )
 
+/**
+ * Pluggable Background Work Scheduler port (Port 14). Default: [WorkManagerEkamScheduler]
+ * backed by Jetpack WorkManager.
+ */
 interface EkamWorkScheduler {
+  /** Reactive list of tracked [EkamWorkRecord]s surfaced in the Lab and Inspector. */
   val jobs: StateFlow<List<EkamWorkRecord>>
+
+  /** Enqueues or replaces a uniquely named background [request]. */
   fun enqueueUnique(request: EkamWorkRequest)
+
+  /** Observes the latest [EkamWorkState] for [uniqueName], or `null` if unknown. */
   fun observeJobState(uniqueName: String): Flow<EkamWorkState?>
+
+  /** Cancels any pending or active work matching [uniqueName]. */
   fun cancel(uniqueName: String)
 }
 
+/** Default Jetpack [CoroutineWorker] executed by [WorkManagerEkamScheduler]. */
 class EkamSyncWorker(
   appContext: Context,
   params: WorkerParameters,
@@ -313,6 +395,7 @@ class EkamSyncWorker(
   }
 }
 
+/** Production [EkamWorkScheduler] backed by Jetpack [WorkManager] with safe headless fallback. */
 class WorkManagerEkamScheduler(
   context: Context,
   private val clock: EkamClock = SystemEkamClock,

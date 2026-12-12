@@ -17,24 +17,50 @@ import kotlinx.coroutines.flow.update
 // Port 1: Analytics (Swappable for Firebase Analytics, Mixpanel, Amplitude, PostHog)
 // ---------------------------------------------------------------------------
 
+/**
+ * Structured analytics event emitted via [EkamAnalytics] or automatically from [TrackableIntent]s.
+ *
+ * @property name Canonical snake_case event name (e.g., `"checkout_submitted"`, `"experiment_exposure"`).
+ * @property params Key-value event attributes forwarded to the configured analytics backend.
+ * @property timestampMs Epoch timestamp in milliseconds stamped by [EkamClock].
+ */
 data class AnalyticsEvent(
   val name: String,
   val params: Map<String, Any> = emptyMap(),
   val timestampMs: Long = System.currentTimeMillis(),
 )
 
-/** Implement on intents that should automatically emit analytics events via [AnalyticsStoreObserver]. */
+/**
+ * Opt-in contract implemented on [EkamIntent]s that should automatically track analytics events
+ * whenever dispatched to an [com.ekam.mvi.core.EkamStore] wired with [AnalyticsStoreObserver].
+ */
 interface TrackableIntent : EkamIntent {
+  /** Converts this intent into the [AnalyticsEvent] sent to [EkamAnalytics]. */
   fun toAnalyticsEvent(): AnalyticsEvent
 }
 
+/**
+ * Pluggable Analytics port (Port 1). Swap the default [DefaultEkamAnalytics] for Firebase Analytics,
+ * Amplitude, Mixpanel, or PostHog inside [EkamPlatform.build].
+ */
 interface EkamAnalytics {
+  /** Recent in-memory event ring buffer surfaced inside Ekam's live Inspector. */
   val recentEvents: StateFlow<List<AnalyticsEvent>>
+
+  /** Records a structured analytics [event]. */
   fun trackEvent(event: AnalyticsEvent)
+
+  /** Records a screen-view event with optional [params]. */
   fun trackScreen(screenName: String, params: Map<String, Any> = emptyMap())
+
+  /** Sets or clears (`value = null`) a persistent user attribute. */
   fun setUserProperty(key: String, value: String?)
 }
 
+/**
+ * Default in-memory + Logcat [EkamAnalytics] implementation retaining up to [maxBuffered] events
+ * for live inspection and unit tests.
+ */
 class DefaultEkamAnalytics(
   private val clock: EkamClock = SystemEkamClock,
   private val maxBuffered: Int = 100,
@@ -59,6 +85,9 @@ class DefaultEkamAnalytics(
   }
 }
 
+/**
+ * [StoreObserver] automatically forwarding any [TrackableIntent] received by a store into [analytics].
+ */
 class AnalyticsStoreObserver(
   private val analytics: EkamAnalytics,
 ) : StoreObserver {
@@ -74,6 +103,7 @@ class AnalyticsStoreObserver(
 // Port 2: Crash Monitoring (Swappable for Crashlytics, Sentry, Bugsnag, Datadog)
 // ---------------------------------------------------------------------------
 
+/** Diagnostic breadcrumb attached to subsequent [CrashRecord]s. */
 data class CrashBreadcrumb(
   val timestampMs: Long,
   val category: String,
@@ -81,6 +111,7 @@ data class CrashBreadcrumb(
   val data: Map<String, String> = emptyMap(),
 )
 
+/** Recorded non-fatal or unhandled exception snapshot enriched with metadata and trailing [breadcrumbs]. */
 data class CrashRecord(
   val timestampMs: Long,
   val exceptionType: String,
@@ -89,15 +120,31 @@ data class CrashRecord(
   val breadcrumbs: List<CrashBreadcrumb>,
 )
 
+/**
+ * Pluggable Crash Reporting port (Port 2). Swap [DefaultCrashReporter] for Firebase Crashlytics,
+ * Sentry, Bugsnag, or Datadog Error Tracking in [EkamPlatform.build].
+ */
 interface EkamCrashReporter {
+  /** Ring buffer of recent [CrashBreadcrumb]s displayed in the Inspector. */
   val recentBreadcrumbs: StateFlow<List<CrashBreadcrumb>>
+
+  /** Ring buffer of recent [CrashRecord]s displayed in the Inspector. */
   val recentCrashes: StateFlow<List<CrashRecord>>
+
+  /** Records a contextual breadcrumb trail entry for subsequent crash reports. */
   fun leaveBreadcrumb(message: String, category: String = "mvi", data: Map<String, String> = emptyMap())
+
+  /** Records a non-fatal [throwable] enriched with [metadata]. */
   fun recordException(throwable: Throwable, metadata: Map<String, String> = emptyMap())
+
+  /** Attaches a persistent diagnostic key/value pair to crash reports. */
   fun setCustomKey(key: String, value: String)
+
+  /** Associates or clears (`null`) the current user identifier on crash reports. */
   fun setUserId(userId: String?)
 }
 
+/** Default in-memory + Logcat [EkamCrashReporter] retaining bounded breadcrumbs and crash records. */
 class DefaultCrashReporter(
   private val clock: EkamClock = SystemEkamClock,
   private val maxBreadcrumbs: Int = 40,
@@ -138,6 +185,10 @@ class DefaultCrashReporter(
   }
 }
 
+/**
+ * [StoreObserver] automatically logging every dispatched intent as a crash breadcrumb and reporting
+ * unhandled [EkamCommand] failures to [crashReporter].
+ */
 class CrashBreadcrumbObserver(
   private val crashReporter: EkamCrashReporter,
 ) : StoreObserver {
@@ -164,8 +215,10 @@ class CrashBreadcrumbObserver(
 // Port 3: Structured Logging (Swappable for Timber, Datadog Logs, File Sink)
 // ---------------------------------------------------------------------------
 
+/** Log severity levels supported by [EkamLogger]. */
 enum class LogLevel { Verbose, Debug, Info, Warn, Error }
 
+/** Immutable structured log entry stored by [DefaultEkamLogger] and forwarded to [LogSink]s. */
 data class LogEntry(
   val timestampMs: Long,
   val level: LogLevel,
@@ -174,19 +227,39 @@ data class LogEntry(
   val errorMessage: String? = null,
 )
 
+/** Pluggable secondary log consumer (e.g., Timber, file rotation, remote log shipper). */
 fun interface LogSink {
+  /** Processes a newly emitted [LogEntry]. */
   fun write(entry: LogEntry)
 }
 
+/**
+ * Pluggable Structured Logging port (Port 3). Swap for Timber, Kermit, or attach [LogSink]s.
+ */
 interface EkamLogger {
+  /** Ring buffer of recent [LogEntry] records visible inside the live Inspector. */
   val recentLogs: StateFlow<List<LogEntry>>
+
+  /** Emits a structured log message at [level]. */
   fun log(level: LogLevel, tag: String, message: String, throwable: Throwable? = null)
+
+  /** Logs a [LogLevel.Debug] message. */
   fun d(tag: String, message: String) = log(LogLevel.Debug, tag, message)
+
+  /** Logs a [LogLevel.Info] message. */
   fun i(tag: String, message: String) = log(LogLevel.Info, tag, message)
+
+  /** Logs a [LogLevel.Warn] message with an optional [throwable]. */
   fun w(tag: String, message: String, throwable: Throwable? = null) = log(LogLevel.Warn, tag, message, throwable)
+
+  /** Logs a [LogLevel.Error] message with an optional [throwable]. */
   fun e(tag: String, message: String, throwable: Throwable? = null) = log(LogLevel.Error, tag, message, throwable)
 }
 
+/**
+ * Default [EkamLogger] writing to an in-memory Inspector buffer, Android Logcat, optional
+ * [crashReporter] breadcrumbs for warnings/errors, and any configured [extraSinks].
+ */
 class DefaultEkamLogger(
   private val clock: EkamClock = SystemEkamClock,
   private val crashReporter: EkamCrashReporter? = null,
@@ -225,6 +298,7 @@ class DefaultEkamLogger(
 // Port 4: Performance Monitoring (Swappable for Firebase Perf, Sentry Perf, Datadog RUM)
 // ---------------------------------------------------------------------------
 
+/** Measured performance trace span stored by [EkamPerformanceTracer]. */
 data class PerformanceSpan(
   val name: String,
   val durationMicros: Long,
@@ -232,17 +306,38 @@ data class PerformanceSpan(
   val attributes: Map<String, String> = emptyMap(),
 )
 
+/** Active trace handle returned by [EkamPerformanceTracer.startTrace] and closed via [stop]. */
 interface EkamTrace {
+  /** Attaches a key/value attribute to this active span. */
   fun putAttribute(key: String, value: String)
+
+  /** Stops the span and commits its measured duration. */
   fun stop()
 }
 
+/**
+ * Pluggable Performance Tracing port (Port 4). Swap [AndroidPerfettoTracer] for Firebase
+ * Performance, Sentry Performance, or Datadog RUM in [EkamPlatform.build].
+ */
 interface EkamPerformanceTracer {
+  /** Ring buffer of recently completed [PerformanceSpan]s rendered inside the Inspector. */
   val recentSpans: StateFlow<List<PerformanceSpan>>
+
+  /** Starts a named trace section and returns an [EkamTrace] handle to stop upon completion. */
   fun startTrace(name: String, attributes: Map<String, String> = emptyMap()): EkamTrace
+
+  /** Directly records a pre-measured span duration in microseconds. */
   fun recordSpan(name: String, durationMicros: Long, attributes: Map<String, String> = emptyMap())
 }
 
+/**
+ * Executes [block] wrapped inside an [EkamPerformanceTracer.startTrace] / [EkamTrace.stop] span.
+ *
+ * @param name Span name.
+ * @param attributes Optional diagnostic span attributes.
+ * @param block Work to measure.
+ * @return Result returned by [block].
+ */
 inline fun <T> EkamPerformanceTracer.measure(
   name: String,
   attributes: Map<String, String> = emptyMap(),
@@ -256,6 +351,7 @@ inline fun <T> EkamPerformanceTracer.measure(
   }
 }
 
+/** Default [EkamPerformanceTracer] emitting Android `Trace` (Perfetto) sections and Inspector spans. */
 class AndroidPerfettoTracer(
   private val clock: EkamClock = SystemEkamClock,
   private val maxSpans: Int = 80,
@@ -293,6 +389,7 @@ class AndroidPerfettoTracer(
   }
 }
 
+/** [StoreObserver] recording every store's synchronous reducer duration into [tracer]. */
 class PerformanceStoreObserver(
   private val tracer: EkamPerformanceTracer,
 ) : StoreObserver {

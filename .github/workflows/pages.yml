@@ -28,6 +28,8 @@ jobs:
       - name: Verify static docs site
         run: |
           test -f ./docs/index.html
+          test -f ./docs/robots.txt
+          test -f ./docs/sitemap.xml
           touch ./docs/.nojekyll
 
       - name: Setup GitHub Pages

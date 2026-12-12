@@ -8,9 +8,29 @@ import com.ekam.mvi.core.StoreObserver
 import com.ekam.mvi.core.SystemEkamClock
 
 /**
- * Unified, immutable registry holding all 15 pluggable Ekam Platform ports.
- * Swap any vendor library in a single `EkamPlatform.build(context) { ... }` block without
- * ever modifying feature stores or Compose UI screens (ADR-007).
+ * Unified, immutable service registry holding all 15 pluggable Ekam Platform ports (ADR-007).
+ *
+ * Swap any vendor library (Firebase, LaunchDarkly, Statsig, Sentry, Ktor, Play Core, Gemini Nano)
+ * in a single [EkamPlatform.build] block without modifying feature stores or Compose UI screens.
+ *
+ * @property clock Deterministic wall-clock abstraction shared across stores and telemetry.
+ * @property dispatchers Injectable coroutine dispatcher bundle.
+ * @property analytics Event and screen-view analytics port.
+ * @property crashReporter Crash reporting and breadcrumb capture port.
+ * @property logger Structured logging port with optional custom [LogSink] fan-out.
+ * @property performanceTracer Frame, reducer, and network span tracing port.
+ * @property keyValueStore Persistent key-value preference port (default: Jetpack DataStore).
+ * @property featureFlags Typed boolean feature-flag evaluation & QA override port.
+ * @property sessionProvider Authentication and stable A/B bucketing identity port.
+ * @property experiments Typed A/B experimentation engine with deduplicated exposure tracking.
+ * @property connectivity Reactive network connectivity monitor with offline simulation support.
+ * @property httpClient HTTP client port supporting pluggable [EkamNetworkInterceptor]s.
+ * @property demoHttpClient Reference to [LocalDemoEkamHttpClient] when using default demo routing, or `null` when a custom [httpClient] was supplied.
+ * @property appUpdater Play-compliant In-App Updates port.
+ * @property appReviewer Play-compliant throttled In-App Review port.
+ * @property workScheduler Background synchronization port (default: Jetpack WorkManager).
+ * @property onDeviceAi Private on-device AI inference & streaming port (default: [HybridOnDeviceAi]).
+ * @property navigator Multi-module navigation & deep-link contract.
  */
 data class EkamPlatform(
   val clock: EkamClock,
@@ -32,13 +52,23 @@ data class EkamPlatform(
   val onDeviceAi: EkamOnDeviceAi,
   val navigator: EkamNavigator,
 ) {
-  /** Returns standard cross-cutting [StoreObserver]s wired automatically into feature stores. */
+  /**
+   * Returns Ekam's standard cross-cutting [StoreObserver] bundle ([AnalyticsStoreObserver],
+   * [CrashBreadcrumbObserver], and [PerformanceStoreObserver]) wired into feature stores.
+   */
   fun defaultObservers(): List<StoreObserver> = listOf(
     AnalyticsStoreObserver(analytics),
     CrashBreadcrumbObserver(crashReporter),
     PerformanceStoreObserver(performanceTracer),
   )
 
+  /**
+   * Mutable DSL builder constructing an immutable [EkamPlatform].
+   *
+   * Any port left `null` automatically receives its working local/Android default implementation.
+   *
+   * @param context Android [Context] (application context is retained internally).
+   */
   class Builder(private val context: Context) {
     var clock: EkamClock = SystemEkamClock
     var dispatchers: EkamDispatchers = DefaultEkamDispatchers
@@ -114,8 +144,15 @@ data class EkamPlatform(
   }
 
   companion object {
+    /** Creates an [EkamPlatform] using all 15 built-in default port implementations. */
     fun default(context: Context): EkamPlatform = Builder(context).build()
 
+    /**
+     * Creates an [EkamPlatform] applying custom vendor overrides inside [configure].
+     *
+     * @param context Android [Context] used for DataStore, ConnectivityManager, and WorkManager.
+     * @param configure DSL block overriding any subset of the 15 ports.
+     */
     fun build(context: Context, configure: Builder.() -> Unit): EkamPlatform =
       Builder(context).apply(configure).build()
   }

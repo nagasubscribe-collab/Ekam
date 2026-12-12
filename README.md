@@ -394,8 +394,8 @@ Ekam ships auto-discovered AI instruction files and prompt templates so your fav
 </details>
 
 ```bash
-# 1. Run Layer 1 (Pure JVM Core & Platform) + Layer 2 (BDD Compose Robot on Robolectric)
-./gradlew :ekam-core:test :ekam-platform:testDebugUnitTest :app:testDebugUnitTest
+# 1. Run Layer 1 (Core, Platform, Android Host & Testing Kit) + Layer 2 (BDD Compose Robot on Robolectric)
+./gradlew :ekam-core:test :ekam-platform:testDebugUnitTest :ekam-android:testDebugUnitTest :ekam-testing:testDebugUnitTest :app:testDebugUnitTest
 
 # 2. Publish all 6 library, BOM, and Version Catalog artifacts to Maven Local (~/.m2)
 ./gradlew \
@@ -470,7 +470,7 @@ We'd love to build the future of **Ekam MVI** together with awesome Android & Ko
   2. Follow [`AGENTS.md`](AGENTS.md) and keep the 3-file feature convention intact.
   3. Verify locally before opening a PR:
      ```bash
-     ./gradlew :ekam-core:test :ekam-platform:testDebugUnitTest :app:testDebugUnitTest
+     ./gradlew :ekam-core:test :ekam-platform:testDebugUnitTest :ekam-android:testDebugUnitTest :ekam-testing:testDebugUnitTest :app:testDebugUnitTest
      ```
   4. Open a Pull Request describing the motivation, changes, and test coverage.
 

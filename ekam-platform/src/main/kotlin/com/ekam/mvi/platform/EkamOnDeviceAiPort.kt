@@ -30,22 +30,72 @@ import kotlin.math.sqrt
 // Port 15: On-Device AI (ML Kit Gemini Nano via AICore API 26+ + Local NLP Hybrid Fallback)
 // ---------------------------------------------------------------------------
 
+/**
+ * Availability state of an on-device AI engine backed by [EkamOnDeviceAi].
+ *
+ * Used by UI and store logic to decide whether prompts can run immediately, need a one-time
+ * model download, or should fall back to an alternative local engine.
+ *
+ * @property engineName Human-readable name of the engine reporting this status.
+ */
 sealed interface OnDeviceAiStatus {
   val engineName: String
 
+  /** The on-device model is installed and ready to serve inference requests immediately. */
   data class Available(override val engineName: String) : OnDeviceAiStatus
+
+  /** The hardware supports this engine, but model weights must be downloaded before inference. */
   data class Downloadable(override val engineName: String) : OnDeviceAiStatus
+
+  /**
+   * Model weights are actively downloading onto the device.
+   *
+   * @property bytesDownloaded Cumulative number of bytes downloaded so far.
+   */
   data class Downloading(override val engineName: String, val bytesDownloaded: Long = 0L) : OnDeviceAiStatus
+
+  /**
+   * This engine cannot run on the current device or OS level.
+   *
+   * @property reason Diagnostic explanation of why the engine is unavailable.
+   */
   data class Unavailable(override val engineName: String, val reason: String) : OnDeviceAiStatus
 }
 
+/**
+ * Incremental progress events emitted by [EkamOnDeviceAi.downloadModel].
+ */
 sealed interface ModelDownloadProgress {
+  /** Model weight download has been accepted and initiated by the runtime. */
   data object Started : ModelDownloadProgress
+
+  /**
+   * Download progress update.
+   *
+   * @property bytesDownloaded Cumulative bytes downloaded so far.
+   */
   data class Progress(val bytesDownloaded: Long) : ModelDownloadProgress
+
+  /** Model download completed and the engine is ready for warmup/inference. */
   data object Completed : ModelDownloadProgress
+
+  /**
+   * Model download terminated unsuccessfully.
+   *
+   * @property reason Human-readable failure reason.
+   */
   data class Failed(val reason: String) : ModelDownloadProgress
 }
 
+/**
+ * Parameters configuring a single on-device text generation request.
+ *
+ * @property prompt Input prompt text supplied to the model.
+ * @property temperature Sampling temperature controlling output randomness (`0.0f` = deterministic).
+ * @property topK Maximum number of highest-probability tokens considered at each decoding step.
+ * @property maxOutputTokens Soft ceiling on generated output tokens.
+ * @property seed Optional random seed for reproducible decoding when supported by the backend.
+ */
 data class OnDevicePromptRequest(
   val prompt: String,
   val temperature: Float = 0.2f,
@@ -54,18 +104,39 @@ data class OnDevicePromptRequest(
   val seed: Int? = null,
 )
 
+/**
+ * Result of a completed non-streaming on-device prompt generation.
+ *
+ * @property text Generated text returned by the engine.
+ * @property engineName Name of the engine that actually produced the output.
+ * @property latencyMs Wall-clock inference latency in milliseconds.
+ */
 data class OnDevicePromptResponse(
   val text: String,
   val engineName: String,
   val latencyMs: Long,
 )
 
+/**
+ * Incremental token or phrase emitted by [EkamOnDeviceAi.generateTextStream].
+ *
+ * @property deltaText Incremental text fragment to append to the accumulated output.
+ * @property engineName Name of the engine producing this stream chunk.
+ * @property isFinal `true` on the terminal chunk signalling that streaming has completed.
+ */
 data class OnDeviceStreamChunk(
   val deltaText: String,
   val engineName: String,
   val isFinal: Boolean = false,
 )
 
+/**
+ * Zero-shot text classification result returned by [EkamOnDeviceAi.classify].
+ *
+ * @property topLabel Label with the highest confidence score.
+ * @property scores Normalized confidence scores keyed by candidate label.
+ * @property engineName Name of the engine that performed the classification.
+ */
 data class OnDeviceClassification(
   val topLabel: String,
   val scores: Map<String, Float>,
@@ -73,24 +144,64 @@ data class OnDeviceClassification(
 )
 
 /**
- * Pluggable On-Device AI contract supporting Gemini Nano (ML Kit GenAI / AICore),
- * MediaPipe LLM, LiteRT, ExecuTorch, or local statistical NLP fallback.
+ * Pluggable On-Device AI port (Port 15 of [EkamPlatform]).
+ *
+ * Abstracts hardware-accelerated local inference (such as Google ML Kit GenAI / Gemini Nano via
+ * Android AICore, MediaPipe LLM, LiteRT, or ExecuTorch) as well as deterministic statistical NLP
+ * fallbacks so feature stores can invoke local AI without coupling to vendor SDKs.
+ *
+ * @see MlKitGeminiNanoOnDeviceAi
+ * @see LocalOnDeviceNlpAi
+ * @see HybridOnDeviceAi
+ * @see createOnDeviceAiChildStore
  */
 interface EkamOnDeviceAi {
+  /** Human-readable name identifying the currently active inference engine. */
   val engineName: String
+
+  /** Checks whether this engine is ready, downloadable, downloading, or unavailable on the device. */
   suspend fun checkAvailability(): OnDeviceAiStatus
+
+  /** Initiates an on-device model download and streams [ModelDownloadProgress] updates. */
   fun downloadModel(): Flow<ModelDownloadProgress>
+
+  /** Optional hook to pre-load model weights into memory ahead of user interaction. */
   suspend fun warmup() {}
+
+  /** Generates a complete text response for [request] in a single suspending call. */
   suspend fun generateText(request: OnDevicePromptRequest): EkamResult<OnDevicePromptResponse>
+
+  /** Streams incremental [OnDeviceStreamChunk] values for [request] until a final chunk is emitted. */
   fun generateTextStream(request: OnDevicePromptRequest): Flow<OnDeviceStreamChunk>
+
+  /**
+   * Summarizes [text] into at most [maxBullets] concise bullet points.
+   *
+   * @param text Source passage to summarize.
+   * @param maxBullets Maximum number of bullet points to return.
+   */
   suspend fun summarize(text: String, maxBullets: Int = 3): EkamResult<List<String>>
+
+  /**
+   * Classifies [text] against the provided candidate [labels].
+   *
+   * @param text Input text to classify.
+   * @param labels Non-empty list of candidate labels.
+   */
   suspend fun classify(text: String, labels: List<String>): EkamResult<OnDeviceClassification>
+
+  /** Releases any native model handles or AICore bindings held by this engine. */
   fun close() {}
 }
 
 /**
- * Real Google ML Kit GenAI Prompt API adapter powered by Gemini Nano running in Android AICore.
- * Safely checks Build.VERSION.SDK_INT >= 26 so apps targeting minSdk 24 compile and run cleanly.
+ * Google ML Kit GenAI Prompt API adapter powered by Gemini Nano running inside Android AICore.
+ *
+ * Safely guards all AICore access behind `Build.VERSION.SDK_INT >= Build.VERSION_CODES.O` (API 26)
+ * so applications targeting `minSdk = 24` compile cleanly and degrade gracefully on older OS levels
+ * or emulators without AICore.
+ *
+ * @see HybridOnDeviceAi for automatic fallback to [LocalOnDeviceNlpAi].
  */
 class MlKitGeminiNanoOnDeviceAi : EkamOnDeviceAi {
   override val engineName: String = "Gemini Nano (ML Kit AICore)"
@@ -215,9 +326,11 @@ class MlKitGeminiNanoOnDeviceAi : EkamOnDeviceAi {
 }
 
 /**
- * Zero-network, 100% local on-device statistical NLP engine running cleanly on every Android API 24+
- * device & emulator (TF-IDF extractive summarization, cosine-similarity classification, and structured
- * domain reasoning).
+ * Zero-network, 100% local on-device statistical NLP engine that runs deterministically on every
+ * Android API 24+ device, emulator, and JVM unit test.
+ *
+ * Implements extractive term-frequency sentence ranking for [summarize], lexical + domain-hint
+ * scoring for [classify], and simulated token streaming for [generateTextStream].
  */
 class LocalOnDeviceNlpAi : EkamOnDeviceAi {
   override val engineName: String = "Local On-Device NLP"
@@ -327,9 +440,12 @@ class LocalOnDeviceNlpAi : EkamOnDeviceAi {
 }
 
 /**
- * Hybrid On-Device AI router: prefers hardware Gemini Nano (ML Kit AICore) when available,
- * and falls back transparently to [LocalOnDeviceNlpAi] (or any custom adapter) on emulators
- * and unsupported hardware.
+ * Hybrid On-Device AI router that prefers [primary] (e.g., hardware Gemini Nano via ML Kit AICore)
+ * when available and falls back transparently to [fallback] (e.g., [LocalOnDeviceNlpAi]) on
+ * emulators, older Android versions, or whenever primary inference fails.
+ *
+ * @param primary Preferred hardware-accelerated engine checked first on every call.
+ * @param fallback Always-available local engine used when [primary] is unavailable or fails.
  */
 class HybridOnDeviceAi(
   private val primary: EkamOnDeviceAi = MlKitGeminiNanoOnDeviceAi(),
@@ -342,6 +458,12 @@ class HybridOnDeviceAi(
   override val engineName: String
     get() = activeEngine
 
+  /**
+   * Queries the underlying [primary] engine directly without applying fallback resolution.
+   *
+   * Useful for diagnostics and developer screens that want to display hardware AICore status
+   * alongside the active fallback engine.
+   */
   suspend fun inspectPrimaryStatus(): OnDeviceAiStatus = primary.checkAvailability()
 
   private suspend fun resolveEngine(): EkamOnDeviceAi {
@@ -405,10 +527,26 @@ class HybridOnDeviceAi(
 }
 
 /**
- * Reusable drop-in Child Store for On-Device AI streaming with ConcurrencyPolicy.Latest cancellation.
+ * MVI contract for the reusable On-Device AI child store created by [createOnDeviceAiChildStore].
+ *
+ * Supports streaming prompt generation with [ConcurrencyPolicy.Latest] cancellation, extractive
+ * summarization, and zero-shot label classification.
  */
 @EkamExperimentalApi
 object OnDeviceAiContract {
+  /**
+   * Immutable state snapshot of an on-device AI session.
+   *
+   * @property status Current availability status of the active AI engine.
+   * @property primaryHardwareStatus Diagnostic note describing hardware AICore/Gemini Nano availability.
+   * @property activeEngine Display name of the engine currently serving requests.
+   * @property promptInput Latest user prompt text.
+   * @property streamedOutput Accumulated text received from the current or most recent stream.
+   * @property isStreaming `true` while incremental chunks are still arriving.
+   * @property summaryBullets Most recent bullet-point summary output.
+   * @property classification Most recent label classification result, if any.
+   * @property errorMessage User-facing error message from the last failed AI operation, or `null`.
+   */
   data class State(
     val status: OnDeviceAiStatus = OnDeviceAiStatus.Unavailable("Checking...", "Initializing"),
     val primaryHardwareStatus: String = "Checking AICore...",
@@ -421,44 +559,85 @@ object OnDeviceAiContract {
     val errorMessage: String? = null,
   ) : EkamState
 
+  /** User actions and internal async results handled by the on-device AI child store. */
   sealed interface Intent : EkamIntent {
+    /** Re-checks engine availability and hardware AICore status. */
     data object CheckAvailability : Intent
+
+    /** Updates [State.promptInput] as the user edits the prompt field. */
     data class PromptChanged(val text: String) : Intent
+
+    /** Starts streaming text generation for [prompt], cancelling any prior active stream. */
     data class GenerateStream(val prompt: String) : Intent
+
+    /** Requests extractive bullet summarization of [text]. */
     data class SummarizeText(val text: String) : Intent
+
+    /** Requests zero-shot classification of [text] across [labels]. */
     data class ClassifyText(val text: String, val labels: List<String>) : Intent
 
+    /** Internal result emitted after [Command.CheckStatus] completes. */
     data class StatusResolved(val status: OnDeviceAiStatus, val hardwareNote: String) : Intent
+
+    /** Internal result emitted for each [OnDeviceStreamChunk] produced by [Command.StreamPrompt]. */
     data class StreamChunkReceived(val chunk: OnDeviceStreamChunk) : Intent
+
+    /** Internal result emitted when [Command.RunSummarize] succeeds. */
     data class SummaryReady(val bullets: List<String>) : Intent
+
+    /** Internal result emitted when [Command.RunClassify] succeeds. */
     data class ClassificationReady(val result: OnDeviceClassification) : Intent
+
+    /** Internal error intent emitted when any AI command fails. */
     data class Failed(val message: String) : Intent
   }
 
+  /** Asynchronous AI commands executed by the child store's [EffectHandler]. */
   sealed interface Command : EkamCommand {
+    /** Queries engine availability with [ConcurrencyPolicy.Drop] to avoid duplicate probes. */
     data object CheckStatus : Command {
       override val concurrencyPolicy = ConcurrencyPolicy.Drop
       override val concurrencyKey = "ai_status"
     }
+
+    /** Streams prompt output using [ConcurrencyPolicy.Latest] so newer prompts cancel stale streams. */
     data class StreamPrompt(val prompt: String) : Command {
       override val concurrencyPolicy = ConcurrencyPolicy.Latest
       override val concurrencyKey = "ai_stream"
     }
+
+    /** Runs text summarization using [ConcurrencyPolicy.Latest]. */
     data class RunSummarize(val text: String) : Command {
       override val concurrencyPolicy = ConcurrencyPolicy.Latest
       override val concurrencyKey = "ai_summarize"
     }
+
+    /** Runs text classification using [ConcurrencyPolicy.Latest]. */
     data class RunClassify(val text: String, val labels: List<String>) : Command {
       override val concurrencyPolicy = ConcurrencyPolicy.Latest
       override val concurrencyKey = "ai_classify"
     }
   }
 
+  /** One-shot effects emitted by the on-device AI child store. */
   sealed interface Effect : EkamEffect {
+    /** Emitted once a streaming generation finishes with the full accumulated [output]. */
     data class GenerationCompleted(val output: String) : Effect
   }
 }
 
+/**
+ * Creates a reusable drop-in [EkamStore] for on-device AI streaming, summarization, and classification.
+ *
+ * The store bootstraps with [OnDeviceAiContract.Command.CheckStatus] and automatically closes the
+ * underlying [ai] engine when [EkamStore.close] is invoked. Attach it to a parent feature store
+ * via `connectChild` or observe it directly from Compose.
+ *
+ * @param ai On-device AI engine implementation (e.g., [HybridOnDeviceAi] or [LocalOnDeviceNlpAi]).
+ * @param scope Parent [CoroutineScope] governing the child store's lifecycle.
+ * @param name Diagnostic store name shown in Ekam Inspector traces.
+ * @return A configured [EkamStore] managing [OnDeviceAiContract.State].
+ */
 @EkamExperimentalApi
 fun createOnDeviceAiChildStore(
   ai: EkamOnDeviceAi,
