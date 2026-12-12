@@ -8,6 +8,7 @@
 - 15 pluggable platform ports — swap Firebase, LaunchDarkly, Statsig, Sentry, or Gemini Nano in one line
 - Built for humans & AI coding tools (Claude Code, Antigravity, OpenCode, VS Code, Cursor)
 
+[Core Concepts (Beginners)](core-concepts.md)
 [Get Started](getting-started.md)
 [Customize Ports](tutorials/05-customizing-platform-ports.md)
-[AI Coding Tools Guide](ai-tools/AI_CODING_TOOLS_GUIDE.md)
+[AI Coding Tools](ai-tools/AI_CODING_TOOLS_GUIDE.md)

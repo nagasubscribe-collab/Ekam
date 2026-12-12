@@ -412,7 +412,7 @@ For **Layer 3 End-to-End Journeys**, open `app/src/journeysTest/roastops_checkou
 
 The `/docs` folder is a **zero-build GitHub Pages documentation site** (search, dark mode, Kotlin syntax highlighting, copy-code, and Mermaid diagrams) deployed automatically via [`.github/workflows/pages.yml`](.github/workflows/pages.yml) (or Settings → Pages → Branch `main` / `/docs`):
 
-- [**Docs Home**](docs/README.md) · [**5-Minute Getting Started**](docs/getting-started.md)
+- [**Docs Home**](docs/README.md) · [**Core Concepts (Beginners)**](docs/core-concepts.md) · [**5-Minute Getting Started**](docs/getting-started.md)
 - [**Tutorial 1: Build Your First Feature**](docs/tutorials/01-first-feature.md) — Tier 1 `ekamStore { }`, Tier 2 3-file layout, `Loadable<T>`, `PagedState<T>`
 - [**Tutorial 2: Flows, Concurrency & Child Stores**](docs/tutorials/02-concurrency-and-flows.md) — `Latest`, `Sequential`, `Drop`, `Concurrent`, `EventSource`, `connectChild`
 - [**Tutorial 3: Process Death & Time-Travel**](docs/tutorials/03-process-death-and-debugging.md) — `StateSaver`, `StrictModeValidator`, AI Trace JSON
@@ -446,6 +446,7 @@ The `/docs` folder is a **zero-build GitHub Pages documentation site** (search, 
 
 ## Roadmap
 
+- [ ] **Optional `:ekam-hilt` Module** providing zero-boilerplate Hilt `@Singleton` bindings for all 15 `EkamPlatform` ports plus `@IntoSet` multibindings for `StoreObserver` and `EkamNetworkInterceptor`
 - [ ] **Kotlin Multiplatform (`iosMain` / `desktopMain`)** for `:ekam-core` and `:ekam-testing` (already 100% pure Kotlin JVM)
 - [ ] **Android Lint / Detekt Rule Pack** enforcing immutable state and zero direct vendor imports in feature modules at compile time
 - [ ] **Ready-Made Adapter Artifacts** (`ekam-adapter-firebase`, `ekam-adapter-launchdarkly`, `ekam-adapter-sentry`)

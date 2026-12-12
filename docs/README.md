@@ -4,6 +4,11 @@ Welcome to the official documentation for **Ekam MVI 1.0** — a modular, Kotlin
 
 <div class="ekam-grid">
   <div class="ekam-card">
+    <h3>New to MVI? Core Concepts</h3>
+    <p>Learn what a <strong>Store</strong> is, when to use it vs <code>remember</code>, and how MVI compares to MVVM in 5 minutes.</p>
+    <p><a href="#/core-concepts">Read beginner's guide &rarr;</a></p>
+  </div>
+  <div class="ekam-card">
     <h3>5-Minute Quick Start</h3>
     <p>Install Ekam via BOM or convention plugins, wire <code>EkamPlatform</code>, and run your first screen.</p>
     <p><a href="#/getting-started">Start here &rarr;</a></p>
@@ -54,15 +59,16 @@ flowchart LR
 
 ## Recommended Learning Path
 
-1. **[Getting Started](getting-started.md)** — Add Ekam to Gradle, bootstrap `EkamPlatform`, and run the local test suite.
-2. **[Tutorial 1: Build Your First Feature](tutorials/01-first-feature.md)** — Choose between Tier 1 (`ekamStore { }`) and Tier 2 (`Contract` + `Store` + `Screen`) with `Loadable<T>` and `PagedState<T>`.
-3. **[Tutorial 2: Flows, Concurrency & Child Stores](tutorials/02-concurrency-and-flows.md)** — Master `Latest`, `Sequential`, `Drop`, `Concurrent`, `RetryPolicy`, `EventSource`, and `connectChild(...)`.
-4. **[Tutorial 3: Process Death & Time-Travel](tutorials/03-process-death-and-debugging.md)** — Persist drafts safely with `StateSaver`, catch mutation bugs with `StrictModeValidator`, and export AI Trace JSON.
-5. **[Tutorial 4: 3-Layer Testing Pyramid](tutorials/04-testing-pyramid.md)** — Combine millisecond `StoreTestHarness` tests, BDD `EkamComposeRobot` tests, and Android Studio `.journey.xml` flows.
-6. **[Tutorial 5: Customizing All 15 Platform Ports](tutorials/05-customizing-platform-ports.md)** — Swap any default port with Firebase, LaunchDarkly, Statsig, Sentry, Retrofit/Ktor, Play Core, or custom on-device AI.
-7. **[Tutorial 6: Gradle Plugins, BOM & Catalog](tutorials/06-gradle-bom-and-publishing.md)** — Publish and upgrade Ekam across multi-module or multi-repo apps in one version bump.
-8. **[Tutorial 7: Dependency Injection (Hilt, Koin & Manual DI)](tutorials/07-dependency-injection.md)** — Wire `EkamPlatform` and `EkamViewModel` cleanly into Hilt, Koin, or zero-framework Manual DI.
-9. **[AI Coding Tools Guide](ai-tools/AI_CODING_TOOLS_GUIDE.md)** — Supercharge Claude Code, Antigravity, OpenCode, VS Code, and Cursor with Ekam's built-in LLM pack.
+1. **[Core Concepts (Beginner's Guide)](core-concepts.md)** — Understand what a Store is, State vs Intent vs Command vs Effect, when to use a Store vs `remember`, and MVI vs MVVM.
+2. **[Getting Started](getting-started.md)** — Add Ekam to Gradle, bootstrap `EkamPlatform`, and run the local test suite.
+3. **[Tutorial 1: Build Your First Feature](tutorials/01-first-feature.md)** — Choose between Tier 1 (`ekamStore { }`) and Tier 2 (`Contract` + `Store` + `Screen`) with `Loadable<T>` and `PagedState<T>`.
+4. **[Tutorial 2: Flows, Concurrency & Child Stores](tutorials/02-concurrency-and-flows.md)** — Master `Latest`, `Sequential`, `Drop`, `Concurrent`, `RetryPolicy`, `EventSource`, and `connectChild(...)`.
+5. **[Tutorial 3: Process Death & Time-Travel](tutorials/03-process-death-and-debugging.md)** — Persist drafts safely with `StateSaver`, catch mutation bugs with `StrictModeValidator`, and export AI Trace JSON.
+6. **[Tutorial 4: 3-Layer Testing Pyramid](tutorials/04-testing-pyramid.md)** — Combine millisecond `StoreTestHarness` tests, BDD `EkamComposeRobot` tests, and Android Studio `.journey.xml` flows.
+7. **[Tutorial 5: Customizing All 15 Platform Ports](tutorials/05-customizing-platform-ports.md)** — Swap any default port with Firebase, LaunchDarkly, Statsig, Sentry, Retrofit/Ktor, Play Core, or custom on-device AI.
+8. **[Tutorial 6: Gradle Plugins, BOM & Catalog](tutorials/06-gradle-bom-and-publishing.md)** — Publish and upgrade Ekam across multi-module or multi-repo apps in one version bump.
+9. **[Tutorial 7: Dependency Injection (Hilt, Koin & Manual DI)](tutorials/07-dependency-injection.md)** — Wire `EkamPlatform` and `EkamViewModel` cleanly into Hilt, Koin, or zero-framework Manual DI.
+10. **[AI Coding Tools Guide](ai-tools/AI_CODING_TOOLS_GUIDE.md)** — Supercharge Claude Code, Antigravity, OpenCode, VS Code, and Cursor with Ekam's built-in LLM pack.
 
 ## Enabling GitHub Pages on Your Fork / Repo
 

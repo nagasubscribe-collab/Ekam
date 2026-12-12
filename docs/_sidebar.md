@@ -1,5 +1,6 @@
 - **Overview**
   - [Welcome to Ekam MVI](README.md)
+  - [Core Concepts (Start Here!)](core-concepts.md)
   - [Getting Started (5 Min)](getting-started.md)
 
 - **Step-by-Step Tutorials**
