@@ -21,8 +21,9 @@
     <a href="#3-layer-testing-pyramid">Testing</a> &bull;
     <a href="#15-pluggable-platform-ports">Platform Ports</a> &bull;
     <a href="#interactive-showcase-app">Showcase App</a> &bull;
-    <a href="#llm-first-workflow">LLM Workflow</a> &bull;
-    <a href="#roadmap">Roadmap</a>
+    <a href="#llm-first-workflow-claude-code-antigravity-opencode-vs-code--cursor">AI Tools</a> &bull;
+    <a href="#roadmap">Roadmap</a> &bull;
+    <a href="#collaborating--contributing">Contributing</a>
   </p>
 </div>
 
@@ -451,3 +452,30 @@ The `/docs` folder is a **zero-build GitHub Pages documentation site** (search, 
 - [ ] **Android Lint / Detekt Rule Pack** enforcing immutable state and zero direct vendor imports in feature modules at compile time
 - [ ] **Ready-Made Adapter Artifacts** (`ekam-adapter-firebase`, `ekam-adapter-launchdarkly`, `ekam-adapter-sentry`)
 - [ ] **Maven Central Publishing** for `com.ekam.mvi:ekam-*`
+
+---
+
+## Collaborating & Contributing
+
+We'd love to build the future of **Ekam MVI** together with awesome Android & Kotlin developers! Whether you want to ship a new feature, build an adapter, improve tutorials, or share architectural feedback, every contribution is welcome:
+
+- **Great Ways to Contribute:**
+  - Build opt-in adapters (`:ekam-hilt`, Firebase, LaunchDarkly, Statsig, Sentry, Ktor, MediaPipe)
+  - Help bring `:ekam-core` and `:ekam-testing` to **Kotlin Multiplatform**
+  - Expand the interactive **RoastOps** / **Lab** showcase, add Android Lint rules, or improve the GitHub Pages tutorials
+- **How to Submit a PR:**
+  1. Fork the repository and create a feature branch (`feat/my-improvement` or `fix/my-bugfix`).
+  2. Follow [`AGENTS.md`](AGENTS.md) and keep the 3-file feature convention intact.
+  3. Verify locally before opening a PR:
+     ```bash
+     ./gradlew :ekam-core:test :ekam-platform:testDebugUnitTest :app:testDebugUnitTest
+     ```
+  4. Open a Pull Request describing the motivation, changes, and test coverage.
+
+### Found a Bug or Have an Idea? Open a GitHub Issue!
+
+If you spot a bug, edge case, documentation gap, or have a feature request, please **open a GitHub Issue** in the **Issues** tab:
+
+- **Bug Reports:** Include steps to reproduce, expected vs. actual behavior, Android/Gradle version, and (if reproducible in the app) tap the floating **TRACE** pill → **Copy AI Trace JSON** and paste it into the issue for instant diagnosis.
+- **Feature Requests & Discussions:** Share your real-world Android use case or architectural idea—we read and discuss every issue!
+
