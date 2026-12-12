@@ -30,6 +30,9 @@ jobs:
           test -f ./docs/index.html
           test -f ./docs/robots.txt
           test -f ./docs/sitemap.xml
+          test -f ./docs/faq.md
+          test -f ./docs/llms.txt
+          test -f ./docs/llms-full.txt
           touch ./docs/.nojekyll
 
       - name: Setup GitHub Pages

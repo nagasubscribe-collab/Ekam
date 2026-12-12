@@ -2,6 +2,7 @@
   - [Welcome to Ekam MVI](README.md)
   - [Core Concepts (Start Here!)](core-concepts.md)
   - [Getting Started (5 Min)](getting-started.md)
+  - [FAQ (In-Depth Q&A)](faq.md)
 
 - **Step-by-Step Tutorials**
   - [1. Build Your First Feature](tutorials/01-first-feature.md)
@@ -12,7 +13,9 @@
   - [6. Gradle Plugins, BOM & Catalog](tutorials/06-gradle-bom-and-publishing.md)
   - [7. Dependency Injection (Hilt, Koin, Manual)](tutorials/07-dependency-injection.md)
 
-- **AI Coding Tools**
+- **AI Coding Tools & LLM Context**
+  - [LLM Context Pack (`llms-full.txt`)](https://nagasubscribe-collab.github.io/Ekam/llms-full.txt ':ignore')
+  - [LLM Index (`llms.txt`)](https://nagasubscribe-collab.github.io/Ekam/llms.txt ':ignore')
   - [Claude Code, Antigravity, OpenCode & VS Code](ai-tools/AI_CODING_TOOLS_GUIDE.md)
   - [LLM 3-File Feature Playbook](llm/FEATURE_PLAYBOOK.md)
   - [Top 10 MVI Anti-Patterns](llm/ANTI_PATTERNS.md)

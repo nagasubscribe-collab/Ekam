@@ -1,0 +1,46 @@
+# Ekam MVI 1.0
+
+> Modular, Kotlin-Flows-powered, LLM-first Android MVI framework for Jetpack Compose (`com.ekam.mvi`). Ships a pure-JVM MVI engine (`:ekam-core`), 15 pluggable platform ports (`:ekam-platform`), Android ViewModel/SavedStateHandle/Compose bindings (`:ekam-android`), a 3-layer test kit (`:ekam-testing`), Gradle convention plugins, Maven BOM, and Version Catalog.
+
+- **Complete single-file LLM Context Pack (recommended for AI coding tools):** https://nagasubscribe-collab.github.io/Ekam/llms-full.txt
+- **Live Documentation Site:** https://nagasubscribe-collab.github.io/Ekam/
+- **GitHub Repository:** https://github.com/nagasubscribe-collab/Ekam
+- **License:** Apache 2.0
+
+## Core Documentation
+
+- [Documentation Home](https://nagasubscribe-collab.github.io/Ekam/README.md): Architecture overview, Mermaid loop diagram, and recommended learning path.
+- [Core Concepts (Beginners)](https://nagasubscribe-collab.github.io/Ekam/core-concepts.md): Plain-English explanation of Store, State, Intent, Command, Effect, and MVI vs MVVM.
+- [Getting Started (5 Minutes)](https://nagasubscribe-collab.github.io/Ekam/getting-started.md): Gradle BOM / convention plugin setup, `EkamPlatform` bootstrap, and local test verification.
+- [Frequently Asked Questions (FAQ)](https://nagasubscribe-collab.github.io/Ekam/faq.md): Thorough answers covering Compose lifecycle, FIFO ordering, concurrency policies, retries, process death, release config, 401 refresh, testing, and LLM usage.
+
+## Tutorials
+
+- [Tutorial 1: Build Your First Feature](https://nagasubscribe-collab.github.io/Ekam/tutorials/01-first-feature.md): Tier-1 `ekamStore { }` vs Tier-2 3-file feature layout (`Contract`, `Store`, `Screen`), `Loadable<T>`, `PagedState<T>`.
+- [Tutorial 2: Flows, Concurrency & Child Stores](https://nagasubscribe-collab.github.io/Ekam/tutorials/02-concurrency-and-flows.md): `Latest`, `Sequential`, `Drop`, `Concurrent`, `RetryPolicy`, `EventSource` (`WhileSubscribed`), and `connectChild`.
+- [Tutorial 3: Process Death & Time-Travel](https://nagasubscribe-collab.github.io/Ekam/tutorials/03-process-death-and-debugging.md): R8-safe `StateSaver`, `SavedStateHandleBridge`, `StrictModeValidator`, and AI Trace JSON export.
+- [Tutorial 4: 3-Layer Testing Pyramid](https://nagasubscribe-collab.github.io/Ekam/tutorials/04-testing-pyramid.md): `StoreTestHarness` (Layer 1 JVM), BDD `EkamComposeRobot` (Layer 2 Robolectric), and Android Studio Journeys (Layer 3).
+- [Tutorial 5: Customizing All 15 Platform Ports](https://nagasubscribe-collab.github.io/Ekam/tutorials/05-customizing-platform-ports.md): Built-in defaults matrix and drop-in adapters for Firebase, LaunchDarkly, Statsig, Sentry, Ktor, Play Core, and Gemini Nano.
+- [Tutorial 6: Gradle Plugins, BOM & Catalog](https://nagasubscribe-collab.github.io/Ekam/tutorials/06-gradle-bom-and-publishing.md): Convention plugins (`ekam.android.feature`), Maven BOM, and Version Catalog publishing.
+- [Tutorial 7: Dependency Injection (Hilt, Koin & Manual DI)](https://nagasubscribe-collab.github.io/Ekam/tutorials/07-dependency-injection.md): Wiring `EkamPlatform` and `EkamViewModel` with Hilt, Koin, or zero-framework Manual DI.
+
+## AI Coding Guides & Rules
+
+- [AI Coding Tools Guide](https://nagasubscribe-collab.github.io/Ekam/ai-tools/AI_CODING_TOOLS_GUIDE.md): Setup and prompt templates for Claude Code, Antigravity, OpenCode, VS Code Copilot, Cursor, and Android Studio Gemini.
+- [LLM 3-File Feature Playbook](https://nagasubscribe-collab.github.io/Ekam/llm/FEATURE_PLAYBOOK.md): Copy-paste 3-file feature template.
+- [Top 10 MVI Anti-Patterns](https://nagasubscribe-collab.github.io/Ekam/llm/ANTI_PATTERNS.md): Common mistakes to avoid when generating Ekam code.
+
+## Optional Architecture Decision Records (ADRs)
+
+- [Framework Specification](https://nagasubscribe-collab.github.io/Ekam/MVI_FRAMEWORK_SPEC.md): Complete technical specification.
+- [ADR-001](https://nagasubscribe-collab.github.io/Ekam/adr/ADR-001.md): Pure Synchronous Reducer + Isolated `EffectHandler` + Read-Only `StoreObserver`s.
+- [ADR-002](https://nagasubscribe-collab.github.io/Ekam/adr/ADR-002.md): One-Shot Effects via Buffered `Channel` + `repeatOnLifecycle(STARTED)`.
+- [ADR-003](https://nagasubscribe-collab.github.io/Ekam/adr/ADR-003.md): Declarative Per-Key `ConcurrencyPolicy`.
+- [ADR-004](https://nagasubscribe-collab.github.io/Ekam/adr/ADR-004.md): Explicit, R8-Safe Process-Death Persistence (`StateSaver`).
+- [ADR-005](https://nagasubscribe-collab.github.io/Ekam/adr/ADR-005.md): Bounded Time-Travel Debugger & AI Trace JSON.
+- [ADR-006](https://nagasubscribe-collab.github.io/Ekam/adr/ADR-006.md): Composable Child Stores (`connectChild`) & Virtual-Time `StoreTestHarness`.
+- [ADR-007](https://nagasubscribe-collab.github.io/Ekam/adr/ADR-007.md): 15 Pluggable Vendor-Neutral Platform Ports (`EkamPlatform`).
+- [ADR-008](https://nagasubscribe-collab.github.io/Ekam/adr/ADR-008.md): Top-5 MVI Benchmark & Production Gap Closures.
+- [ADR-009](https://nagasubscribe-collab.github.io/Ekam/adr/ADR-009.md): `build-logic` AGP 9 Convention Plugins, `:ekam-bom`, and `:ekam-catalog`.
+- [ADR-010](https://nagasubscribe-collab.github.io/Ekam/adr/ADR-010.md): LLM-First Framework Design & AI Agent Context Pack.
+- [ADR-011](https://nagasubscribe-collab.github.io/Ekam/adr/ADR-011.md): 3-Layer Android Testing Pyramid.

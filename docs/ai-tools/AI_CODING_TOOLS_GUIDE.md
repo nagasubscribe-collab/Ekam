@@ -10,6 +10,25 @@ This guide shows how to configure and use **Claude Code**, **Antigravity**, **Op
 
 ---
 
+## Instant LLM Context Packs (`llms.txt` & `llms-full.txt`)
+
+Building a **brand-new Android app** that consumes Ekam MVI? You don't have to copy-paste tutorials into your AI chat — Ekam publishes two [`llms.txt`](https://llmstxt.org/)-compliant files live on GitHub Pages:
+
+| Context File | Live URL | Best For |
+| :--- | :--- | :--- |
+| **Complete Context Pack (`llms-full.txt`)** | `https://nagasubscribe-collab.github.io/Ekam/llms-full.txt` | **Recommended:** Single self-contained file with the entire compiled API surface, hardened concurrency/retry/401 rules, 3-file template, Compose bindings, DI recipes, 15 Platform Ports, testing templates, and Top 10 Anti-Patterns. |
+| **Compact Doc Index (`llms.txt`)** | `https://nagasubscribe-collab.github.io/Ekam/llms.txt` | Lightweight ~2K-token overview + direct URLs to every tutorial and ADR for browsing agents. |
+
+**Fastest ways to feed it to your AI tool:**
+- **Cursor / Windsurf / Cline:** Add `https://nagasubscribe-collab.github.io/Ekam/llms-full.txt` via `@Docs` or reference it directly in chat.
+- **Claude Code / OpenCode / Antigravity:** Save once inside your app repo and reference it from `CLAUDE.md` / `AGENTS.md`:
+  ```bash
+  curl -fsSL https://nagasubscribe-collab.github.io/Ekam/llms-full.txt -o docs/ekam-llms-full.txt
+  ```
+- **ChatGPT / Gemini Web / Android Studio Gemini:** Paste the `llms-full.txt` URL or upload the file at the start of your prompt.
+
+---
+
 ## Quick Setup Matrix (Which File Does Your Tool Auto-Load?)
 
 | AI Tool | Auto-Loaded Config File in This Repo | Status |
@@ -20,7 +39,7 @@ This guide shows how to configure and use **Claude Code**, **Antigravity**, **Op
 | **VS Code — GitHub Copilot** | `.github/copilot-instructions.md` | Included |
 | **VS Code — Cline / Roo Code** | `AGENTS.md` (or copy to `.clinerules`) | Ready to use |
 | **Cursor** | `AGENTS.md` (or `.cursor/rules/ekam-mvi.mdc` below) | Ready to use |
-| **Android Studio — Gemini** | Attach `AGENTS.md` & `docs/llm/FEATURE_PLAYBOOK.md` | Ready to use |
+| **Android Studio — Gemini** | Attach `AGENTS.md` & `docs/llms-full.txt` | Ready to use |
 
 ---
 

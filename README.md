@@ -335,6 +335,9 @@ Launch `:app` to explore **Ekam MVI 1.0** live across 4 tabs plus a persistent f
 
 Ekam ships auto-discovered AI instruction files and prompt templates so your favorite AI coding tool produces clean, compile-safe PRs on the first attempt:
 
+- **Instant LLM Context Packs (for any app using Ekam):**
+  - [`llms-full.txt`](https://nagasubscribe-collab.github.io/Ekam/llms-full.txt) — Single self-contained context file (API surface, hardened concurrency/retry/401 rules, 3-file template, DI recipes, 15 Platform Ports, tests & anti-patterns) ready to paste or `@`-reference in any AI tool
+  - [`llms.txt`](https://nagasubscribe-collab.github.io/Ekam/llms.txt) — Compact `llmstxt.org` documentation index
 - **Claude Code / OpenCode**: Auto-loads [`CLAUDE.md`](CLAUDE.md) and [`AGENTS.md`](AGENTS.md)
 - **Google Antigravity / Cursor / Cline**: Auto-loads [`AGENTS.md`](AGENTS.md)
 - **VS Code GitHub Copilot**: Auto-loads [`.github/copilot-instructions.md`](.github/copilot-instructions.md)
@@ -415,7 +418,8 @@ For **Layer 3 End-to-End Journeys**, open `app/src/journeysTest/roastops_checkou
 
 Browse the interactive documentation live at **[nagasubscribe-collab.github.io/Ekam](https://nagasubscribe-collab.github.io/Ekam/)** (search, dark mode, Kotlin syntax highlighting, copy-code, and Mermaid diagrams, auto-deployed from `/docs` via [`.github/workflows/pages.yml`](.github/workflows/pages.yml)):
 
-- [**Docs Home**](docs/README.md) · [**Core Concepts (Beginners)**](docs/core-concepts.md) · [**5-Minute Getting Started**](docs/getting-started.md)
+- [**Docs Home**](docs/README.md) · [**Core Concepts (Beginners)**](docs/core-concepts.md) · [**5-Minute Getting Started**](docs/getting-started.md) · [**FAQ (In-Depth Q&A)**](docs/faq.md)
+- [**LLM Context Pack (`llms-full.txt`)**](docs/llms-full.txt) · [**LLM Index (`llms.txt`)**](docs/llms.txt)
 - [**Tutorial 1: Build Your First Feature**](docs/tutorials/01-first-feature.md) — Tier 1 `ekamStore { }`, Tier 2 3-file layout, `Loadable<T>`, `PagedState<T>`
 - [**Tutorial 2: Flows, Concurrency & Child Stores**](docs/tutorials/02-concurrency-and-flows.md) — `Latest`, `Sequential`, `Drop`, `Concurrent`, `EventSource`, `connectChild`
 - [**Tutorial 3: Process Death & Time-Travel**](docs/tutorials/03-process-death-and-debugging.md) — `StateSaver`, `StrictModeValidator`, AI Trace JSON

@@ -24,9 +24,14 @@ Welcome to the official documentation for **Ekam MVI 1.0** — a modular, Kotlin
     <p><a href="#/tutorials/05-customizing-platform-ports">Open cookbook &rarr;</a></p>
   </div>
   <div class="ekam-card">
-    <h3>AI Coding Tools Guide</h3>
-    <p>Use Ekam with Claude Code, Antigravity, OpenCode, VS Code Copilot, Cursor, and Android Studio Gemini.</p>
-    <p><a href="#/ai-tools/AI_CODING_TOOLS_GUIDE">Configure your tool &rarr;</a></p>
+    <h3>AI Tools &amp; LLM Context Pack</h3>
+    <p>Feed <a href="llms-full.txt" target="_blank"><code>llms-full.txt</code></a> or <a href="llms.txt" target="_blank"><code>llms.txt</code></a> straight into Claude Code, Cursor, Antigravity, OpenCode, or Copilot.</p>
+    <p><a href="#/ai-tools/AI_CODING_TOOLS_GUIDE">Configure your AI tool &rarr;</a></p>
+  </div>
+  <div class="ekam-card">
+    <h3>Frequently Asked Questions</h3>
+    <p>Deep answers on Store vs ViewModel, FIFO concurrency, retries, 401 refresh, release perf, and KMP.</p>
+    <p><a href="#/faq">Read the FAQ &rarr;</a></p>
   </div>
 </div>
 
