@@ -1,0 +1,302 @@
+package com.ekam.mvi.core
+
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.concurrent.atomic.AtomicInteger
+
+@OptIn(ExperimentalCoroutinesApi::class, EkamExperimentalApi::class)
+class EkamHardeningRegressionTest {
+
+  private data class HardeningState(
+    val log: List<Int> = emptyList(),
+    val status: String = "idle",
+    val completedDynamicKeys: Int = 0,
+  ) : EkamState
+
+  private sealed interface HardeningIntent : EkamIntent {
+    data class Append(val n: Int) : HardeningIntent
+    data object NoOp : HardeningIntent
+    data class RunDynamic(val key: String, val policy: ConcurrencyPolicy) : HardeningIntent
+    data object DynamicDone : HardeningIntent
+    data class RunRecoverableCall(val recoverable: Boolean) : HardeningIntent
+    data class SetStatus(val value: String) : HardeningIntent
+  }
+
+  private sealed interface HardeningCommand : EkamCommand {
+    data class DynamicJob(
+      override val concurrencyKey: String,
+      override val concurrencyPolicy: ConcurrencyPolicy,
+    ) : HardeningCommand
+
+    data class NetworkCall(val recoverable: Boolean) : HardeningCommand {
+      override val concurrencyPolicy = ConcurrencyPolicy.Concurrent
+      override val retryPolicy = RetryPolicy(
+        maxAttempts = 3,
+        initialDelayMs = 50L,
+        backoffMultiplier = 2.0,
+        maxDelayMs = 150L,
+      )
+    }
+  }
+
+  private fun testDispatchers(dispatcher: CoroutineDispatcher) = object : EkamDispatchers {
+    override val main = dispatcher
+    override val io = dispatcher
+    override val default = dispatcher
+  }
+
+  @Test
+  fun `burst dispatches preserve strict FIFO order and skip unchanged state persistence`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val persistedLogs = mutableListOf<List<Int>>()
+
+    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "FifoStore",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.Append -> state.copy(log = state.log + intent.n).noChange()
+          HardeningIntent.NoOp -> state.noChange()
+          else -> state.noChange()
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+      onStatePersisted = { persistedLogs += it.log },
+    )
+
+    for (i in 1..40) {
+      store.dispatch(HardeningIntent.Append(i))
+      if (i % 10 == 0) store.dispatch(HardeningIntent.NoOp)
+    }
+    advanceUntilIdle()
+
+    assertEquals((1..40).toList(), store.state.value.log)
+    assertEquals(40, persistedLogs.size)
+    assertEquals(listOf(1), persistedLogs.first())
+    assertEquals((1..40).toList(), persistedLogs.last())
+    store.close()
+  }
+
+  @Test
+  fun `dynamic concurrency keys auto-evict cleanly across Latest Drop and Sequential`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "DynamicKeyCleanupStore",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.RunDynamic ->
+            state.withCommand(HardeningCommand.DynamicJob(intent.key, intent.policy))
+          HardeningIntent.DynamicDone ->
+            state.copy(completedDynamicKeys = state.completedDynamicKeys + 1).noChange()
+          else -> state.noChange()
+        }
+      },
+      effectHandler = object : EffectHandler<HardeningCommand, HardeningIntent> {
+        override suspend fun handle(command: HardeningCommand, emit: suspend (HardeningIntent) -> Unit) {
+          if (command is HardeningCommand.DynamicJob) {
+            delay(10L)
+            emit(HardeningIntent.DynamicDone)
+          }
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+    )
+
+    repeat(10) { idx ->
+      store.dispatch(HardeningIntent.RunDynamic("latest_$idx", ConcurrencyPolicy.Latest))
+      store.dispatch(HardeningIntent.RunDynamic("drop_$idx", ConcurrencyPolicy.Drop))
+      store.dispatch(HardeningIntent.RunDynamic("seq_$idx", ConcurrencyPolicy.Sequential))
+    }
+    advanceUntilIdle()
+
+    assertEquals(30, store.state.value.completedDynamicKeys)
+    assertEquals(0, store.trackedConcurrencyKeyCount)
+    store.close()
+  }
+
+  @Test
+  fun `EventSource exception is isolated notifies observers and emits recovery intent`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val observedErrors = mutableListOf<Pair<String, String>>()
+
+    val failingSource = eventSource<HardeningIntent>(
+      name = "BrokenWebSocket",
+      mode = SubscriptionMode.AlwaysActive,
+      onError = { err -> HardeningIntent.SetStatus("recovered:${err.message}") },
+    ) {
+      flow {
+        emit(HardeningIntent.Append(1))
+        throw IllegalStateException("socket dropped")
+      }
+    }
+
+    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "EventSourceGuardStore",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.Append -> state.copy(log = state.log + intent.n).noChange()
+          is HardeningIntent.SetStatus -> state.copy(status = intent.value).noChange()
+          else -> state.noChange()
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+      eventSources = listOf(failingSource),
+      observers = listOf(
+        object : StoreObserver {
+          override fun onEventSourceError(storeName: String, sourceName: String, throwable: Throwable) {
+            observedErrors += (sourceName to (throwable.message ?: ""))
+          }
+        },
+      ),
+    )
+
+    advanceUntilIdle()
+
+    assertEquals(listOf(1), store.state.value.log)
+    assertEquals("recovered:socket dropped", store.state.value.status)
+    assertEquals(listOf("BrokenWebSocket" to "socket dropped"), observedErrors)
+
+    // Store continues accepting live intents after EventSource failure
+    store.send(HardeningIntent.Append(2))
+    assertEquals(listOf(1, 2), store.state.value.log)
+    store.close()
+  }
+
+  @Test
+  fun `RetryPolicy caps delay applies jitter and retries only recoverable EkamResult failures`() = runTest {
+    val policy = RetryPolicy(
+      maxAttempts = 4,
+      initialDelayMs = 100L,
+      backoffMultiplier = 3.0,
+      maxDelayMs = 250L,
+      jitterFactor = 0.2,
+    )
+    assertEquals(200L, policy.computeDelayMs(500L, randomUnit = 0.0)) // 250 * 0.8
+    assertEquals(250L, policy.computeDelayMs(500L, randomUnit = 1.0)) // capped at maxDelayMs
+
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val recoverableAttempts = AtomicInteger(0)
+    val nonRecoverableAttempts = AtomicInteger(0)
+
+    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "RetryResultStore",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.RunRecoverableCall ->
+            state.withCommand(HardeningCommand.NetworkCall(intent.recoverable))
+          is HardeningIntent.SetStatus -> state.copy(status = intent.value).noChange()
+          else -> state.noChange()
+        }
+      },
+      effectHandler = object : EffectHandler<HardeningCommand, HardeningIntent> {
+        override suspend fun handle(command: HardeningCommand, emit: suspend (HardeningIntent) -> Unit) {
+          if (command is HardeningCommand.NetworkCall) {
+            if (command.recoverable) {
+              val n = recoverableAttempts.incrementAndGet()
+              val result: EkamResult<String> = if (n < 3) {
+                EkamResult.Failure(EkamError("HTTP_503", "Transient outage", recoverable = true))
+              } else {
+                EkamResult.Success("ok-on-attempt-$n")
+              }
+              val value = result.throwIfRecoverable().getOrThrow()
+              emit(HardeningIntent.SetStatus(value))
+            } else {
+              nonRecoverableAttempts.incrementAndGet()
+              val result: EkamResult<String> =
+                EkamResult.Failure(EkamError("HTTP_400", "Bad input", recoverable = false))
+              result.getOrThrow() // Non-recoverable EkamErrorException should NOT be retried
+            }
+          }
+        }
+
+        override fun onError(command: HardeningCommand, throwable: Throwable): HardeningIntent =
+          HardeningIntent.SetStatus("failed:${(throwable as? EkamErrorException)?.error?.code}")
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+    )
+
+    store.send(HardeningIntent.RunRecoverableCall(recoverable = true))
+    advanceUntilIdle()
+    assertEquals(3, recoverableAttempts.get())
+    assertEquals("ok-on-attempt-3", store.state.value.status)
+
+    store.send(HardeningIntent.RunRecoverableCall(recoverable = false))
+    advanceUntilIdle()
+    assertEquals(1, nonRecoverableAttempts.get())
+    assertEquals("failed:HTTP_400", store.state.value.status)
+    store.close()
+  }
+
+  @Test
+  fun `EkamRuntimeConfig disables debug tooling globally for zero-overhead release builds`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    EkamInspectorRegistry.clear()
+    try {
+      EkamRuntimeConfig.configure(isDebug = false)
+      val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+        name = "ReleaseModeStore",
+        initialState = HardeningState(),
+        reducer = { state, _ -> state.noChange() },
+        parentScope = this,
+        dispatchers = testDispatchers(dispatcher),
+      )
+
+      assertNull(store.timeTravelObserver)
+      assertNull(store.strictModeValidator)
+      assertNull(EkamInspectorRegistry.stores.value["ReleaseModeStore"])
+      store.close()
+    } finally {
+      EkamRuntimeConfig.configure(isDebug = true)
+    }
+  }
+
+  @Test
+  fun `EkamInspectorRegistry restores prior store instance when duplicate-named store closes`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    EkamInspectorRegistry.clear()
+
+    val storeA = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "ProductDetailStore",
+      initialState = HardeningState(status = "bean-A"),
+      reducer = { state, _ -> state.noChange() },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+    )
+    val storeB = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "ProductDetailStore",
+      initialState = HardeningState(status = "bean-B"),
+      reducer = { state, _ -> state.noChange() },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+    )
+
+    // Store B is currently top-most in Inspector
+    assertEquals(storeB.timeTravelObserver, EkamInspectorRegistry.stores.value["ProductDetailStore"]?.observer)
+
+    // Popping Store B must restore Store A instead of wiping ProductDetailStore
+    storeB.close()
+    assertNotNull(EkamInspectorRegistry.stores.value["ProductDetailStore"])
+    assertEquals(storeA.timeTravelObserver, EkamInspectorRegistry.stores.value["ProductDetailStore"]?.observer)
+
+    // Closing Store A removes the entry cleanly
+    storeA.close()
+    assertNull(EkamInspectorRegistry.stores.value["ProductDetailStore"])
+  }
+}

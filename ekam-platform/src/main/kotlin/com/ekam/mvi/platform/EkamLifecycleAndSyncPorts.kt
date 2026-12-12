@@ -1,13 +1,19 @@
 package com.ekam.mvi.platform
 
 import android.content.Context
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.WorkRequest
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import com.ekam.mvi.core.ConcurrencyPolicy
 import com.ekam.mvi.core.EffectHandler
 import com.ekam.mvi.core.EkamClock
@@ -22,6 +28,9 @@ import com.ekam.mvi.core.noChange
 import com.ekam.mvi.core.transition
 import com.ekam.mvi.core.withCommand
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +39,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 // ---------------------------------------------------------------------------
 // Port 11: Multi-Module Navigation Contract (Decouples :feature:* modules)
@@ -359,11 +369,15 @@ data class EkamWorkRecord(
  * @property uniqueName Deduplication key preventing duplicate background jobs.
  * @property taskType Logical worker task identifier (e.g., `"receipt_sync"`).
  * @property payload Key-value string input arguments passed to the background worker.
+ * @property requiresNetwork When `true`, attaches `NetworkType.CONNECTED` WorkManager constraints.
+ * @property initialBackoffDelayMs Exponential retry backoff delay in milliseconds (minimum 10s per WorkManager).
  */
 data class EkamWorkRequest(
   val uniqueName: String,
   val taskType: String,
   val payload: Map<String, String> = emptyMap(),
+  val requiresNetwork: Boolean = false,
+  val initialBackoffDelayMs: Long = 10_000L,
 )
 
 /**
@@ -395,13 +409,18 @@ class EkamSyncWorker(
   }
 }
 
-/** Production [EkamWorkScheduler] backed by Jetpack [WorkManager] with safe headless fallback. */
+/**
+ * Production [EkamWorkScheduler] backed by Jetpack [WorkManager] with real [WorkInfo.State]
+ * observation, optional network constraints, exponential backoff, and safe headless fallback.
+ */
 class WorkManagerEkamScheduler(
   context: Context,
   private val clock: EkamClock = SystemEkamClock,
   private val logger: EkamLogger? = null,
 ) : EkamWorkScheduler {
   private val appContext = context.applicationContext
+  private val observerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+  private val observerJobs = ConcurrentHashMap<String, Job>()
   private val _jobs = MutableStateFlow<List<EkamWorkRecord>>(emptyList())
   override val jobs: StateFlow<List<EkamWorkRecord>> = _jobs.asStateFlow()
 
@@ -410,12 +429,18 @@ class WorkManagerEkamScheduler(
     upsertRecord(request.uniqueName, request.taskType, summary, EkamWorkState.Enqueued)
     runCatching {
       val wm = WorkManager.getInstance(appContext)
+      val constraints = Constraints.Builder()
+        .setRequiredNetworkType(if (request.requiresNetwork) NetworkType.CONNECTED else NetworkType.NOT_REQUIRED)
+        .build()
+      val backoffMs = request.initialBackoffDelayMs.coerceAtLeast(WorkRequest.MIN_BACKOFF_MILLIS)
       val workReq = OneTimeWorkRequestBuilder<EkamSyncWorker>()
+        .setConstraints(constraints)
+        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, backoffMs, TimeUnit.MILLISECONDS)
         .setInputData(workDataOf("taskType" to request.taskType, "summary" to summary))
         .build()
       wm.enqueueUniqueWork(request.uniqueName, ExistingWorkPolicy.REPLACE, workReq)
-      upsertRecord(request.uniqueName, request.taskType, summary, EkamWorkState.Succeeded)
       logger?.i("EkamWorkScheduler", "Enqueued WorkManager task '${request.uniqueName}' ($summary)")
+      observeWorkInfo(wm, request.uniqueName, request.taskType, summary)
     }.onFailure { err ->
       // Fallback gracefully in Robolectric/headless environments where WorkManager isn't initialized
       upsertRecord(request.uniqueName, request.taskType, summary, EkamWorkState.Succeeded)
@@ -423,10 +448,41 @@ class WorkManagerEkamScheduler(
     }
   }
 
+  private fun observeWorkInfo(
+    wm: WorkManager,
+    uniqueName: String,
+    taskType: String,
+    summary: String,
+  ) {
+    observerJobs.remove(uniqueName)?.cancel()
+    val job = observerScope.launch {
+      runCatching {
+        wm.getWorkInfosForUniqueWorkFlow(uniqueName).collect { infos ->
+          val latest = infos.lastOrNull() ?: return@collect
+          val mapped = mapWorkInfoState(latest.state)
+          upsertRecord(uniqueName, taskType, summary, mapped)
+          if (latest.state.isFinished) {
+            observerJobs.remove(uniqueName)?.cancel()
+          }
+        }
+      }
+    }
+    observerJobs[uniqueName] = job
+  }
+
+  private fun mapWorkInfoState(state: WorkInfo.State): EkamWorkState = when (state) {
+    WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> EkamWorkState.Enqueued
+    WorkInfo.State.RUNNING -> EkamWorkState.Running
+    WorkInfo.State.SUCCEEDED -> EkamWorkState.Succeeded
+    WorkInfo.State.FAILED -> EkamWorkState.Failed
+    WorkInfo.State.CANCELLED -> EkamWorkState.Cancelled
+  }
+
   override fun observeJobState(uniqueName: String): Flow<EkamWorkState?> =
     _jobs.map { list -> list.lastOrNull { it.uniqueName == uniqueName }?.state }
 
   override fun cancel(uniqueName: String) {
+    observerJobs.remove(uniqueName)?.cancel()
     runCatching { WorkManager.getInstance(appContext).cancelUniqueWork(uniqueName) }
     _jobs.update { list ->
       list.map { if (it.uniqueName == uniqueName) it.copy(state = EkamWorkState.Cancelled, updatedAtMs = clock.nowEpochMillis()) else it }

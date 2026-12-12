@@ -7,6 +7,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
@@ -53,6 +55,17 @@ interface EkamSessionProvider {
 
   /** Returns the current bearer access token if authenticated, or `null` for guests. */
   suspend fun getAccessToken(): String?
+
+  /**
+   * Optional token-refresh hook invoked by [AuthHeaderNetworkInterceptor] under a single-flight
+   * lock when an API request fails with `HTTP_401`.
+   *
+   * Return the newly minted access token to replay the failed request once, or `null` if refresh
+   * is unsupported or the session has expired.
+   *
+   * @param failedToken The access token that triggered the `401` response, if any.
+   */
+  suspend fun refreshAccessToken(failedToken: String? = null): String? = null
 
   /** Signs in a demo user (primarily used by the showcase Lab and local QA). */
   suspend fun signInDemoUser(displayName: String = "Aarav Rao", email: String = "aarav@roastops.dev")
@@ -142,23 +155,43 @@ fun interface EkamNetworkInterceptor {
 
 /**
  * Built-in [EkamNetworkInterceptor] that automatically injects `Authorization: Bearer <token>`
- * whenever [sessionProvider] holds an active access token.
+ * whenever [sessionProvider] holds an active access token, and performs **single-flight 401 token
+ * refresh** (coalesced via a [Mutex]) so concurrent unauthorized calls trigger only one refresh
+ * request before replaying once with the fresh token.
  */
 class AuthHeaderNetworkInterceptor(
   private val sessionProvider: EkamSessionProvider,
 ) : EkamNetworkInterceptor {
+  private val refreshMutex = Mutex()
+
   override suspend fun intercept(
     request: EkamHttpRequest,
     proceed: suspend (EkamHttpRequest) -> EkamResult<EkamHttpResponse>,
   ): EkamResult<EkamHttpResponse> {
-    val token = sessionProvider.getAccessToken()
-    val enriched = if (!token.isNullOrBlank()) {
+    val initialToken = sessionProvider.getAccessToken()
+    val result = proceed(attachBearer(request, initialToken))
+    if (result is EkamResult.Failure && result.error.code == "HTTP_401") {
+      val freshToken = refreshMutex.withLock {
+        val currentToken = sessionProvider.getAccessToken()
+        if (!currentToken.isNullOrBlank() && currentToken != initialToken) {
+          currentToken
+        } else {
+          sessionProvider.refreshAccessToken(failedToken = initialToken)
+        }
+      }
+      if (!freshToken.isNullOrBlank() && freshToken != initialToken) {
+        return proceed(attachBearer(request, freshToken))
+      }
+    }
+    return result
+  }
+
+  private fun attachBearer(request: EkamHttpRequest, token: String?): EkamHttpRequest =
+    if (!token.isNullOrBlank()) {
       request.copy(headers = request.headers + ("Authorization" to "Bearer $token"))
     } else {
       request
     }
-    return proceed(enriched)
-  }
 }
 
 /**

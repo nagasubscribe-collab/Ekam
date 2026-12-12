@@ -124,6 +124,9 @@ interface StoreObserver {
   /** Called when an [EkamCommand] fails with an unhandled [throwable] after exhausting retries. */
   fun onUnhandledError(storeName: String, command: EkamCommand, throwable: Throwable) {}
 
+  /** Called when an [EventSource] stream terminates with an unhandled [throwable]. */
+  fun onEventSourceError(storeName: String, sourceName: String, throwable: Throwable) {}
+
   /** Called when [StrictModeValidator] detects a mutable state field or slow reducer. */
   fun onStrictModeWarning(warning: StrictModeWarning) {}
 }
@@ -453,26 +456,65 @@ data class InspectableStoreHandle(
 /**
  * Process-wide debug registry allowing the Live Inspector screen and floating Trace Pill to discover
  * and scrub all currently active [EkamStore] instances.
+ *
+ * Safely tracks a per-name stack of handles so multi-instance navigation (e.g., pushing
+ * `ProductDetail B` on top of `ProductDetail A`) automatically restores `A` when `B` closes.
  */
 @EkamExperimentalApi
 object EkamInspectorRegistry {
+  private val lock = Any()
+  private val handleStacks = LinkedHashMap<String, MutableList<InspectableStoreHandle>>()
   private val _stores = MutableStateFlow<Map<String, InspectableStoreHandle>>(emptyMap())
 
-  /** Reactive map of active store names to their [InspectableStoreHandle]s. */
+  /** Reactive map of active store names to their top-most [InspectableStoreHandle]. */
   val stores: StateFlow<Map<String, InspectableStoreHandle>> = _stores.asStateFlow()
 
-  /** Registers or replaces an active store [handle]. */
+  /** Registers an active store [handle], making it the top-most handle for [InspectableStoreHandle.storeName]. */
   fun register(handle: InspectableStoreHandle) {
-    _stores.update { it + (handle.storeName to handle) }
+    synchronized(lock) {
+      val stack = handleStacks.getOrPut(handle.storeName) { mutableListOf() }
+      stack.removeAll { it === handle }
+      stack.add(handle)
+      publishSnapshotLocked()
+    }
   }
 
-  /** Removes a closed store from the registry by [storeName]. */
+  /**
+   * Instance-safe unregistration removing only [handle] from its name stack.
+   * If an earlier live store with the same name is still open underneath, it is restored immediately.
+   */
+  fun unregister(handle: InspectableStoreHandle) {
+    synchronized(lock) {
+      val stack = handleStacks[handle.storeName] ?: return
+      stack.removeAll { it === handle }
+      if (stack.isEmpty()) {
+        handleStacks.remove(handle.storeName)
+      }
+      publishSnapshotLocked()
+    }
+  }
+
+  /** Removes all handles registered under [storeName]. Prefer [unregister] with the exact handle when available. */
   fun unregister(storeName: String) {
-    _stores.update { it - storeName }
+    synchronized(lock) {
+      handleStacks.remove(storeName)
+      publishSnapshotLocked()
+    }
   }
 
   /** Clears all registered handles (primarily useful in unit test teardown). */
   fun clear() {
-    _stores.value = emptyMap()
+    synchronized(lock) {
+      handleStacks.clear()
+      _stores.value = emptyMap()
+    }
+  }
+
+  private fun publishSnapshotLocked() {
+    val snapshot = LinkedHashMap<String, InspectableStoreHandle>(handleStacks.size)
+    handleStacks.forEach { (name, stack) ->
+      stack.lastOrNull()?.let { snapshot[name] = it }
+    }
+    _stores.value = snapshot
   }
 }

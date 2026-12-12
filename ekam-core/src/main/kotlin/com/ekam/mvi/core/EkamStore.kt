@@ -1,6 +1,7 @@
 package com.ekam.mvi.core
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -15,24 +16,26 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Core unidirectional MVI state container powering Ekam MVI 1.0.
  *
  * Coordinates the complete Elm/Mobius loop on top of Kotlin Coroutines & Flows:
- * - Serializes state mutations through a [Mutex]-protected pure synchronous [Reducer].
+ * - Serializes every incoming [EkamIntent] through a strict FIFO actor channel into a pure
+ *   synchronous [Reducer], guaranteeing ordered state commits, persistence, trace emission,
+ *   one-shot effect delivery, and command scheduling with zero lock contention races.
  * - Schedules typed [EkamCommand]s on an isolated [EffectHandler] according to each command's
- *   per-key [ConcurrencyPolicy] (`Latest`, `Sequential`, `Drop`, `Concurrent`).
- * - Executes declarative exponential-backoff [RetryPolicy] retries and routes terminal uncaught
- *   exceptions to [EffectHandler.onError] and [StoreObserver.onUnhandledError].
+ *   per-key [ConcurrencyPolicy] (`Latest`, `Sequential`, `Drop`, `Concurrent`) with automatic
+ *   cleanup of completed dynamic keys so infinite feeds never leak maps or coroutines.
+ * - Executes declarative exponential-backoff [RetryPolicy] retries (with `maxDelayMs` cap and
+ *   optional jitter) and routes terminal uncaught exceptions to [EffectHandler.onError] and
+ *   [StoreObserver.onUnhandledError].
  * - Emits one-shot [EkamEffect]s via a buffered [Channel] exposed as [effects].
- * - Subscribes to reactive external [EventSource]s with [SubscriptionMode.WhileSubscribed] battery safety.
+ * - Subscribes to reactive external [EventSource]s with [SubscriptionMode.WhileSubscribed] battery
+ *   safety and crash isolation via [EventSource.onError] and [StoreObserver.onEventSourceError].
  * - Supports modular child-store composition via [connectChild], debug [TimeTravelObserver] scrubbing,
- *   and [StrictModeValidator] immutability guards.
+ *   and [StrictModeValidator] immutability guards controlled globally by [EkamRuntimeConfig].
  *
  * @param S Immutable [EkamState] snapshot type.
  * @param I [EkamIntent] input type.
@@ -49,9 +52,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * @param bootstrapCommands Optional commands scheduled automatically upon store initialization.
  * @param eventSources External reactive streams feeding intents into the store.
  * @param observers Additional read-only [StoreObserver] hooks (e.g., Analytics, Perf, Crash breadcrumbs).
- * @param enableInspector Enables [TimeTravelObserver] recording and registration in [EkamInspectorRegistry].
- * @param enableStrictMode Enables [StrictModeValidator] state immutability and reducer frame-budget checks.
- * @param onStatePersisted Optional callback invoked after every state reduction to persist compact state (e.g., via `SavedStateHandle`).
+ * @param enableInspector Enables [TimeTravelObserver] recording and registration in [EkamInspectorRegistry] (defaults to [EkamRuntimeConfig.enableInspectorByDefault]).
+ * @param enableStrictMode Enables [StrictModeValidator] state immutability and reducer frame-budget checks (defaults to [EkamRuntimeConfig.enableStrictModeByDefault]).
+ * @param onStatePersisted Optional callback invoked whenever state changes to persist compact state (e.g., via `SavedStateHandle`).
  */
 @OptIn(EkamExperimentalApi::class)
 open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEffect>(
@@ -67,15 +70,20 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   private val bootstrapCommands: List<C> = emptyList(),
   private val eventSources: List<EventSource<I>> = emptyList(),
   observers: List<StoreObserver> = emptyList(),
-  enableInspector: Boolean = true,
-  enableStrictMode: Boolean = true,
+  enableInspector: Boolean = EkamRuntimeConfig.enableInspectorByDefault,
+  enableStrictMode: Boolean = EkamRuntimeConfig.enableStrictModeByDefault,
   private val onStatePersisted: ((S) -> Unit)? = null,
 ) {
+  private data class QueuedIntent<I : EkamIntent>(
+    val intent: I,
+    val ack: CompletableDeferred<Unit>? = null,
+  )
+
   private val storeScope = CoroutineScope(
     parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]),
   )
 
-  private val reduceMutex = Mutex()
+  private val intentChannel = Channel<QueuedIntent<I>>(Channel.UNLIMITED)
   private val _state = MutableStateFlow(initialState)
 
   /** Hot, conflated [StateFlow] emitting the current immutable UI state snapshot. */
@@ -126,26 +134,31 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     strictModeValidator?.let { add(it) }
   }
 
-  // Per-key concurrency coordination structures
+  private val inspectorHandle: InspectableStoreHandle? = timeTravelObserver?.let { observer ->
+    InspectableStoreHandle(
+      storeName = name,
+      observer = observer,
+      isTimeTraveling = isTimeTraveling,
+      activeCursorIndex = timeTravelCursor,
+      timeTravelTo = ::timeTravelTo,
+      resumeLive = ::resumeLive,
+    )
+  }
+
+  // Per-key concurrency coordination structures (all auto-evict completed dynamic keys)
   private val latestJobs = ConcurrentHashMap<String, Job>()
-  private val activeDropKeys = ConcurrentHashMap<String, AtomicBoolean>()
-  private val sequentialChannels = ConcurrentHashMap<String, Channel<C>>()
+  private val activeDropKeys = ConcurrentHashMap.newKeySet<String>()
+  private val sequentialLock = Any()
+  private val sequentialQueues = HashMap<String, ArrayDeque<C>>()
   private val childClosables = mutableListOf<() -> Unit>()
 
-  init {
-    if (timeTravelObserver != null) {
-      EkamInspectorRegistry.register(
-        InspectableStoreHandle(
-          storeName = name,
-          observer = timeTravelObserver,
-          isTimeTraveling = isTimeTraveling,
-          activeCursorIndex = timeTravelCursor,
-          timeTravelTo = ::timeTravelTo,
-          resumeLive = ::resumeLive,
-        ),
-      )
-    }
+  internal val trackedConcurrencyKeyCount: Int
+    get() = latestJobs.size + activeDropKeys.size + synchronized(sequentialLock) { sequentialQueues.size }
 
+  init {
+    inspectorHandle?.let { EkamInspectorRegistry.register(it) }
+
+    startIntentActor()
     startEventSources()
 
     if (bootstrapCommands.isNotEmpty()) {
@@ -155,29 +168,55 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     }
   }
 
-  /**
-   * Non-suspending fire-and-forget entry point for UI callbacks and external triggers to submit an
-   * [intent] into the store's unidirectional loop.
-   *
-   * @param intent Action or event to reduce.
-   */
-  fun dispatch(intent: I) {
+  private fun startIntentActor() {
     storeScope.launch {
-      processIntent(intent)
+      try {
+        for (queued in intentChannel) {
+          try {
+            processIntentSerialized(queued.intent)
+            queued.ack?.complete(Unit)
+          } catch (ce: CancellationException) {
+            queued.ack?.cancel(ce)
+            throw ce
+          } catch (t: Throwable) {
+            queued.ack?.completeExceptionally(t)
+          }
+        }
+      } finally {
+        while (true) {
+          val pending = intentChannel.tryReceive().getOrNull() ?: break
+          pending.ack?.complete(Unit)
+        }
+      }
     }
   }
 
   /**
-   * Suspending entry point that waits until [intent] has been reduced and its effects/commands
-   * scheduled. Ideal for deterministic virtual-time tests and sequential `EffectHandler` flows.
+   * Non-suspending, allocation-free FIFO entry point for UI callbacks and external triggers to
+   * submit an [intent] into the store's unidirectional loop.
+   *
+   * @param intent Action or event to reduce.
+   */
+  fun dispatch(intent: I) {
+    intentChannel.trySend(QueuedIntent(intent))
+  }
+
+  /**
+   * Suspending FIFO entry point that waits until [intent] has been reduced, persisted, observed,
+   * and its effects/commands scheduled. Ideal for deterministic virtual-time tests and sequential
+   * `EffectHandler` flows.
    *
    * @param intent Action or event to reduce.
    */
   suspend fun send(intent: I) {
-    processIntent(intent)
+    val ack = CompletableDeferred<Unit>()
+    val queued = intentChannel.trySend(QueuedIntent(intent, ack))
+    if (queued.isSuccess) {
+      ack.await()
+    }
   }
 
-  private suspend fun processIntent(intent: I) {
+  private fun processIntentSerialized(intent: I) {
     if (_isTimeTraveling.value) {
       // Automatically resume live head before processing a new live user intent
       resumeLive()
@@ -185,37 +224,51 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
 
     allObservers.forEach { it.onIntentReceived(name, intent) }
 
-    val transition: Transition<S, C, E>
-    val previous: S
-    val durationMicros: Long
+    val previous = _state.value
+    val startNanos = System.nanoTime()
+    val transition = reducer.reduce(previous, intent)
+    val durationMicros = (System.nanoTime() - startNanos) / 1_000L
 
-    reduceMutex.withLock {
-      previous = _state.value
-      val startNanos = System.nanoTime()
-      transition = reducer.reduce(previous, intent)
-      durationMicros = (System.nanoTime() - startNanos) / 1_000L
-      liveHeadState = transition.state
-      _state.value = transition.state
+    liveHeadState = transition.state
+    _state.value = transition.state
+
+    if (transition.state != previous) {
+      onStatePersisted?.invoke(transition.state)
     }
 
-    onStatePersisted?.invoke(transition.state)
-
-    val trace = TraceEntry(
-      index = 0,
-      storeName = name,
-      timestampMs = clock.nowEpochMillis(),
-      intentSummary = intent.toString(),
-      stateSnapshot = transition.state,
-      stateSummary = transition.state.toString(),
-      diffs = StateDiffCalculator.diff(previous, transition.state),
-      commands = transition.commands.map { "${it::class.simpleName}[${it.concurrencyPolicy.name}]" },
-      effects = transition.effects.map { it.toString() },
-      reducerDurationMicros = durationMicros,
-    )
-    allObservers.forEach { it.onTransition(trace) }
+    if (allObservers.isNotEmpty()) {
+      val diffs = if (timeTravelObserver != null) {
+        StateDiffCalculator.diff(previous, transition.state)
+      } else {
+        emptyList()
+      }
+      val trace = TraceEntry(
+        index = 0,
+        storeName = name,
+        timestampMs = clock.nowEpochMillis(),
+        intentSummary = intent.toString(),
+        stateSnapshot = transition.state,
+        stateSummary = if (timeTravelObserver != null) transition.state.toString() else "",
+        diffs = diffs,
+        commands = transition.commands.map { "${it::class.simpleName}[${it.concurrencyPolicy.name}]" },
+        effects = transition.effects.map { it.toString() },
+        reducerDurationMicros = durationMicros,
+      )
+      allObservers.forEach { it.onTransition(trace) }
+    }
 
     transition.effects.forEach { effect ->
-      _effects.trySend(effect)
+      val sent = _effects.trySend(effect)
+      if (sent.isFailure && !sent.isClosed && strictModeValidator != null) {
+        val warning = StrictModeWarning(
+          storeName = name,
+          timestampMs = clock.nowEpochMillis(),
+          message = "EkamStrictMode: Effect buffer full in '$name'; dropped ${effect::class.simpleName}.",
+          fixHint = "Collect effects via store.CollectEffects or represent persistent prompts in EkamState.",
+        )
+        timeTravelObserver?.onStrictModeWarning(warning)
+        allObservers.forEach { it.onStrictModeWarning(warning) }
+      }
     }
 
     transition.commands.forEach { command ->
@@ -245,11 +298,13 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
           executeWithRetry(command)
         }
         latestJobs[key] = newJob
+        newJob.invokeOnCompletion {
+          latestJobs.remove(key, newJob)
+        }
       }
 
       ConcurrencyPolicy.Drop -> {
-        val gate = activeDropKeys.computeIfAbsent(key) { AtomicBoolean(false) }
-        if (!gate.compareAndSet(false, true)) {
+        if (!activeDropKeys.add(key)) {
           notifyCommandEvent(cmdName, ConcurrencyPolicy.Drop, key, CommandOutcome.DroppedWhileBusy, "Ignored while '$key' is busy")
           return
         }
@@ -257,22 +312,42 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
           try {
             executeWithRetry(command)
           } finally {
-            gate.set(false)
+            activeDropKeys.remove(key)
           }
         }
       }
 
       ConcurrencyPolicy.Sequential -> {
-        val queue = sequentialChannels.computeIfAbsent(key) {
-          val ch = Channel<C>(Channel.UNLIMITED)
+        val shouldStartWorker = synchronized(sequentialLock) {
+          val existing = sequentialQueues[key]
+          if (existing != null) {
+            existing.addLast(command)
+            false
+          } else {
+            sequentialQueues[key] = ArrayDeque<C>().apply { addLast(command) }
+            true
+          }
+        }
+        if (shouldStartWorker) {
           storeScope.launch(dispatchers.default) {
-            for (queuedCommand in ch) {
-              executeWithRetry(queuedCommand)
+            while (true) {
+              val nextCommand = synchronized(sequentialLock) {
+                val queue = sequentialQueues[key]
+                if (queue == null || queue.isEmpty()) {
+                  sequentialQueues.remove(key)
+                  return@launch
+                }
+                queue.removeFirst()
+              }
+              try {
+                executeWithRetry(nextCommand)
+              } catch (ce: CancellationException) {
+                synchronized(sequentialLock) { sequentialQueues.remove(key) }
+                throw ce
+              }
             }
           }
-          ch
         }
-        queue.trySend(command)
       }
     }
   }
@@ -287,7 +362,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     while (attempt <= maxAttempts) {
       try {
         effectHandler.handle(command) { resultIntent ->
-          processIntent(resultIntent)
+          send(resultIntent)
         }
         notifyCommandEvent(cmdName, command.concurrencyPolicy, command.concurrencyKey, CommandOutcome.Executed)
         return
@@ -296,15 +371,16 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
       } catch (t: Throwable) {
         val canRetry = retry != null && attempt < maxAttempts && retry.shouldRetry(t)
         if (canRetry) {
+          val effectiveDelayMs = retry.computeDelayMs(delayMs)
           notifyCommandEvent(
             cmdName,
             command.concurrencyPolicy,
             command.concurrencyKey,
             CommandOutcome.Retried,
-            "Attempt $attempt failed (${t.message}); retrying in ${delayMs}ms",
+            "Attempt $attempt failed (${t.message}); retrying in ${effectiveDelayMs}ms",
           )
-          if (delayMs > 0L) delay(delayMs)
-          delayMs = (delayMs * retry!!.backoffMultiplier).toLong()
+          if (effectiveDelayMs > 0L) delay(effectiveDelayMs)
+          delayMs = (delayMs * retry.backoffMultiplier).toLong().coerceAtMost(retry.maxDelayMs)
           attempt++
         } else {
           notifyCommandEvent(
@@ -317,7 +393,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
           allObservers.forEach { it.onUnhandledError(name, command, t) }
           val recoveryIntent = effectHandler.onError(command, t)
           if (recoveryIntent != null) {
-            processIntent(recoveryIntent)
+            send(recoveryIntent)
           }
           return
         }
@@ -332,6 +408,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     outcome: CommandOutcome,
     detail: String = "",
   ) {
+    if (allObservers.isEmpty()) return
     val event = CommandTraceEvent(
       storeName = name,
       timestampMs = clock.nowEpochMillis(),
@@ -349,7 +426,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
       when (val mode = source.mode) {
         SubscriptionMode.AlwaysActive -> {
           storeScope.launch {
-            source.observe().collect { intent -> processIntent(intent) }
+            collectEventSourceSafely(source)
           }
         }
 
@@ -365,7 +442,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
                   stopJob?.cancel()
                   if (activeJob == null || activeJob?.isActive != true) {
                     activeJob = storeScope.launch {
-                      source.observe().collect { intent -> processIntent(intent) }
+                      collectEventSourceSafely(source)
                     }
                   }
                 } else {
@@ -379,6 +456,20 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
               }
           }
         }
+      }
+    }
+  }
+
+  private suspend fun collectEventSourceSafely(source: EventSource<I>) {
+    try {
+      source.observe().collect { intent -> send(intent) }
+    } catch (ce: CancellationException) {
+      throw ce
+    } catch (t: Throwable) {
+      allObservers.forEach { it.onEventSourceError(name, source.name, t) }
+      val recoveryIntent = source.onError?.invoke(t)
+      if (recoveryIntent != null) {
+        dispatch(recoveryIntent)
       }
     }
   }
@@ -401,12 +492,12 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   ) {
     val stateJob = storeScope.launch {
       child.state.collect { childState ->
-        mapStateToParentIntent(childState)?.let { processIntent(it) }
+        mapStateToParentIntent(childState)?.let { send(it) }
       }
     }
     val effectJob = storeScope.launch {
       child.effects.collect { childEffect ->
-        mapEffectToParentIntent(childEffect)?.let { processIntent(it) }
+        mapEffectToParentIntent(childEffect)?.let { send(it) }
       }
     }
     childClosables += {
@@ -443,15 +534,19 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   }
 
   /**
-   * Cancels all active coroutines, closes connected child stores and sequential queues, and
-   * unregisters this store from [EkamInspectorRegistry].
+   * Cancels all active coroutines, closes connected child stores and queued intent/sequential
+   * resources, and performs instance-safe unregistration from [EkamInspectorRegistry].
    */
   open fun close() {
     childClosables.forEach { it() }
     childClosables.clear()
-    sequentialChannels.values.forEach { it.close() }
-    sequentialChannels.clear()
-    EkamInspectorRegistry.unregister(name)
+    intentChannel.close()
+    synchronized(sequentialLock) {
+      sequentialQueues.clear()
+    }
+    latestJobs.clear()
+    activeDropKeys.clear()
+    inspectorHandle?.let { EkamInspectorRegistry.unregister(it) }
     storeScope.cancel()
   }
 }

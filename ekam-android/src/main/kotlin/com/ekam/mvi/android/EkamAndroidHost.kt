@@ -5,6 +5,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -21,6 +23,7 @@ import com.ekam.mvi.core.EkamDispatchers
 import com.ekam.mvi.core.EkamEffect
 import com.ekam.mvi.core.EkamError
 import com.ekam.mvi.core.EkamIntent
+import com.ekam.mvi.core.EkamRuntimeConfig
 import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.EkamStore
 import com.ekam.mvi.core.EventSource
@@ -83,8 +86,13 @@ object SavedStateHandleBridge {
     state: S,
     prefix: String = "ekam_",
   ) {
-    saver.save(state).forEach { (k, v) ->
-      handle["$prefix$k"] = v
+    val nextPrefixed = saver.save(state).mapKeys { (k, _) -> "$prefix$k" }
+    val staleKeys = handle.keys().filter { it.startsWith(prefix) && it !in nextPrefixed }
+    staleKeys.forEach { handle.remove<Any?>(it) }
+    nextPrefixed.forEach { (fullKey, value) ->
+      if (!handle.contains(fullKey) || handle.get<Any?>(fullKey) != value) {
+        handle[fullKey] = value
+      }
     }
   }
 }
@@ -125,8 +133,8 @@ abstract class EkamViewModel<S : EkamState, I : EkamIntent, C : EkamCommand, E :
   bootstrapCommands: List<C> = emptyList(),
   eventSources: List<EventSource<I>> = emptyList(),
   observers: List<StoreObserver> = emptyList(),
-  enableInspector: Boolean = true,
-  enableStrictMode: Boolean = true,
+  enableInspector: Boolean = EkamRuntimeConfig.enableInspectorByDefault,
+  enableStrictMode: Boolean = EkamRuntimeConfig.enableStrictModeByDefault,
 ) : ViewModel() {
 
   private val restoredState: S = if (savedStateHandle != null && stateSaver != null) {
@@ -192,10 +200,11 @@ fun <S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEffect> EkamStore<S
   onEffect: suspend (E) -> Unit,
 ) {
   val lifecycleOwner = LocalLifecycleOwner.current
+  val currentOnEffect by rememberUpdatedState(onEffect)
   LaunchedEffect(this, lifecycleOwner) {
     lifecycleOwner.lifecycle.repeatOnLifecycle(minActiveState) {
       withContext(Dispatchers.Main.immediate) {
-        effects.collect { effect -> onEffect(effect) }
+        effects.collect { effect -> currentOnEffect(effect) }
       }
     }
   }

@@ -209,6 +209,16 @@ class CrashBreadcrumbObserver(
       ),
     )
   }
+
+  override fun onEventSourceError(storeName: String, sourceName: String, throwable: Throwable) {
+    crashReporter.recordException(
+      throwable = throwable,
+      metadata = mapOf(
+        "store" to storeName,
+        "event_source" to sourceName,
+      ),
+    )
+  }
 }
 
 // ---------------------------------------------------------------------------

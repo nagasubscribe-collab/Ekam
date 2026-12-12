@@ -208,6 +208,13 @@ interface EventSource<out I : EkamIntent> {
   val mode: SubscriptionMode
     get() = SubscriptionMode.WhileSubscribed()
 
+  /**
+   * Optional error recovery mapper invoked if [observe] throws a non-cancellation exception.
+   * Returning a non-null intent feeds it back into the store's [Reducer] so failures never fail silently.
+   */
+  val onError: ((Throwable) -> I?)?
+    get() = null
+
   /** Creates or returns the upstream cold/hot [Flow] emitting intents. */
   fun observe(): Flow<I>
 }
@@ -217,16 +224,19 @@ interface EventSource<out I : EkamIntent> {
  *
  * @param name Human-readable identifier for this event source.
  * @param mode Subscription lifecycle mode (defaults to [SubscriptionMode.WhileSubscribed]).
+ * @param onError Optional recovery intent mapper if [provider]'s flow throws an exception.
  * @param provider Lambda returning the upstream [Flow] of intents.
  * @return A configured [EventSource] ready to pass into [EkamStore].
  */
 fun <I : EkamIntent> eventSource(
   name: String,
   mode: SubscriptionMode = SubscriptionMode.WhileSubscribed(),
+  onError: ((Throwable) -> I?)? = null,
   provider: () -> Flow<I>,
 ): EventSource<I> = object : EventSource<I> {
   override val name: String = name
   override val mode: SubscriptionMode = mode
+  override val onError: ((Throwable) -> I?)? = onError
   override fun observe(): Flow<I> = provider()
 }
 

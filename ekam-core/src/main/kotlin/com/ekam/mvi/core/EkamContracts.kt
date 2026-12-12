@@ -13,6 +13,34 @@ package com.ekam.mvi.core
 annotation class EkamExperimentalApi
 
 /**
+ * Global runtime configuration controlling default debug tooling across all newly constructed
+ * [EkamStore] and `EkamViewModel` instances.
+ *
+ * Call `EkamRuntimeConfig.configure(isDebug = BuildConfig.DEBUG)` once in `Application.onCreate()`
+ * so release builds incur zero Time-Travel snapshot retention, diff parsing, or StrictMode reflection
+ * overhead while debug builds keep full live observability enabled.
+ */
+object EkamRuntimeConfig {
+  /** Default value for [EkamStore]'s `enableInspector` parameter when not explicitly overridden. */
+  @Volatile
+  var enableInspectorByDefault: Boolean = true
+
+  /** Default value for [EkamStore]'s `enableStrictMode` parameter when not explicitly overridden. */
+  @Volatile
+  var enableStrictModeByDefault: Boolean = true
+
+  /**
+   * Configures both debug flags together from the host app's build type (e.g. `BuildConfig.DEBUG`).
+   *
+   * @param isDebug `true` to enable Inspector & StrictMode by default; `false` for zero-overhead release builds.
+   */
+  fun configure(isDebug: Boolean) {
+    enableInspectorByDefault = isDebug
+    enableStrictModeByDefault = isDebug
+  }
+}
+
+/**
  * Marker contract for immutable UI state snapshots emitted by an [EkamStore].
  *
  * Implementations MUST be immutable Kotlin `data class` types using read-only collections
@@ -64,23 +92,49 @@ enum class ConcurrencyPolicy {
  * Declarative exponential-backoff retry configuration attached to an [EkamCommand].
  *
  * When [EffectHandler.handle] throws a non-cancellation exception, [EkamStore] automatically retries
- * up to [maxAttempts] times using [initialDelayMs] multiplied by [backoffMultiplier] on each retry,
- * provided [shouldRetry] returns `true`.
+ * up to [maxAttempts] times using [initialDelayMs] multiplied by [backoffMultiplier] (capped at
+ * [maxDelayMs] with optional [jitterFactor]) on each retry, provided [shouldRetry] returns `true`.
+ *
+ * By default, [shouldRetry] retries all exceptions except [EkamErrorException] instances marked
+ * `recoverable = false` (such as HTTP 4xx validation errors).
  *
  * @property maxAttempts Total execution attempts including the initial attempt (must be `>= 1`).
  * @property initialDelayMs Delay in milliseconds before the first retry (must be `>= 0`).
- * @property backoffMultiplier Multiplier applied to the delay after each failed attempt.
+ * @property backoffMultiplier Multiplier applied to the delay after each failed attempt (must be `>= 1.0`).
+ * @property maxDelayMs Upper ceiling on backoff delay in milliseconds (default `30_000L`).
+ * @property jitterFactor Optional symmetric jitter fraction in `0.0..1.0` (e.g., `0.2` applies ±20% jitter to avoid thundering-herd retry storms; defaults to `0.0` for deterministic tests).
  * @property shouldRetry Predicate controlling whether a given [Throwable] is eligible for retry.
  */
 data class RetryPolicy(
   val maxAttempts: Int = 3,
   val initialDelayMs: Long = 200L,
   val backoffMultiplier: Double = 2.0,
-  val shouldRetry: (Throwable) -> Boolean = { true },
+  val maxDelayMs: Long = 30_000L,
+  val jitterFactor: Double = 0.0,
+  val shouldRetry: (Throwable) -> Boolean = { (it as? EkamErrorException)?.error?.recoverable ?: true },
 ) {
   init {
     require(maxAttempts >= 1) { "maxAttempts must be >= 1" }
     require(initialDelayMs >= 0L) { "initialDelayMs must be >= 0" }
+    require(backoffMultiplier >= 1.0) { "backoffMultiplier must be >= 1.0" }
+    require(maxDelayMs >= 0L) { "maxDelayMs must be >= 0" }
+    require(jitterFactor in 0.0..1.0) { "jitterFactor must be in 0.0..1.0" }
+  }
+
+  /**
+   * Computes the effective retry delay capped at [maxDelayMs] with optional symmetric [jitterFactor].
+   *
+   * @param baseDelayMs Uncapped backoff delay for the current attempt.
+   * @param randomUnit Uniform random sample in `0.0..1.0` (injectable for deterministic tests).
+   */
+  fun computeDelayMs(
+    baseDelayMs: Long,
+    randomUnit: Double = kotlin.random.Random.nextDouble(),
+  ): Long {
+    val capped = baseDelayMs.coerceAtMost(maxDelayMs).coerceAtLeast(0L)
+    if (capped == 0L || jitterFactor == 0.0) return capped
+    val factor = 1.0 + (((randomUnit.coerceIn(0.0, 1.0) * 2.0) - 1.0) * jitterFactor)
+    return (capped * factor).toLong().coerceIn(0L, maxDelayMs)
   }
 }
 
@@ -235,6 +289,16 @@ data class EkamError(
 )
 
 /**
+ * Exception wrapper carrying a structured [EkamError] so [EffectHandler]s consuming [EkamResult]
+ * can opt into [EkamStore]'s declarative [RetryPolicy] and [EffectHandler.onError] pipeline.
+ *
+ * @property error Underlying structured [EkamError].
+ */
+class EkamErrorException(
+  val error: EkamError,
+) : RuntimeException(error.message, error.cause)
+
+/**
  * Functional success/failure wrapper used across platform ports and repositories to make failure
  * handling explicit and exhaustive at compile time.
  *
@@ -252,6 +316,27 @@ sealed interface EkamResult<out T> {
 
   /** Returns the wrapped [EkamError] if [Failure], or `null` if [Success]. */
   fun errorOrNull(): EkamError? = (this as? Failure)?.error
+
+  /**
+   * Returns [Success.value] or throws an [EkamErrorException] wrapping [Failure.error].
+   *
+   * Ideal inside [EffectHandler.handle] when you want [EkamCommand.retryPolicy] and
+   * [EffectHandler.onError] to handle recoverable failures automatically.
+   */
+  fun getOrThrow(): T = when (this) {
+    is Success -> value
+    is Failure -> throw EkamErrorException(error)
+  }
+
+  /**
+   * Throws [EkamErrorException] only when this result is a **recoverable** [Failure], allowing
+   * [EkamStore]'s [RetryPolicy] to retry transient errors while letting non-recoverable failures
+   * pass straight through to local `when` handling.
+   */
+  fun throwIfRecoverable(): EkamResult<T> = when (this) {
+    is Success -> this
+    is Failure -> if (error.recoverable) throw EkamErrorException(error) else this
+  }
 
   /**
    * Transforms the success value using [transform] while propagating [Failure] unchanged.

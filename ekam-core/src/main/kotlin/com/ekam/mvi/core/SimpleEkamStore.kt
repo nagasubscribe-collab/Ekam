@@ -106,8 +106,8 @@ fun <S : EkamState, I : EkamIntent, E : EkamEffect> ekamStore(
   clock: EkamClock = SystemEkamClock,
   eventSources: List<EventSource<I>> = emptyList(),
   observers: List<StoreObserver> = emptyList(),
-  enableInspector: Boolean = true,
-  enableStrictMode: Boolean = true,
+  enableInspector: Boolean = EkamRuntimeConfig.enableInspectorByDefault,
+  enableStrictMode: Boolean = EkamRuntimeConfig.enableStrictModeByDefault,
   onStatePersisted: ((S) -> Unit)? = null,
   block: SimpleStoreBuilder<S, I, E>.() -> Unit,
 ): EkamStore<S, I, NoCommand, E> {

@@ -200,4 +200,30 @@ class EkamAndroidHostTest {
     assertEquals("bootstrapped", vm.store.state.value.query)
     vm.triggerOnCleared()
   }
+
+  @Test
+  fun `SavedStateHandleBridge removes stale prefixed keys while preserving navigation args`() {
+    val handle = SavedStateHandle(mapOf("nav_arg_id" to "bean_99"))
+    val sparseSaver = object : StateSaver<DraftState> {
+      override fun save(state: DraftState): Map<String, Any?> = buildMap {
+        if (state.query.isNotEmpty()) put("query", state.query)
+        put("page", state.page)
+      }
+
+      override fun restore(saved: Map<String, Any?>, fallback: DraftState): DraftState =
+        fallback.copy(
+          query = saved["query"] as? String ?: "",
+          page = saved["page"] as? Int ?: fallback.page,
+        )
+    }
+
+    SavedStateHandleBridge.save(handle, sparseSaver, DraftState(query = "kenya", page = 2))
+    assertTrue(handle.contains("ekam_query"))
+
+    // Clearing query omits "query" from the saved map; stale ekam_query must be removed
+    SavedStateHandleBridge.save(handle, sparseSaver, DraftState(query = "", page = 2))
+    assertFalse(handle.contains("ekam_query"))
+    assertEquals(2, handle.get<Int>("ekam_page"))
+    assertEquals("bean_99", handle.get<String>("nav_arg_id"))
+  }
 }
