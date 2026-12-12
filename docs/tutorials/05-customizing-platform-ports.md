@@ -390,4 +390,4 @@ Attach it globally in your ViewModel factory alongside `platform.defaultObserver
 observers = platform.defaultObservers() + SlowReducerAlertObserver(platform.logger)
 ```
 
-Next up: **[Tutorial 6: Gradle Convention Plugins, BOM & Version Catalog](tutorials/06-gradle-bom-and-publishing.md)**.
+Next up: **[Tutorial 6: Gradle Convention Plugins, BOM & Version Catalog](06-gradle-bom-and-publishing.md)**.

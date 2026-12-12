@@ -160,4 +160,4 @@ For release-gating end-to-end flows on real emulators or Firebase Test Lab, add 
 </journey>
 ```
 
-Next up: **[Tutorial 5: Customizing All 15 Platform Ports](tutorials/05-customizing-platform-ports.md)** — learn how to plug in Firebase, LaunchDarkly, Statsig, Sentry, Retrofit/Ktor, Play Core, and custom AI!
+Next up: **[Tutorial 5: Customizing All 15 Platform Ports](05-customizing-platform-ports.md)** — learn how to plug in Firebase, LaunchDarkly, Statsig, Sentry, Retrofit/Ktor, Play Core, and custom AI!

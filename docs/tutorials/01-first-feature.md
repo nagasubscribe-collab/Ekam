@@ -324,4 +324,4 @@ is Intent.PageAppended -> state.copy(
 ).noChange()
 ```
 
-Next up: **[Tutorial 2: Flows, Concurrency & Child Stores](tutorials/02-concurrency-and-flows.md)**.
+Next up: **[Tutorial 2: Flows, Concurrency & Child Stores](02-concurrency-and-flows.md)**.

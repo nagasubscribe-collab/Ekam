@@ -33,6 +33,9 @@
       subMaxLevel: 3,
       auto2top: true,
       relativePath: true,
+      alias: {
+        '/.*/_sidebar.md': '/_sidebar.md'
+      },
       search: {
         maxAge: 86400000,
         paths: 'auto',
@@ -64,7 +67,7 @@
       plugins: [
         function mermaidHook(hook) {
           hook.doneEach(function () {
-            if (window.mermaid) {
+            if (window.mermaid && document.querySelector('.mermaid')) {
               const theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'default';
               window.mermaid.initialize({ startOnLoad: false, theme: theme, securityLevel: 'loose' });
               window.mermaid.run({ querySelector: '.mermaid' });

@@ -104,4 +104,4 @@ Sample output:
 }
 ```
 
-Next up: **[Tutorial 4: 3-Layer Testing Pyramid](tutorials/04-testing-pyramid.md)**.
+Next up: **[Tutorial 4: 3-Layer Testing Pyramid](04-testing-pyramid.md)**.

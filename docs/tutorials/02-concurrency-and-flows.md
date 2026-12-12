@@ -124,4 +124,4 @@ parentStore.connectChild(
 
 When `parentStore.close()` runs (e.g. in `ViewModel.onCleared()`), all connected child subscriptions are cleaned up automatically.
 
-Next up: **[Tutorial 3: Process Death, StrictMode & Time-Travel](tutorials/03-process-death-and-debugging.md)**.
+Next up: **[Tutorial 3: Process Death, StrictMode & Time-Travel](03-process-death-and-debugging.md)**.

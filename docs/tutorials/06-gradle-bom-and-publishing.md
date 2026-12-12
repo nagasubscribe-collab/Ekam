@@ -86,4 +86,4 @@ dependencies {
 
 When Ekam 1.1.0 ships, teams bump **one single string** (`1.0.0` → `1.1.0`) in `settings.gradle.kts` and every library and plugin updates in lockstep.
 
-Next up: **[AI Coding Tools Guide — Claude Code, Antigravity, OpenCode, VS Code & Cursor](ai-tools/AI_CODING_TOOLS_GUIDE.md)**.
+Next up: **[AI Coding Tools Guide — Claude Code, Antigravity, OpenCode, VS Code & Cursor](../ai-tools/AI_CODING_TOOLS_GUIDE.md)**.
