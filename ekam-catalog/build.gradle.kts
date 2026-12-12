@@ -23,6 +23,13 @@ publishing {
       pom {
         name.set("Ekam MVI Version Catalog")
         description.set("Centralized Gradle Version Catalog for single-version Ekam MVI and Android dependency upgrades.")
+        url.set("https://nagasubscribe-collab.github.io/Ekam/")
+        licenses {
+          license {
+            name.set("The Apache License, Version 2.0")
+            url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
+          }
+        }
       }
     }
   }

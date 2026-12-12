@@ -68,7 +68,7 @@ class EkamMavenPublishConventionPlugin : Plugin<Project> {
     pom {
       name.set("Ekam MVI - $moduleName")
       description.set("Modular, LLM-friendly Android MVI framework ($moduleName)")
-      url.set("https://ekam-mvi.dev")
+      url.set("https://nagasubscribe-collab.github.io/Ekam/")
       licenses {
         license {
           name.set("The Apache License, Version 2.0")

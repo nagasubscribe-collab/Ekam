@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="app/src/main/res/drawable/ekam_icon_art_1797094338026.jpg" alt="Ekam MVI Logo" width="120" height="120" style="border-radius: 24px;" />
+  <img src="docs/assets/ekam-logo.svg" alt="Ekam MVI Logo" width="120" height="120" />
   <h1>Ekam MVI 1.0</h1>
   <p><strong>One State. One Truth. Zero Boilerplate.</strong></p>
   <p>
@@ -7,11 +7,13 @@
   </p>
 
   <p>
+    <a href="https://nagasubscribe-collab.github.io/Ekam/"><img src="https://img.shields.io/badge/Docs-GitHub%20Pages-4F46E5?style=for-the-badge&logo=githubpages&logoColor=white" alt="Live Documentation" /></a>
     <img src="https://img.shields.io/badge/Version-1.0.0-6750A4?style=for-the-badge" alt="Version 1.0.0" />
     <img src="https://img.shields.io/badge/Kotlin-Coroutines%20%26%20Flows-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin Coroutines & Flows" />
     <img src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose Material 3" />
     <img src="https://img.shields.io/badge/Android-API%2024%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android API 24+" />
     <img src="https://img.shields.io/badge/Tests-Store%20%2B%20BDD%20Robot%20%2B%20Journeys-0F9D58?style=for-the-badge" alt="3-Layer Tests" />
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue?style=for-the-badge" alt="Apache 2.0 License" /></a>
   </p>
 
   <p>
@@ -411,7 +413,7 @@ For **Layer 3 End-to-End Journeys**, open `app/src/journeysTest/roastops_checkou
 
 ## Documentation Site (GitHub Pages) & Tutorials
 
-The `/docs` folder is a **zero-build GitHub Pages documentation site** (search, dark mode, Kotlin syntax highlighting, copy-code, and Mermaid diagrams) deployed automatically via [`.github/workflows/pages.yml`](.github/workflows/pages.yml) (or Settings → Pages → Branch `main` / `/docs`):
+Browse the interactive documentation live at **[nagasubscribe-collab.github.io/Ekam](https://nagasubscribe-collab.github.io/Ekam/)** (search, dark mode, Kotlin syntax highlighting, copy-code, and Mermaid diagrams, auto-deployed from `/docs` via [`.github/workflows/pages.yml`](.github/workflows/pages.yml)):
 
 - [**Docs Home**](docs/README.md) · [**Core Concepts (Beginners)**](docs/core-concepts.md) · [**5-Minute Getting Started**](docs/getting-started.md)
 - [**Tutorial 1: Build Your First Feature**](docs/tutorials/01-first-feature.md) — Tier 1 `ekamStore { }`, Tier 2 3-file layout, `Loadable<T>`, `PagedState<T>`
@@ -478,4 +480,21 @@ If you spot a bug, edge case, documentation gap, or have a feature request, plea
 
 - **Bug Reports:** Include steps to reproduce, expected vs. actual behavior, Android/Gradle version, and (if reproducible in the app) tap the floating **TRACE** pill → **Copy AI Trace JSON** and paste it into the issue for instant diagnosis.
 - **Feature Requests & Discussions:** Share your real-world Android use case or architectural idea—we read and discuss every issue!
+
+---
+
+## License
+
+```text
+Copyright 2026 Ekam MVI Contributors
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    https://www.apache.org/licenses/LICENSE-2.0
+```
+
+See the full [`LICENSE`](LICENSE) file for details.
+
 

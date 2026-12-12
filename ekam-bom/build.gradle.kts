@@ -39,6 +39,13 @@ publishing {
       pom {
         name.set("Ekam MVI Bill of Materials")
         description.set("Aligned dependency matrix for all Ekam MVI 1.0 framework and runtime modules.")
+        url.set("https://nagasubscribe-collab.github.io/Ekam/")
+        licenses {
+          license {
+            name.set("The Apache License, Version 2.0")
+            url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
+          }
+        }
       }
     }
   }
