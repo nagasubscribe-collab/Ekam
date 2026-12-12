@@ -44,13 +44,13 @@ object NotesContract {
 
   sealed interface Command : EkamCommand {
     data class Search(val query: String) : Command {
-      override val key = "notes_search"
-      override val concurrency = ConcurrencyPolicy.Latest
+      override val concurrencyKey = "notes_search"
+      override val concurrencyPolicy = ConcurrencyPolicy.Latest
       override val retryPolicy = RetryPolicy(maxAttempts = 2)
     }
     data class SaveNote(val text: String) : Command {
-      override val key = "notes_save"
-      override val concurrency = ConcurrencyPolicy.Drop
+      override val concurrencyKey = "notes_save"
+      override val concurrencyPolicy = ConcurrencyPolicy.Drop
     }
   }
 
@@ -64,14 +64,17 @@ object NotesContract {
 
 ```kotlin
 class NotesReducer : Reducer<NotesContract.State, NotesContract.Intent, NotesContract.Command, NotesContract.Effect> {
-  override fun reduce(state: NotesContract.State, intent: NotesContract.Intent) = when (intent) {
+  override fun reduce(
+    state: NotesContract.State,
+    intent: NotesContract.Intent,
+  ): Transition<NotesContract.State, NotesContract.Command, NotesContract.Effect> = when (intent) {
     is NotesContract.Intent.QueryChanged ->
-      state.copy(query = intent.query, notes = Loadable.Loading)
+      state.copy(query = intent.query, notes = state.notes.toLoading())
         .withCommand(NotesContract.Command.Search(intent.query))
     is NotesContract.Intent.NotesLoaded ->
-      state.copy(notes = Loadable.Content(intent.items)).noChange()
+      state.copy(notes = Loadable.Success(intent.items)).noChange()
     is NotesContract.Intent.LoadFailed ->
-      state.copy(notes = Loadable.Error(intent.error))
+      state.copy(notes = state.notes.toFailure(intent.error))
         .withEffect(NotesContract.Effect.ShowMessage(intent.error.message))
     is NotesContract.Intent.AddClicked ->
       state.copy(isSubmitting = true).withCommand(NotesContract.Command.SaveNote(intent.text))
