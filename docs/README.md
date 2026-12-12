@@ -1,0 +1,73 @@
+# Ekam MVI 1.0 Documentation
+
+Welcome to the official documentation for **Ekam MVI 1.0** — a modular, Kotlin-Flows-powered, **LLM-first** Android MVI framework built for Jetpack Compose.
+
+<div class="ekam-grid">
+  <div class="ekam-card">
+    <h3>5-Minute Quick Start</h3>
+    <p>Install Ekam via BOM or convention plugins, wire <code>EkamPlatform</code>, and run your first screen.</p>
+    <p><a href="#/getting-started">Start here &rarr;</a></p>
+  </div>
+  <div class="ekam-card">
+    <h3>Core MVI Tutorials</h3>
+    <p>Learn the 3-file feature layout, <code>ConcurrencyPolicy</code>, Kotlin Flows, child stores, and time-travel debugging.</p>
+    <p><a href="#/tutorials/01-first-feature">Build a feature &rarr;</a></p>
+  </div>
+  <div class="ekam-card">
+    <h3>Customize Any Port</h3>
+    <p>Drop-in adapters for Firebase, LaunchDarkly, Statsig, Retrofit/Ktor, Sentry, Play Core, and Gemini Nano.</p>
+    <p><a href="#/tutorials/05-customizing-platform-ports">Open cookbook &rarr;</a></p>
+  </div>
+  <div class="ekam-card">
+    <h3>AI Coding Tools Guide</h3>
+    <p>Use Ekam with Claude Code, Antigravity, OpenCode, VS Code Copilot, Cursor, and Android Studio Gemini.</p>
+    <p><a href="#/ai-tools/AI_CODING_TOOLS_GUIDE">Configure your tool &rarr;</a></p>
+  </div>
+</div>
+
+## How Ekam Works
+
+Every screen in Ekam follows one predictable, Kotlin-Flows-backed unidirectional loop:
+
+```mermaid
+flowchart LR
+    UI["Compose Screen<br/>collectState() / CollectEffects"]
+    ES["EventSource&lt;Intent&gt;<br/>Flow (WhileSubscribed)"]
+    RED["Pure Sync Reducer<br/>(State, Intent) &rarr; Transition"]
+    STATE["StateFlow&lt;State&gt;<br/>+ StateSaver"]
+    EFF["Buffered Channel&lt;Effect&gt;<br/>receiveAsFlow()"]
+    CONC["Command Runner<br/>Latest | Sequential | Drop | Concurrent"]
+    EH["EffectHandler<br/>(IO / EkamPlatform Ports)"]
+    OBS["Read-Only StoreObservers<br/>Time-Travel · Analytics · Perf · Crash"]
+
+    UI -- "dispatch(Intent)" --> RED
+    ES -- "emit Intent" --> RED
+    RED --> STATE
+    RED --> EFF
+    RED -- "EkamCommand" --> CONC
+    STATE -. "recompose" .-> UI
+    EFF -. "repeatOnLifecycle" .-> UI
+    CONC --> EH
+    EH -- "result / onError Intent" --> RED
+    RED -. "audit" .-> OBS
+```
+
+## Recommended Learning Path
+
+1. **[Getting Started](getting-started.md)** — Add Ekam to Gradle, bootstrap `EkamPlatform`, and run the local test suite.
+2. **[Tutorial 1: Build Your First Feature](tutorials/01-first-feature.md)** — Choose between Tier 1 (`ekamStore { }`) and Tier 2 (`Contract` + `Store` + `Screen`) with `Loadable<T>` and `PagedState<T>`.
+3. **[Tutorial 2: Flows, Concurrency & Child Stores](tutorials/02-concurrency-and-flows.md)** — Master `Latest`, `Sequential`, `Drop`, `Concurrent`, `RetryPolicy`, `EventSource`, and `connectChild(...)`.
+4. **[Tutorial 3: Process Death & Time-Travel](tutorials/03-process-death-and-debugging.md)** — Persist drafts safely with `StateSaver`, catch mutation bugs with `StrictModeValidator`, and export AI Trace JSON.
+5. **[Tutorial 4: 3-Layer Testing Pyramid](tutorials/04-testing-pyramid.md)** — Combine millisecond `StoreTestHarness` tests, BDD `EkamComposeRobot` tests, and Android Studio `.journey.xml` flows.
+6. **[Tutorial 5: Customizing All 15 Platform Ports](tutorials/05-customizing-platform-ports.md)** — Swap any default port with Firebase, LaunchDarkly, Statsig, Sentry, Retrofit/Ktor, Play Core, or custom on-device AI.
+7. **[Tutorial 6: Gradle Plugins, BOM & Catalog](tutorials/06-gradle-bom-and-publishing.md)** — Publish and upgrade Ekam across multi-module or multi-repo apps in one version bump.
+8. **[AI Coding Tools Guide](ai-tools/AI_CODING_TOOLS_GUIDE.md)** — Supercharge Claude Code, Antigravity, OpenCode, VS Code, and Cursor with Ekam's built-in LLM pack.
+
+## Enabling GitHub Pages on Your Fork / Repo
+
+This documentation site is pre-configured for **zero-build GitHub Pages**:
+
+1. Push your repository to GitHub.
+2. Open **Repository Settings → Pages**.
+3. Under **Build and deployment**, choose **GitHub Actions** (uses `.github/workflows/pages.yml` automatically) **or** choose **Deploy from a branch** → Branch `main` → Folder `/docs`.
+4. Your interactive docs site will be live at `https://<your-username>.github.io/<your-repo>/` within ~60 seconds.

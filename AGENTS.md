@@ -27,4 +27,6 @@ Every new feature module (`:feature:<name>`) uses `id("ekam.android.feature")` a
 ## 4. Reference Docs
 - `docs/llm/FEATURE_PLAYBOOK.md` — Copy-paste 3-file template.
 - `docs/llm/ANTI_PATTERNS.md` — What NOT to do.
+- `docs/tutorials/05-customizing-platform-ports.md` — Swapping vendor implementations for all 15 `EkamPlatform` ports.
+- `docs/ai-tools/AI_CODING_TOOLS_GUIDE.md` — Tool setup & prompt templates (Claude Code, Antigravity, OpenCode, VS Code, Cursor).
 - `docs/adr/ADR-001.md` .. `ADR-011.md` — Architectural rationale.

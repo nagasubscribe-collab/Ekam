@@ -328,13 +328,16 @@ Launch `:app` to explore **Ekam MVI 1.0** live across 4 tabs plus a persistent f
 
 ---
 
-## LLM-First Workflow
+## LLM-First Workflow (Claude Code, Antigravity, OpenCode, VS Code & Cursor)
 
-Ekam is intentionally structured so AI coding assistants (Gemini, Claude, Cursor, Copilot) produce clean, compile-safe PRs on the very first attempt:
+Ekam ships auto-discovered AI instruction files and prompt templates so your favorite AI coding tool produces clean, compile-safe PRs on the first attempt:
 
-1. **Point your agent to [`AGENTS.md`](AGENTS.md)** and [`docs/llm/FEATURE_PLAYBOOK.md`](docs/llm/FEATURE_PLAYBOOK.md) — a concise, token-efficient rulebook + golden 3-file template.
-2. **Zero reflection / zero KSP magic in core** — Sealed `Intent`, `Command`, `Effect`, and `Loadable<T>` give `kotlinc` exhaustive compile-time verification.
-3. **Paste runtime bugs straight into an LLM** — Tap the floating **TRACE** pill → **Copy AI Trace JSON**:
+- **Claude Code / OpenCode**: Auto-loads [`CLAUDE.md`](CLAUDE.md) and [`AGENTS.md`](AGENTS.md)
+- **Google Antigravity / Cursor / Cline**: Auto-loads [`AGENTS.md`](AGENTS.md)
+- **VS Code GitHub Copilot**: Auto-loads [`.github/copilot-instructions.md`](.github/copilot-instructions.md)
+- **Full Tool Setup & Prompt Templates**: See [`docs/ai-tools/AI_CODING_TOOLS_GUIDE.md`](docs/ai-tools/AI_CODING_TOOLS_GUIDE.md)
+
+**Debug runtime bugs in seconds** — Tap the floating **TRACE** pill → **Copy AI Trace JSON**, then paste into your AI tool:
 
 ```json
 {
@@ -371,9 +374,16 @@ Ekam is intentionally structured so AI coding assistants (Gemini, Claude, Cursor
 │   ├── inspector/          # Time-travel debugger & AI trace exporter
 │   └── adrs/               # In-app ADR-001..011 & benchmark browser
 ├── app/                    # Thin showcase host + Android Studio Journeys (.journey.xml)
-├── AGENTS.md               # Concise LLM ruleset for AI coding agents
-└── docs/
-    ├── MVI_FRAMEWORK_SPEC.md
+├── AGENTS.md               # Concise LLM ruleset (Antigravity, OpenCode, Cursor, Gemini)
+├── CLAUDE.md               # Auto-loaded workspace guide for Claude Code
+├── .github/
+│   ├── copilot-instructions.md # Auto-loaded rules for VS Code GitHub Copilot
+│   └── workflows/pages.yml     # Automated GitHub Pages deployment for /docs
+└── docs/                   # Ready-to-publish GitHub Pages docs site (Docsify + Mermaid)
+    ├── index.html          # Searchable docs site with dark mode & copy-code
+    ├── getting-started.md  # 5-minute quick start
+    ├── tutorials/          # 6 step-by-step tutorials + 15-port customization cookbook
+    ├── ai-tools/           # AI_CODING_TOOLS_GUIDE.md (Claude Code, Antigravity, OpenCode, VS Code)
     ├── adr/ADR-001..011.md # Complete Architecture Decision Records
     └── llm/                # FEATURE_PLAYBOOK.md & ANTI_PATTERNS.md
 ```
@@ -398,12 +408,19 @@ For **Layer 3 End-to-End Journeys**, open `app/src/journeysTest/roastops_checkou
 
 ---
 
-## Documentation & ADRs
+## Documentation Site (GitHub Pages) & Tutorials
 
-- [`AGENTS.md`](AGENTS.md) — Token-efficient AI agent rulebook
-- [`docs/MVI_FRAMEWORK_SPEC.md`](docs/MVI_FRAMEWORK_SPEC.md) — Complete framework architecture specification
-- [`docs/llm/FEATURE_PLAYBOOK.md`](docs/llm/FEATURE_PLAYBOOK.md) — Copy-paste 3-file Golden Feature Template
-- [`docs/llm/ANTI_PATTERNS.md`](docs/llm/ANTI_PATTERNS.md) — Top 10 MVI anti-patterns & fixes
+The `/docs` folder is a **zero-build GitHub Pages documentation site** (search, dark mode, Kotlin syntax highlighting, copy-code, and Mermaid diagrams) deployed automatically via [`.github/workflows/pages.yml`](.github/workflows/pages.yml) (or Settings → Pages → Branch `main` / `/docs`):
+
+- [**Docs Home**](docs/README.md) · [**5-Minute Getting Started**](docs/getting-started.md)
+- [**Tutorial 1: Build Your First Feature**](docs/tutorials/01-first-feature.md) — Tier 1 `ekamStore { }`, Tier 2 3-file layout, `Loadable<T>`, `PagedState<T>`
+- [**Tutorial 2: Flows, Concurrency & Child Stores**](docs/tutorials/02-concurrency-and-flows.md) — `Latest`, `Sequential`, `Drop`, `Concurrent`, `EventSource`, `connectChild`
+- [**Tutorial 3: Process Death & Time-Travel**](docs/tutorials/03-process-death-and-debugging.md) — `StateSaver`, `StrictModeValidator`, AI Trace JSON
+- [**Tutorial 4: 3-Layer Testing Pyramid**](docs/tutorials/04-testing-pyramid.md) — `StoreTestHarness`, BDD `EkamComposeRobot`, Android Studio Journeys
+- [**Tutorial 5: Customizing All 15 Platform Ports**](docs/tutorials/05-customizing-platform-ports.md) — Drop-in recipes for Firebase, LaunchDarkly, Statsig, Ktor, Sentry, Play Core & Gemini Nano
+- [**Tutorial 6: Gradle Plugins, BOM & Catalog**](docs/tutorials/06-gradle-bom-and-publishing.md) — Multi-module setup & single-version upgrades
+- [**AI Coding Tools Guide**](docs/ai-tools/AI_CODING_TOOLS_GUIDE.md) — Setup & prompts for Claude Code, Antigravity, OpenCode, VS Code, Cursor & Android Studio
+- [`AGENTS.md`](AGENTS.md) · [`CLAUDE.md`](CLAUDE.md) · [`docs/MVI_FRAMEWORK_SPEC.md`](docs/MVI_FRAMEWORK_SPEC.md) · [`docs/llm/FEATURE_PLAYBOOK.md`](docs/llm/FEATURE_PLAYBOOK.md) · [`docs/llm/ANTI_PATTERNS.md`](docs/llm/ANTI_PATTERNS.md)
 
 <details>
 <summary><strong>Browse All 11 Architecture Decision Records (ADR-001 – ADR-011)</strong></summary>
