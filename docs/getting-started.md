@@ -61,7 +61,7 @@ dependencies {
 
 ## Step 2: Initialize `EkamPlatform` Once at App Startup
 
-Create a single `EkamPlatform` instance in your `Application` class (or root `Activity`). Every one of the 15 ports ships with a working default — override only the ones you want to swap:
+Create a single `EkamPlatform` instance in your `Application` class (or root `Activity`). Every one of the 15 ports ships with a working default — **no `google-services.json`, API keys, or cloud accounts are needed to get started.** Override only the ports you want to back with a cloud or Play vendor (see the full [Built-In Defaults & Setup Requirements](tutorials/05-customizing-platform-ports.md#built-in-defaults--setup-requirements) matrix):
 
 ```kotlin
 class MyApp : Application() {

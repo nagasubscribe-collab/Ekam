@@ -17,7 +17,48 @@ val platform = EkamPlatform.build(applicationContext) {
 }
 ```
 
-Below are ready-to-adapt recipes for customizing each category of platform port, plus custom `StoreObserver`s and `EkamNetworkInterceptor`s.
+Below are the built-in defaults & setup prerequisites, followed by ready-to-adapt recipes for customizing each category of platform port, plus custom `StoreObserver`s and `EkamNetworkInterceptor`s.
+
+---
+
+## Built-In Defaults & Setup Requirements
+
+> **Zero Config Out of the Box:** Calling `EkamPlatform.default(applicationContext)` requires **no `google-services.json`, no API keys, and no cloud accounts**. Every port ships with a working default so you can build, run the showcase/Inspector, and execute tests immediately. *(If your app applies the optional `google-services` Gradle plugin with `MissingGoogleServicesStrategy.WARN`, the missing-file warning is harmless unless you choose Firebase adapters.)*
+
+### Real Production Android & On-Device Defaults (7 Ports)
+
+These defaults already use real Android, Jetpack, OkHttp, or ML Kit APIs with no external credentials required:
+
+| Port | Default Implementation | Backing Technology | Required App Setup |
+| :--- | :--- | :--- | :--- |
+| **Networking** (`EkamHttpClient`) | `LocalDemoEkamHttpClient` → `OkHttpEkamClient` | Real **OkHttp** for all `http(s)://` URLs (only `ekam://` demo URLs are simulated) | `INTERNET` permission in `AndroidManifest.xml`; pass `OkHttpEkamClient` directly in production to disable `ekam://` routes |
+| **Key-Value Store** (`EkamKeyValueStore`) | `DataStoreKeyValueStore` | Real **Jetpack Preferences DataStore** | None (uses `applicationContext`) |
+| **Connectivity** (`EkamConnectivity`) | `AndroidConnectivityMonitor` | Real **`ConnectivityManager.NetworkCallback`** + QA offline toggle | `ACCESS_NETWORK_STATE` permission in `AndroidManifest.xml` |
+| **Background Sync** (`EkamWorkScheduler`) | `WorkManagerEkamScheduler` | Real **Jetpack WorkManager** (`EkamSyncWorker`) | Replace `EkamSyncWorker.doWork()` (or swap adapter) with your real sync work |
+| **Performance** (`EkamPerformanceTracer`) | `AndroidPerfettoTracer` | Real Android **`Trace` (Perfetto)** sections + Inspector buffer | None |
+| **On-Device AI** (`EkamOnDeviceAi`) | `HybridOnDeviceAi` | Real **ML Kit GenAI / Gemini Nano** via Android AICore (API 26+) with automatic fallback to `LocalOnDeviceNlpAi` | Zero API keys or `google-services.json`; if `minSdk < 26`, include `<uses-sdk tools:overrideLibrary="com.google.mlkit.genai.prompt, com.google.mlkit.genai.common" />` in `AndroidManifest.xml` |
+| **Navigation** (`EkamNavigator`) | `NoOpEkamNavigator` (`:ekam-platform`) + **`ComposeEkamNavigator`** (`:ekam-android`) | Real Jetpack Navigation Compose bridge in `:ekam-android` | Pass `ComposeEkamNavigator(navController)` into `EkamPlatform.build` |
+
+### Local, In-Memory & Simulated Defaults (8 Ports)
+
+These defaults work immediately for local development, Ekam Inspector, and JVM tests — swap them in `EkamPlatform.build(context) { ... }` before shipping to production:
+
+| Port | Default Implementation | Default Behavior | What to Provide When Swapping for Production |
+| :--- | :--- | :--- | :--- |
+| **Analytics** (`EkamAnalytics`) | `DefaultEkamAnalytics` | In-memory Inspector buffer + Logcat | Firebase Analytics (`google-services.json`), Amplitude, Mixpanel, or PostHog SDK + API key |
+| **Crash Reporting** (`EkamCrashReporter`) | `DefaultCrashReporter` | In-memory breadcrumbs/crashes + Logcat | Firebase Crashlytics (`google-services.json`), Sentry (DSN), or Bugsnag (API key) |
+| **Logging** (`EkamLogger`) | `DefaultEkamLogger` | Android Logcat + Inspector buffer + crash breadcrumbs | Production-ready for Logcat; attach a custom `LogSink` or swap for Timber / Datadog Logs |
+| **Auth / Session** (`EkamSessionProvider`) | `DefaultSessionProvider` | In-memory Guest / demo JWT | Firebase Auth (`google-services.json`), Jetpack Credential Manager, or OAuth2/AppAuth credentials |
+| **Feature Flags** (`EkamFeatureFlags`) | `DefaultFeatureFlags` | In-memory defaults + live QA overrides | Firebase Remote Config (`google-services.json`), LaunchDarkly mobile key, or Statsig client key |
+| **A/B Testing** (`EkamExperiments`) | `DefaultEkamExperiments` | Real deterministic **FNV-1a sticky bucketing** + deduplicated exposure tracking | Works standalone for local bucketing, or swap for Statsig, LaunchDarkly, Optimizely, or Firebase A/B |
+| **In-App Updates** (`EkamAppUpdater`) | `DefaultSimulatedAppUpdater` | Simulated download progress for emulators/debug | Add `com.google.android.play:app-update-ktx` and wrap `AppUpdateManager` (no `google-services.json`; requires Play Store build to test live) |
+| **In-App Review** (`EkamAppReviewer`) | `DefaultThrottledAppReviewer` | Real DataStore-persisted min-action & 7-day cooldown throttling (no native Play dialog) | Add `com.google.android.play:review-ktx` and launch `ReviewManager` when `ReviewPromptResult.Triggered` is returned |
+
+### When Do You Need `google-services.json` or Secrets?
+
+- **Firebase adapters** (Analytics, Crashlytics, Remote Config, Auth, Performance) → Add Firebase SDKs and place `google-services.json` in `app/`.
+- **Third-party SaaS adapters** (Sentry, LaunchDarkly, Statsig, Amplitude, Mixpanel, Datadog) → Add the vendor SDK and inject keys via `BuildConfig` / environment secrets (never hardcode keys in source).
+- **Google Play Core** (In-App Updates & Review) → Add the Play Core `-ktx` artifacts only (no `google-services.json` required).
 
 ---
 
