@@ -149,9 +149,14 @@ interface EkamCommand {
   val concurrencyPolicy: ConcurrencyPolicy
     get() = ConcurrencyPolicy.Concurrent
 
-  /** Logical mutex/lane identifier grouping related commands (e.g., `"search"`, `"checkout_submit"`). */
+  /**
+   * Logical mutex/lane identifier grouping related commands (e.g., `"search"`, `"checkout_submit"`).
+   *
+   * Defaults to the fully-qualified runtime class name (`this::class.java.name`) so distinct
+   * commands remain collision-free even under aggressive R8 obfuscation without requiring `-keep` rules.
+   */
   val concurrencyKey: String
-    get() = this::class.simpleName ?: "default"
+    get() = this::class.java.name
 
   /** Optional exponential-backoff retry policy executed automatically by [EkamStore]. Defaults to `null` (no retries). */
   val retryPolicy: RetryPolicy?
