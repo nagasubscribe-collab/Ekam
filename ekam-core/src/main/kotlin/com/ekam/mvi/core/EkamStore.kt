@@ -1,0 +1,394 @@
+package com.ekam.mvi.core
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Core Ekam MVI Store implementing:
+ * - Pure synchronous [Reducer] transitions
+ * - Isolated [EffectHandler] execution with per-key [ConcurrencyPolicy] scheduling
+ * - Declarative [RetryPolicy] & centralized [EffectHandler.onError] recovery
+ * - Buffered [Channel] one-shot UI effects
+ * - [EventSource] collection with [SubscriptionMode.WhileSubscribed] battery safety
+ * - Composable child store bindings via [connectChild]
+ * - Debug [TimeTravelObserver] & [StrictModeValidator]
+ */
+@OptIn(EkamExperimentalApi::class)
+open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEffect>(
+  val name: String,
+  initialState: S,
+  private val reducer: Reducer<S, I, C, E>,
+  private val effectHandler: EffectHandler<C, I> = object : EffectHandler<C, I> {
+    override suspend fun handle(command: C, emit: suspend (I) -> Unit) = Unit
+  },
+  parentScope: CoroutineScope,
+  private val dispatchers: EkamDispatchers = DefaultEkamDispatchers,
+  private val clock: EkamClock = SystemEkamClock,
+  private val bootstrapCommands: List<C> = emptyList(),
+  private val eventSources: List<EventSource<I>> = emptyList(),
+  observers: List<StoreObserver> = emptyList(),
+  enableInspector: Boolean = true,
+  enableStrictMode: Boolean = true,
+  private val onStatePersisted: ((S) -> Unit)? = null,
+) {
+  private val storeScope = CoroutineScope(
+    parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]),
+  )
+
+  private val reduceMutex = Mutex()
+  private val _state = MutableStateFlow(initialState)
+  val state: StateFlow<S> = _state.asStateFlow()
+
+  private var liveHeadState: S = initialState
+
+  private val _effects = Channel<E>(Channel.BUFFERED)
+  val effects: Flow<E> = _effects.receiveAsFlow()
+
+  private val _isTimeTraveling = MutableStateFlow(false)
+  val isTimeTraveling: StateFlow<Boolean> = _isTimeTraveling.asStateFlow()
+
+  private val _timeTravelCursor = MutableStateFlow<Int?>(null)
+  val timeTravelCursor: StateFlow<Int?> = _timeTravelCursor.asStateFlow()
+
+  val timeTravelObserver: TimeTravelObserver? = if (enableInspector) {
+    TimeTravelObserver(storeName = name).also { it.recordInitial(initialState, clock.nowEpochMillis()) }
+  } else {
+    null
+  }
+
+  val strictModeValidator: StrictModeValidator? = if (enableStrictMode) {
+    StrictModeValidator(enabled = true, clock = clock) { warning ->
+      timeTravelObserver?.onStrictModeWarning(warning)
+      allObservers.forEach { it.onStrictModeWarning(warning) }
+    }
+  } else {
+    null
+  }
+
+  private val allObservers: List<StoreObserver> = buildList {
+    addAll(observers)
+    timeTravelObserver?.let { add(it) }
+    strictModeValidator?.let { add(it) }
+  }
+
+  // Concurrency policy state per key
+  private val latestJobs = ConcurrentHashMap<String, Job>()
+  private val activeDropKeys = ConcurrentHashMap<String, AtomicBoolean>()
+  private val sequentialChannels = ConcurrentHashMap<String, Channel<C>>()
+  private val childClosables = mutableListOf<() -> Unit>()
+
+  init {
+    if (timeTravelObserver != null) {
+      EkamInspectorRegistry.register(
+        InspectableStoreHandle(
+          storeName = name,
+          observer = timeTravelObserver,
+          isTimeTraveling = isTimeTraveling,
+          activeCursorIndex = timeTravelCursor,
+          timeTravelTo = ::timeTravelTo,
+          resumeLive = ::resumeLive,
+        ),
+      )
+    }
+
+    startEventSources()
+
+    if (bootstrapCommands.isNotEmpty()) {
+      storeScope.launch {
+        bootstrapCommands.forEach { scheduleCommand(it) }
+      }
+    }
+  }
+
+  /** Dispatches an intent into the unidirectional loop (safe to call from UI or background). */
+  fun dispatch(intent: I) {
+    storeScope.launch {
+      processIntent(intent)
+    }
+  }
+
+  /** Suspending variant used by EffectHandlers and tests to guarantee sequential processing. */
+  suspend fun send(intent: I) {
+    processIntent(intent)
+  }
+
+  private suspend fun processIntent(intent: I) {
+    if (_isTimeTraveling.value) {
+      // Automatically resume live head before processing a new live user intent
+      resumeLive()
+    }
+
+    allObservers.forEach { it.onIntentReceived(name, intent) }
+
+    val transition: Transition<S, C, E>
+    val previous: S
+    val durationMicros: Long
+
+    reduceMutex.withLock {
+      previous = _state.value
+      val startNanos = System.nanoTime()
+      transition = reducer.reduce(previous, intent)
+      durationMicros = (System.nanoTime() - startNanos) / 1_000L
+      liveHeadState = transition.state
+      _state.value = transition.state
+    }
+
+    onStatePersisted?.invoke(transition.state)
+
+    val trace = TraceEntry(
+      index = 0,
+      storeName = name,
+      timestampMs = clock.nowEpochMillis(),
+      intentSummary = intent.toString(),
+      stateSnapshot = transition.state,
+      stateSummary = transition.state.toString(),
+      diffs = StateDiffCalculator.diff(previous, transition.state),
+      commands = transition.commands.map { "${it::class.simpleName}[${it.concurrencyPolicy.name}]" },
+      effects = transition.effects.map { it.toString() },
+      reducerDurationMicros = durationMicros,
+    )
+    allObservers.forEach { it.onTransition(trace) }
+
+    transition.effects.forEach { effect ->
+      _effects.trySend(effect)
+    }
+
+    transition.commands.forEach { command ->
+      scheduleCommand(command)
+    }
+  }
+
+  private fun scheduleCommand(command: C) {
+    val key = command.concurrencyKey
+    val cmdName = command::class.simpleName ?: "Command"
+    notifyCommandEvent(cmdName, command.concurrencyPolicy, key, CommandOutcome.Scheduled)
+
+    when (command.concurrencyPolicy) {
+      ConcurrencyPolicy.Concurrent -> {
+        storeScope.launch(dispatchers.default) {
+          executeWithRetry(command)
+        }
+      }
+
+      ConcurrencyPolicy.Latest -> {
+        val previousJob = latestJobs[key]
+        if (previousJob != null && previousJob.isActive) {
+          previousJob.cancel(CancellationException("Superseded by newer Latest command ($cmdName)"))
+          notifyCommandEvent(cmdName, ConcurrencyPolicy.Latest, key, CommandOutcome.CancelledByLatest, "Cancelled prior in-flight job")
+        }
+        val newJob = storeScope.launch(dispatchers.default) {
+          executeWithRetry(command)
+        }
+        latestJobs[key] = newJob
+      }
+
+      ConcurrencyPolicy.Drop -> {
+        val gate = activeDropKeys.computeIfAbsent(key) { AtomicBoolean(false) }
+        if (!gate.compareAndSet(false, true)) {
+          notifyCommandEvent(cmdName, ConcurrencyPolicy.Drop, key, CommandOutcome.DroppedWhileBusy, "Ignored while '$key' is busy")
+          return
+        }
+        storeScope.launch(dispatchers.default) {
+          try {
+            executeWithRetry(command)
+          } finally {
+            gate.set(false)
+          }
+        }
+      }
+
+      ConcurrencyPolicy.Sequential -> {
+        val queue = sequentialChannels.computeIfAbsent(key) {
+          val ch = Channel<C>(Channel.UNLIMITED)
+          storeScope.launch(dispatchers.default) {
+            for (queuedCommand in ch) {
+              executeWithRetry(queuedCommand)
+            }
+          }
+          ch
+        }
+        queue.trySend(command)
+      }
+    }
+  }
+
+  private suspend fun executeWithRetry(command: C) {
+    val cmdName = command::class.simpleName ?: "Command"
+    val retry = command.retryPolicy
+    val maxAttempts = retry?.maxAttempts ?: 1
+    var delayMs = retry?.initialDelayMs ?: 0L
+
+    var attempt = 1
+    while (attempt <= maxAttempts) {
+      try {
+        effectHandler.handle(command) { resultIntent ->
+          processIntent(resultIntent)
+        }
+        notifyCommandEvent(cmdName, command.concurrencyPolicy, command.concurrencyKey, CommandOutcome.Executed)
+        return
+      } catch (ce: CancellationException) {
+        throw ce
+      } catch (t: Throwable) {
+        val canRetry = retry != null && attempt < maxAttempts && retry.shouldRetry(t)
+        if (canRetry) {
+          notifyCommandEvent(
+            cmdName,
+            command.concurrencyPolicy,
+            command.concurrencyKey,
+            CommandOutcome.Retried,
+            "Attempt $attempt failed (${t.message}); retrying in ${delayMs}ms",
+          )
+          if (delayMs > 0L) delay(delayMs)
+          delayMs = (delayMs * retry!!.backoffMultiplier).toLong()
+          attempt++
+        } else {
+          notifyCommandEvent(
+            cmdName,
+            command.concurrencyPolicy,
+            command.concurrencyKey,
+            CommandOutcome.Failed,
+            t.message ?: t::class.simpleName.orEmpty(),
+          )
+          allObservers.forEach { it.onUnhandledError(name, command, t) }
+          val recoveryIntent = effectHandler.onError(command, t)
+          if (recoveryIntent != null) {
+            processIntent(recoveryIntent)
+          }
+          return
+        }
+      }
+    }
+  }
+
+  private fun notifyCommandEvent(
+    commandName: String,
+    policy: ConcurrencyPolicy,
+    key: String,
+    outcome: CommandOutcome,
+    detail: String = "",
+  ) {
+    val event = CommandTraceEvent(
+      storeName = name,
+      timestampMs = clock.nowEpochMillis(),
+      commandName = commandName,
+      policy = policy,
+      key = key,
+      outcome = outcome,
+      detail = detail,
+    )
+    allObservers.forEach { it.onCommandEvent(event) }
+  }
+
+  private fun startEventSources() {
+    eventSources.forEach { source ->
+      when (val mode = source.mode) {
+        SubscriptionMode.AlwaysActive -> {
+          storeScope.launch {
+            source.observe().collect { intent -> processIntent(intent) }
+          }
+        }
+
+        is SubscriptionMode.WhileSubscribed -> {
+          storeScope.launch {
+            var activeJob: Job? = null
+            var stopJob: Job? = null
+            _state.subscriptionCount
+              .map { it > 0 }
+              .distinctUntilChanged()
+              .collect { hasSubscribers ->
+                if (hasSubscribers) {
+                  stopJob?.cancel()
+                  if (activeJob == null || activeJob?.isActive != true) {
+                    activeJob = storeScope.launch {
+                      source.observe().collect { intent -> processIntent(intent) }
+                    }
+                  }
+                } else {
+                  stopJob?.cancel()
+                  stopJob = storeScope.launch {
+                    if (mode.stopTimeoutMs > 0L) delay(mode.stopTimeoutMs)
+                    activeJob?.cancel()
+                    activeJob = null
+                  }
+                }
+              }
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * Composes an independent child store into this parent store via explicit unidirectional
+   * state projection and child-effect-to-parent-intent forwarding (ADR-006).
+   */
+  fun <CS : EkamState, CI : EkamIntent, CC : EkamCommand, CE : EkamEffect> connectChild(
+    child: EkamStore<CS, CI, CC, CE>,
+    mapStateToParentIntent: (CS) -> I?,
+    mapEffectToParentIntent: (CE) -> I? = { null },
+  ) {
+    val stateJob = storeScope.launch {
+      child.state.collect { childState ->
+        mapStateToParentIntent(childState)?.let { processIntent(it) }
+      }
+    }
+    val effectJob = storeScope.launch {
+      child.effects.collect { childEffect ->
+        mapEffectToParentIntent(childEffect)?.let { processIntent(it) }
+      }
+    }
+    childClosables += {
+      stateJob.cancel()
+      effectJob.cancel()
+      child.close()
+    }
+  }
+
+  /**
+   * Jumps UI state to a historical recorded snapshot without re-executing side effects.
+   */
+  @Suppress("UNCHECKED_CAST")
+  fun timeTravelTo(traceIndex: Int) {
+    val entries = timeTravelObserver?.entries?.value ?: return
+    val target = entries.firstOrNull { it.index == traceIndex } ?: return
+    _isTimeTraveling.value = true
+    _timeTravelCursor.value = traceIndex
+    _state.value = target.stateSnapshot as S
+  }
+
+  /** Exits Time-Travel Mode and restores live head state. */
+  fun resumeLive() {
+    if (_isTimeTraveling.value) {
+      _isTimeTraveling.value = false
+      _timeTravelCursor.value = null
+      _state.value = liveHeadState
+    }
+  }
+
+  /** Cancels all active jobs, child stores, and unregisters from the debug Inspector. */
+  open fun close() {
+    childClosables.forEach { it() }
+    childClosables.clear()
+    sequentialChannels.values.forEach { it.close() }
+    sequentialChannels.clear()
+    EkamInspectorRegistry.unregister(name)
+    storeScope.cancel()
+  }
+}

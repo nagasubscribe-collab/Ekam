@@ -1,0 +1,293 @@
+package com.ekam.mvi.core
+
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class, EkamExperimentalApi::class)
+class EkamStoreCoreTest {
+
+  private class TestDispatchers(private val d: TestDispatcher) : EkamDispatchers {
+    override val main: CoroutineDispatcher = d
+    override val io: CoroutineDispatcher = d
+    override val default: CoroutineDispatcher = d
+  }
+
+  private class FixedClock(private var now: Long = 1_700_000_000_000L) : EkamClock {
+    override fun nowEpochMillis(): Long = now
+    fun tick(ms: Long) { now += ms }
+  }
+
+  private data class TestState(
+    val log: List<String> = emptyList(),
+    val childValue: Int = 0,
+    val lastError: String? = null,
+  ) : EkamState
+
+  private sealed interface TestIntent : EkamIntent {
+    data class RunLatest(val id: String) : TestIntent
+    data class RunSequential(val id: String) : TestIntent
+    data class RunDrop(val id: String) : TestIntent
+    data object RunRetryable : TestIntent
+    data object RunCrashing : TestIntent
+    data class Finished(val label: String) : TestIntent
+    data class ChildUpdated(val value: Int) : TestIntent
+    data class Recovered(val msg: String) : TestIntent
+  }
+
+  private sealed interface TestCommand : EkamCommand {
+    data class LatestJob(val id: String) : TestCommand {
+      override val concurrencyKey = "latest_key"
+      override val concurrencyPolicy = ConcurrencyPolicy.Latest
+    }
+    data class SeqJob(val id: String) : TestCommand {
+      override val concurrencyKey = "seq_key"
+      override val concurrencyPolicy = ConcurrencyPolicy.Sequential
+    }
+    data class DropJob(val id: String) : TestCommand {
+      override val concurrencyKey = "drop_key"
+      override val concurrencyPolicy = ConcurrencyPolicy.Drop
+    }
+    data object FlakyJob : TestCommand {
+      override val concurrencyKey = "flaky"
+      override val concurrencyPolicy = ConcurrencyPolicy.Concurrent
+      override val retryPolicy = RetryPolicy(maxAttempts = 3, initialDelayMs = 50L, backoffMultiplier = 2.0)
+    }
+    data object BoomJob : TestCommand {
+      override val concurrencyKey = "boom"
+      override val concurrencyPolicy = ConcurrencyPolicy.Concurrent
+    }
+  }
+
+  private sealed interface TestEffect : EkamEffect {
+    data class Toast(val message: String) : TestEffect
+  }
+
+  private data class CounterState(val n: Int = 0) : EkamState
+  private sealed interface CounterIntent : EkamIntent {
+    data object Inc : CounterIntent
+  }
+
+  private val reducer = Reducer<TestState, TestIntent, TestCommand, TestEffect> { state, intent ->
+    when (intent) {
+      is TestIntent.RunLatest -> state.withCommand(TestCommand.LatestJob(intent.id))
+      is TestIntent.RunSequential -> state.withCommand(TestCommand.SeqJob(intent.id))
+      is TestIntent.RunDrop -> state.withCommand(TestCommand.DropJob(intent.id))
+      TestIntent.RunRetryable -> state.withCommand(TestCommand.FlakyJob)
+      TestIntent.RunCrashing -> state.withCommand(TestCommand.BoomJob)
+      is TestIntent.Finished -> state.copy(log = state.log + intent.label)
+        .withEffect(TestEffect.Toast(intent.label))
+      is TestIntent.ChildUpdated -> state.copy(childValue = intent.value).noChange()
+      is TestIntent.Recovered -> state.copy(lastError = intent.msg).noChange()
+    }
+  }
+
+  @Test
+  fun `ConcurrencyPolicy Latest cancels stale work and completes only newest`() {
+    val dispatcher = StandardTestDispatcher()
+    runTest(dispatcher) {
+      val handler = object : EffectHandler<TestCommand, TestIntent> {
+        override suspend fun handle(command: TestCommand, emit: suspend (TestIntent) -> Unit) {
+          if (command is TestCommand.LatestJob) {
+            delay(200)
+            emit(TestIntent.Finished("latest:${command.id}"))
+          }
+        }
+      }
+
+      val store = EkamStore(
+        name = "LatestTestStore",
+        initialState = TestState(),
+        reducer = reducer,
+        effectHandler = handler,
+        parentScope = this,
+        dispatchers = TestDispatchers(dispatcher),
+        clock = FixedClock(),
+        enableInspector = false,
+      )
+
+      store.dispatch(TestIntent.RunLatest("1"))
+      runCurrent()
+      advanceTimeBy(50)
+      store.dispatch(TestIntent.RunLatest("2"))
+      runCurrent()
+      advanceTimeBy(50)
+      store.dispatch(TestIntent.RunLatest("3"))
+      runCurrent()
+      advanceUntilIdle()
+
+      assertEquals(listOf("latest:3"), store.state.value.log)
+      store.close()
+    }
+  }
+
+  @Test
+  fun `ConcurrencyPolicy Sequential executes in strict FIFO order and Drop ignores busy calls`() {
+    val dispatcher = StandardTestDispatcher()
+    runTest(dispatcher) {
+      val handler = object : EffectHandler<TestCommand, TestIntent> {
+        override suspend fun handle(command: TestCommand, emit: suspend (TestIntent) -> Unit) {
+          when (command) {
+            is TestCommand.SeqJob -> {
+              delay(100)
+              emit(TestIntent.Finished("seq:${command.id}"))
+            }
+            is TestCommand.DropJob -> {
+              delay(150)
+              emit(TestIntent.Finished("drop:${command.id}"))
+            }
+            else -> Unit
+          }
+        }
+      }
+
+      val store = EkamStore(
+        name = "SeqDropStore",
+        initialState = TestState(),
+        reducer = reducer,
+        effectHandler = handler,
+        parentScope = this,
+        dispatchers = TestDispatchers(dispatcher),
+        clock = FixedClock(),
+        enableInspector = false,
+      )
+
+      store.dispatch(TestIntent.RunSequential("A"))
+      store.dispatch(TestIntent.RunSequential("B"))
+      store.dispatch(TestIntent.RunDrop("first"))
+      runCurrent()
+      advanceTimeBy(20)
+      store.dispatch(TestIntent.RunDrop("double_tap_ignored"))
+      runCurrent()
+      advanceUntilIdle()
+
+      assertTrue("Actual log: ${store.state.value.log}", store.state.value.log.contains("seq:A"))
+      assertTrue("Actual log: ${store.state.value.log}", store.state.value.log.contains("seq:B"))
+      assertTrue(store.state.value.log.indexOf("seq:A") < store.state.value.log.indexOf("seq:B"))
+      assertTrue("Actual log: ${store.state.value.log}", store.state.value.log.contains("drop:first"))
+      assertFalse(store.state.value.log.contains("drop:double_tap_ignored"))
+      store.close()
+    }
+  }
+
+  @Test
+  fun `RetryPolicy retries transient failures and onError shields crashes`() {
+    val dispatcher = StandardTestDispatcher()
+    runTest(dispatcher) {
+      var attempts = 0
+      val handler = object : EffectHandler<TestCommand, TestIntent> {
+        override suspend fun handle(command: TestCommand, emit: suspend (TestIntent) -> Unit) {
+          when (command) {
+            TestCommand.FlakyJob -> {
+              attempts++
+              if (attempts < 3) error("transient-$attempts")
+              emit(TestIntent.Finished("recovered-on-$attempts"))
+            }
+            TestCommand.BoomJob -> throw IllegalStateException("fatal boom")
+            else -> Unit
+          }
+        }
+
+        override fun onError(command: TestCommand, throwable: Throwable): TestIntent =
+          TestIntent.Recovered(throwable.message ?: "unknown")
+      }
+
+      val store = EkamStore(
+        name = "RetryCrashStore",
+        initialState = TestState(),
+        reducer = reducer,
+        effectHandler = handler,
+        parentScope = this,
+        dispatchers = TestDispatchers(dispatcher),
+        clock = FixedClock(),
+        enableInspector = false,
+      )
+
+      val effects = mutableListOf<TestEffect>()
+      val effectJob = launch(dispatcher) { store.effects.collect { effects += it } }
+
+      store.dispatch(TestIntent.RunRetryable)
+      store.dispatch(TestIntent.RunCrashing)
+      runCurrent()
+      advanceUntilIdle()
+
+      assertEquals("State=${store.state.value}", 3, attempts)
+      assertEquals(listOf("recovered-on-3"), store.state.value.log)
+      assertEquals("fatal boom", store.state.value.lastError)
+      assertEquals(listOf(TestEffect.Toast("recovered-on-3")), effects)
+
+      effectJob.cancel()
+      store.close()
+    }
+  }
+
+  @Test
+  fun `Tier-1 SimpleEkamStore connects cleanly to parent and TimeTravel exports AI JSON`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val clock = FixedClock()
+
+    val child = ekamStore<CounterState, CounterIntent, NoEffect>(
+      name = "ChildCounter",
+      initialState = CounterState(1),
+      scope = backgroundScope,
+      dispatchers = TestDispatchers(dispatcher),
+      clock = clock,
+      enableInspector = false,
+    ) {
+      on<CounterIntent.Inc> { reduce { copy(n = n + 1) } }
+    }
+
+    val parent = EkamStore(
+      name = "ParentTraceStore",
+      initialState = TestState(),
+      reducer = reducer,
+      effectHandler = object : EffectHandler<TestCommand, TestIntent> {
+        override suspend fun handle(command: TestCommand, emit: suspend (TestIntent) -> Unit) = Unit
+      },
+      parentScope = backgroundScope,
+      dispatchers = TestDispatchers(dispatcher),
+      clock = clock,
+      enableInspector = true,
+    )
+    parent.connectChild(child, mapStateToParentIntent = { TestIntent.ChildUpdated(it.n) })
+
+    child.dispatch(CounterIntent.Inc)
+    runCurrent()
+    advanceUntilIdle()
+
+    assertEquals(2, parent.state.value.childValue)
+    val json = EkamInspectorRegistry.stores.value["ParentTraceStore"]!!.observer.exportTraceJson()
+    assertTrue(json.contains("ParentTraceStore"))
+    assertTrue(json.contains("ChildUpdated"))
+
+    parent.close()
+  }
+
+  @Test
+  fun `PagedState and Loadable helpers compute pagination transitions cleanly`() {
+    val initial = PagedState<String>().beginInitial()
+    assertTrue(initial.initialLoad.isLoading)
+    val page1 = initial.onInitialLoaded(listOf("A", "B"), cursor = "2")
+    assertEquals(listOf("A", "B"), page1.items)
+    assertTrue(page1.canLoadMore)
+    val page2 = page1.beginAppend().onAppendLoaded(listOf("C"), cursor = null)
+    assertEquals(listOf("A", "B", "C"), page2.items)
+    assertFalse(page2.canLoadMore)
+
+    val loadable: Loadable<Int> = Loadable.Success(10)
+    assertEquals(10, loadable.dataOrNull())
+    val refreshing = loadable.toLoading()
+    assertEquals(10, refreshing.dataOrNull())
+  }
+}

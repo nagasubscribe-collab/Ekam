@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<journey name="Ekam Architecture Lab, Inspector &amp; ADR Hub Flow">
+  <description>
+    End-to-end developer journey verifying Ekam MVI interactive benches: stress-test ConcurrencyPolicy,
+    test On-Device AI streaming, copy an AI-ready JSON trace in the Inspector, and browse ADR-001 through ADR-011.
+  </description>
+  <actions>
+    <action>Navigate to the "Lab" tab using the bottom navigation bar or side navigation rail.</action>
+    <action>In the Concurrency Bench, tap "Burst 3 Jobs" on the Latest policy card and verify earlier jobs show Cancelled.</action>
+    <action>Switch to the "On-Device AI" bench chip and tap "Stream Barista Summary" to verify token streaming completes.</action>
+    <action>Navigate to the "Inspector" tab and switch to the "Crashes &amp; JSON" sub-tab.</action>
+    <action>Tap "Copy AI Trace JSON" and verify a confirmation snackbar appears.</action>
+    <action>Navigate to the "ADRs" tab, switch to the "Top-5 Matrix" chip, and confirm Ekam MVI is compared against Orbit, Mavericks, MVIKotlin, Circuit, and Molecule.</action>
+  </actions>
+</journey>
