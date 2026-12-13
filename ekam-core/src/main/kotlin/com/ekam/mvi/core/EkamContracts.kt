@@ -61,7 +61,12 @@ interface EkamIntent
 
 /**
  * Marker contract for ephemeral one-shot UI events (navigation, snackbars, toasts, haptics)
- * delivered at-most-once via a buffered `Channel`.
+ * delivered at-most-once through the store's lossless in-process effect queue.
+ *
+ * Effects are queued until consumed or until the store is closed. The queue is intentionally
+ * single-consumer: multiple collectors compete for events rather than each receiving a broadcast
+ * copy. Applications should install one lifecycle-aware collector (for example,
+ * `store.CollectEffects { ... }`) and should not use effects for durable application data.
  *
  * Persistent visual prompts (alert dialogs, offline banners, inline errors) should be modeled in
  * [EkamState] rather than [EkamEffect].
