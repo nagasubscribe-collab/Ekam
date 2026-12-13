@@ -23,6 +23,7 @@ class EkamHardeningRegressionTest {
 
   private data class MutableHistoryState(val values: MutableList<Int> = mutableListOf()) : EkamState
   private data object AppendMutableHistory : EkamIntent
+  private data object SnapshotNoCommand : EkamCommand
 
   private data class HardeningState(
     val log: List<Int> = emptyList(),
@@ -617,7 +618,7 @@ class EkamHardeningRegressionTest {
   fun `configured snapshotter isolates historical state from mutable nested collections`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val initial = MutableHistoryState()
-    val store = EkamStore<MutableHistoryState, EkamIntent, NoCommand, NoEffect>(
+    val store = EkamStore<MutableHistoryState, EkamIntent, SnapshotNoCommand, NoEffect>(
       name = "DeepSnapshotStore",
       initialState = initial,
       reducer = { state, intent ->
