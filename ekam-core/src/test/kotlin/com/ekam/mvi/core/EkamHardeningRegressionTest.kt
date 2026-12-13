@@ -552,4 +552,61 @@ class EkamHardeningRegressionTest {
   }
 
 
+
+  @Test
+  fun `event source reconnects after transient failure when bounded retry is configured`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val subscriptions = AtomicInteger(0)
+    val observedErrors = AtomicInteger(0)
+    val reconnectingSource = eventSource<HardeningIntent>(
+      name = "ReconnectableFeed",
+      mode = SubscriptionMode.AlwaysActive,
+      retryPolicy = EventSourceRetryPolicy(
+        maxAttempts = 3,
+        initialDelayMs = 25L,
+        backoffMultiplier = 2.0,
+        maxDelayMs = 100L,
+      ),
+    ) {
+      flow {
+        when (subscriptions.incrementAndGet()) {
+          1 -> {
+            emit(HardeningIntent.Append(1))
+            throw IllegalStateException("temporary disconnect")
+          }
+          else -> emit(HardeningIntent.Append(2))
+        }
+      }
+    }
+
+    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "EventSourceReconnectStore",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.Append -> state.copy(log = state.log + intent.n).noChange()
+          else -> state.noChange()
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+      eventSources = listOf(reconnectingSource),
+      observers = listOf(
+        object : StoreObserver {
+          override fun onEventSourceError(storeName: String, sourceName: String, throwable: Throwable) {
+            observedErrors.incrementAndGet()
+          }
+        },
+      ),
+    )
+
+    advanceUntilIdle()
+
+    assertEquals(2, subscriptions.get())
+    assertEquals(listOf(1, 2), store.state.value.log)
+    assertEquals(0, observedErrors.get())
+    store.close()
+  }
+
+
 }
