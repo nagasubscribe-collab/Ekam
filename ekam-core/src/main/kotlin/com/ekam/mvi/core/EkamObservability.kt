@@ -435,7 +435,7 @@ class TimeTravelObserver(
       appendLine("  ],")
       appendLine("  \"commandPolicies\": [")
       recentCommands.forEachIndexed { idx, c ->
-        append("    {\"command\":\"${escapeJson(c.commandName)}\",\"policy\":\"${c.policy.name}\",\"key\":\"${escapeJson(c.key)}\",\"outcome\":\"${c.outcome.name}\"}")
+        append("    {\"commandId\":\"${escapeJson(c.commandId)}\",\"command\":\"${escapeJson(c.commandName)}\",\"policy\":\"${c.policy.name}\",\"key\":\"${escapeJson(c.key)}\",\"outcome\":\"${c.outcome.name}\",\"attempt\":${c.attempt ?: \"null\"},\"durationMs\":${c.durationMillis ?: \"null\"},\"detail\":\"${escapeJson(c.detail)}\"}")
         if (idx < recentCommands.lastIndex) append(",")
         appendLine()
       }
