@@ -191,7 +191,7 @@ object EkamAiRequestPolicy {
     if (!provider.processesDataExternally) return
 
     val hasProjectSource = request.context.any {
-      it.sensitivity == EkamAiContextSensitivity.PROJECT_SOURCE
+      it.sensitivity == EkamAiContextSensitivity.PROJECT_SOURCE || it.sourcePath != null
     }
     val hasRuntimeTrace = request.context.any {
       it.sensitivity == EkamAiContextSensitivity.RUNTIME_TRACE ||
