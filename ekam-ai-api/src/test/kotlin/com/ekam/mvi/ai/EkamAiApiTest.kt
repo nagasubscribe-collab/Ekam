@@ -138,4 +138,29 @@ class EkamAiApiTest {
     assertNull(EkamAiPromptCatalog.templateFor(EkamAiTask.REDUCER, "9.9.9"))
   }
 
+  @Test
+  fun `context size limits and Windows absolute paths are rejected`() {
+    assertThrows(IllegalArgumentException::class.java) {
+      EkamAiContextItem(
+        kind = "oversized",
+        content = "x".repeat(EkamAiLimits.MAX_CONTEXT_ITEM_CHARS + 1),
+        sensitivity = EkamAiContextSensitivity.PROJECT_SOURCE,
+      )
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      EkamAiRequest(
+        requestId = "too-many-context-items",
+        task = EkamAiTask.FEATURE_CONTRACT,
+        frameworkVersion = "1.0.0",
+        prompt = "Generate a feature",
+        context = List(EkamAiLimits.MAX_CONTEXT_ITEMS + 1) {
+          EkamAiContextItem("doc", "x", EkamAiContextSensitivity.PUBLIC_DOCUMENTATION)
+        },
+      )
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      EkamAiArtifact("C:\\secrets\\outside.kt", "code", EkamAiArtifact.Kind.KOTLIN_SOURCE)
+    }
+  }
+
 }
