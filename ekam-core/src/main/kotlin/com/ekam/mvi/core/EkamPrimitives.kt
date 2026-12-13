@@ -200,6 +200,42 @@ sealed interface SubscriptionMode {
  *
  * @param I [EkamIntent] type emitted into the store.
  */
+/**
+ * Bounded retry configuration for reconnecting an [EventSource] after an upstream failure.
+ *
+ * [maxAttempts] includes the initial collection attempt. A policy is opt-in; without one,
+ * EventSource retains its existing fail-once behavior. Cancellation is never retried.
+ */
+data class EventSourceRetryPolicy(
+  val maxAttempts: Int = 3,
+  val initialDelayMs: Long = 500L,
+  val backoffMultiplier: Double = 2.0,
+  val maxDelayMs: Long = 30_000L,
+  val shouldRetry: (Throwable) -> Boolean = { true },
+) {
+  init {
+    require(maxAttempts >= 1) { "maxAttempts must be >= 1" }
+    require(initialDelayMs >= 0L) { "initialDelayMs must be >= 0" }
+    require(backoffMultiplier >= 1.0) { "backoffMultiplier must be >= 1.0" }
+    require(maxDelayMs >= 0L) { "maxDelayMs must be >= 0" }
+  }
+
+  /** Returns the capped delay before [retryNumber], where the first retry is number 1. */
+  fun computeDelayMs(retryNumber: Int): Long {
+    require(retryNumber >= 1) { "retryNumber must be >= 1" }
+    var delay = initialDelayMs
+    repeat(retryNumber - 1) {
+      delay = (delay.toDouble() * backoffMultiplier)
+        .coerceAtMost(maxDelayMs.toDouble())
+        .toLong()
+    }
+    return delay.coerceAtMost(maxDelayMs)
+  }
+}
+
+/**
+ * Reactive external stream that continuously feeds typed [EkamIntent]s into an [EkamStore].
+ */
 interface EventSource<out I : EkamIntent> {
   /** Human-readable name used for diagnostics and logging. */
   val name: String
@@ -213,6 +249,10 @@ interface EventSource<out I : EkamIntent> {
    * Returning a non-null intent feeds it back into the store's [Reducer] so failures never fail silently.
    */
   val onError: ((Throwable) -> I?)?
+    get() = null
+
+  /** Optional bounded reconnection policy. `null` preserves fail-once collection behavior. */
+  val retryPolicy: EventSourceRetryPolicy?
     get() = null
 
   /** Creates or returns the upstream cold/hot [Flow] emitting intents. */
@@ -232,11 +272,13 @@ fun <I : EkamIntent> eventSource(
   name: String,
   mode: SubscriptionMode = SubscriptionMode.WhileSubscribed(),
   onError: ((Throwable) -> I?)? = null,
+  retryPolicy: EventSourceRetryPolicy? = null,
   provider: () -> Flow<I>,
 ): EventSource<I> = object : EventSource<I> {
   override val name: String = name
   override val mode: SubscriptionMode = mode
   override val onError: ((Throwable) -> I?)? = onError
+  override val retryPolicy: EventSourceRetryPolicy? = retryPolicy
   override fun observe(): Flow<I> = provider()
 }
 
