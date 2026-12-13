@@ -515,15 +515,28 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   }
 
   private suspend fun collectEventSourceSafely(source: EventSource<I>) {
-    try {
-      source.observe().collect { intent -> send(intent) }
-    } catch (ce: CancellationException) {
-      throw ce
-    } catch (t: Throwable) {
-      notifyObservers { it.onEventSourceError(name, source.name, t) }
-      val recoveryIntent = source.onError?.invoke(t)
-      if (recoveryIntent != null) {
-        dispatch(recoveryIntent)
+    val retry = source.retryPolicy
+    var attempt = 1
+    while (true) {
+      try {
+        source.observe().collect { intent -> send(intent) }
+        return
+      } catch (ce: CancellationException) {
+        throw ce
+      } catch (t: Throwable) {
+        val canRetry = retry != null && attempt < retry.maxAttempts && retry.shouldRetry(t)
+        if (canRetry) {
+          delay(retry!!.computeDelayMs(attempt))
+          attempt++
+          continue
+        }
+
+        notifyObservers { it.onEventSourceError(name, source.name, t) }
+        val recoveryIntent = source.onError?.invoke(t)
+        if (recoveryIntent != null) {
+          dispatch(recoveryIntent)
+        }
+        return
       }
     }
   }
