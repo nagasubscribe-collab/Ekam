@@ -54,7 +54,6 @@ jobs:
             :ekam-core:test \
             :ekam-flow-model:test \
             :ekam-ai-api:test \
-            :ekam-ai-api:test \
             :ekam-inspector-runtime:test \
             :ekam-platform:testDebugUnitTest \
             :ekam-android:testDebugUnitTest \
