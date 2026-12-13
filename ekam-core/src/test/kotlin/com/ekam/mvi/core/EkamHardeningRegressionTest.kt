@@ -1062,7 +1062,7 @@ class EkamHardeningRegressionTest {
       dispatchers = testDispatchers(dispatcher),
     )
 
-    val pending = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+    val pending = backgroundScope.async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
       store.send(HardeningIntent.Append(77))
     }
     parentJob.cancel()
