@@ -185,7 +185,9 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
       } finally {
         while (true) {
           val pending = intentChannel.tryReceive().getOrNull() ?: break
-          pending.ack?.complete(Unit)
+          pending.ack?.completeExceptionally(
+            IllegalStateException("EkamStore '$name' stopped before the intent was processed."),
+          )
         }
       }
     }
@@ -211,9 +213,10 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   suspend fun send(intent: I) {
     val ack = CompletableDeferred<Unit>()
     val queued = intentChannel.trySend(QueuedIntent(intent, ack))
-    if (queued.isSuccess) {
-      ack.await()
+    if (queued.isFailure) {
+      throw IllegalStateException("EkamStore '$name' is closed; intent was not accepted.")
     }
+    ack.await()
   }
 
   private fun processIntentSerialized(intent: I) {
