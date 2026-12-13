@@ -210,7 +210,8 @@ class StrictModeValidator(
   val warnings: StateFlow<List<StrictModeWarning>> = _warnings.asStateFlow()
 
   /**
-   * Inspects [state] fields for exposed mutable Java/Kotlin collection types.
+   * Performs a conservative, shallow heuristic check of public state properties for collection values
+   * that may be mutable. JVM collection interfaces cannot prove deep immutability.
    *
    * @param storeName Name of the owning store.
    * @param state State instance to inspect.
@@ -252,22 +253,20 @@ class StrictModeValidator(
    * checking only the declared field type misses values such as `val items: List<T> = mutableListOf()`.
    */
   private fun isKnownMutableCollection(value: Any): Boolean {
-    val name = value.javaClass.name
-    return name.startsWith("java.util.ArrayList") ||
-      name.startsWith("java.util.LinkedList") ||
-      name.startsWith("java.util.Vector") ||
-      name.startsWith("java.util.Stack") ||
-      name.startsWith("java.util.HashSet") ||
-      name.startsWith("java.util.LinkedHashSet") ||
-      name.startsWith("java.util.TreeSet") ||
-      name.startsWith("java.util.HashMap") ||
-      name.startsWith("java.util.LinkedHashMap") ||
-      name.startsWith("java.util.TreeMap") ||
-      name.startsWith("java.util.concurrent.CopyOnWriteArrayList") ||
-      name.startsWith("java.util.concurrent.CopyOnWriteArraySet") ||
-      name.startsWith("java.util.concurrent.ConcurrentHashMap")
-  }
+    val type = value.javaClass
+    val name = type.name
+    if (type.isArray) return true
+    if (value !is Collection<*> && value !is Map<*, *>) return false
 
+    // Kotlin/JDK immutable collection implementations are safe to ignore. For other collection
+    // implementations, including custom wrappers, conservatively warn: the JVM interfaces do
+    // not expose whether mutation is supported or whether a wrapper is backed by mutable data.
+    val knownImmutable = name.startsWith("java.util.ImmutableCollections$") ||
+      name.startsWith("kotlin.collections.Empty") ||
+      name.startsWith("kotlin.collections.Singleton") ||
+      name.startsWith("kotlin.collections.builders.")
+    return !knownImmutable
+  }
   private fun isMutableArrayOrSetExposed(declaredType: Class<*>): Boolean =
     declaredType.name.contains("ArrayList") ||
       declaredType.name.contains("HashSet") ||
