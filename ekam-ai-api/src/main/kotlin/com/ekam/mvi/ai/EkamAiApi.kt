@@ -206,3 +206,40 @@ object EkamAiRequestPolicy {
     }
   }
 }
+
+
+/** Result of an assistant request. A proposal is never applied automatically. */
+sealed interface EkamAiRunResult {
+  data class ProposalReady(
+    val response: EkamAiResponse,
+  ) : EkamAiRunResult
+
+  data class ValidatedProposal(
+    val response: EkamAiResponse,
+    val validation: EkamAiValidationReport,
+  ) : EkamAiRunResult
+}
+
+/**
+ * Minimal orchestration layer enforcing provider privacy policy and optional host validation.
+ *
+ * The assistant never writes files. A host UI must present [EkamAiRunResult] for review and apply
+ * approved artifacts through its own guarded file-editing workflow.
+ */
+class EkamAiAssistant(
+  private val provider: EkamAiProvider,
+  private val validator: EkamAiProposalValidator? = null,
+) {
+  suspend fun run(request: EkamAiRequest): EkamAiRunResult {
+    EkamAiRequestPolicy.validate(request, provider.descriptor)
+    val response = provider.generate(request)
+    require(response.requestId == request.requestId) {
+      "provider response requestId does not match the request"
+    }
+    if (response.artifacts.isEmpty() || validator == null) {
+      return EkamAiRunResult.ProposalReady(response)
+    }
+    val report = validator.validate(response.artifacts)
+    return EkamAiRunResult.ValidatedProposal(response, report)
+  }
+}
