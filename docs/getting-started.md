@@ -6,18 +6,64 @@ This guide takes you from zero to a running Ekam MVI 1.0 Android feature with pl
 
 ## Prerequisites
 
-- **Android Studio** (Meerkat / Narwhal or newer) with JDK 17+
+- **Android Studio** (Meerkat / Narwhal or newer) with **JDK 17+** (**JDK 21** recommended for Robolectric API 36 tests)
 - **Android minSdk 24+**, Jetpack Compose Material 3, Kotlin Coroutines & Flows
 
 ---
 
-## Step 1: Add Ekam to Your Gradle Project
+## Step 1: Add Ekam `1.0.0` to Your Gradle Project
 
-You have two ways to consume Ekam MVI 1.0:
+All 6 Ekam artifacts (`ekam-core`, `ekam-platform`, `ekam-android`, `ekam-testing`, `ekam-bom`, `ekam-catalog`) are published to **GitHub Packages** (`1.0.0`).
 
-### Option A — 1-Line Feature Convention Plugin (Multi-Module Repos)
+### Option A — Install from GitHub Packages (Recommended for Any Existing Android Project)
 
-If you use Ekam's `build-logic` plugins and published catalog, every new feature module needs only ~8 lines of Gradle:
+1. **Add GitHub Packages credentials** to `~/.gradle/gradle.properties` (using a GitHub Personal Access Token (classic) with `read:packages` scope — or set `GITHUB_ACTOR` and `GITHUB_TOKEN` environment variables in CI):
+
+```properties
+# ~/.gradle/gradle.properties (never commit to git)
+gpr.user=YOUR_GITHUB_USERNAME
+gpr.key=ghp_YOUR_READ_PACKAGES_TOKEN
+```
+
+2. **Register the repository in `settings.gradle.kts`**:
+
+```kotlin
+dependencyResolutionManagement {
+  repositories {
+    google()
+    mavenCentral()
+    maven {
+      name = "GitHubPackages"
+      url = uri("https://maven.pkg.github.com/nagasubscribe-collab/ekam")
+      credentials {
+        username = providers.gradleProperty("gpr.user")
+          .orElse(providers.environmentVariable("GITHUB_ACTOR")).orNull
+        password = providers.gradleProperty("gpr.key")
+          .orElse(providers.environmentVariable("GITHUB_TOKEN")).orNull
+      }
+    }
+  }
+}
+```
+
+3. **Add the BOM and Ekam modules in `app/build.gradle.kts`**:
+
+```kotlin
+dependencies {
+  implementation(platform("com.ekam.mvi:ekam-bom:1.0.0"))
+  implementation("com.ekam.mvi:ekam-core")
+  implementation("com.ekam.mvi:ekam-platform")
+  implementation("com.ekam.mvi:ekam-android")
+
+  testImplementation("com.ekam.mvi:ekam-testing")
+}
+```
+
+> **Prefer a Version Catalog?** Add `versionCatalogs { create("ekam") { from("com.ekam.mvi:ekam-catalog:1.0.0") } }` in `settings.gradle.kts`, then use `implementation(platform(ekam.bom))`, `implementation(ekam.core)`, `implementation(ekam.platform)`, `implementation(ekam.android)`, and `testImplementation(ekam.testing)`. See [Tutorial 6: Gradle Plugins, BOM & Publishing](tutorials/06-gradle-bom-and-publishing.md).
+
+### Option B — 1-Line Feature Convention Plugin (Inside a Multi-Module Ekam Repo)
+
+If you use Ekam's `build-logic` composite build, every new feature module needs only ~8 lines of Gradle:
 
 ```kotlin
 // feature/profile/build.gradle.kts
@@ -30,32 +76,7 @@ android {
 }
 ```
 
-### Option B — Standard Maven BOM (Any Existing Android Project)
-
-First publish Ekam to Maven Local (or your internal Maven repository):
-
-```bash
-./gradlew \
-  :ekam-core:publishToMavenLocal \
-  :ekam-platform:publishToMavenLocal \
-  :ekam-android:publishToMavenLocal \
-  :ekam-testing:publishToMavenLocal \
-  :ekam-bom:publishToMavenLocal \
-  :ekam-catalog:publishToMavenLocal
-```
-
-Then add `mavenLocal()` in `settings.gradle.kts` and import the BOM in `app/build.gradle.kts`:
-
-```kotlin
-dependencies {
-  implementation(platform("com.ekam.mvi:ekam-bom:1.0.0"))
-  implementation("com.ekam.mvi:ekam-core")
-  implementation("com.ekam.mvi:ekam-platform")
-  implementation("com.ekam.mvi:ekam-android")
-
-  testImplementation("com.ekam.mvi:ekam-testing")
-}
-```
+> **Building from source locally?** Run `./gradlew :ekam-core:publishToMavenLocal :ekam-platform:publishToMavenLocal :ekam-android:publishToMavenLocal :ekam-testing:publishToMavenLocal :ekam-bom:publishToMavenLocal :ekam-catalog:publishToMavenLocal` and add `mavenLocal()` in `settings.gradle.kts`.
 
 ---
 

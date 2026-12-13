@@ -8,7 +8,7 @@
 
   <p>
     <a href="https://nagasubscribe-collab.github.io/Ekam/"><img src="https://img.shields.io/badge/Docs-GitHub%20Pages-4F46E5?style=for-the-badge&logo=githubpages&logoColor=white" alt="Live Documentation" /></a>
-    <img src="https://img.shields.io/badge/Version-1.0.0-6750A4?style=for-the-badge" alt="Version 1.0.0" />
+    <a href="https://github.com/nagasubscribe-collab?tab=packages"><img src="https://img.shields.io/badge/GitHub%20Packages-1.0.0-6750A4?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Packages 1.0.0" /></a>
     <img src="https://img.shields.io/badge/Kotlin-Coroutines%20%26%20Flows-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin Coroutines & Flows" />
     <img src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose Material 3" />
     <img src="https://img.shields.io/badge/Android-API%2024%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android API 24+" />
@@ -95,23 +95,38 @@ An honest look at how **Ekam MVI 1.0** compares to the top 5 Kotlin/Android MVI 
 
 ## 60-Second Quick Start
 
-### 1. Add Ekam to Gradle
+### 1. Add Ekam `1.0.0` from GitHub Packages
 
-Use Ekam's 1-line convention plugin in any feature module:
+All 6 artifacts (`ekam-core`, `ekam-platform`, `ekam-android`, `ekam-testing`, `ekam-bom`, `ekam-catalog`) are published to **GitHub Packages** (`1.0.0`). Add your GitHub username and a Personal Access Token (classic, `read:packages` scope) to `~/.gradle/gradle.properties` (or `GITHUB_ACTOR` / `GITHUB_TOKEN` env vars):
+
+```properties
+# ~/.gradle/gradle.properties
+gpr.user=YOUR_GITHUB_USERNAME
+gpr.key=ghp_YOUR_READ_PACKAGES_TOKEN
+```
+
+Register the repository in `settings.gradle.kts`:
 
 ```kotlin
-// feature/search/build.gradle.kts
-plugins {
-  id("ekam.android.feature")
-}
-
-android {
-  namespace = "com.myapp.feature.search"
+dependencyResolutionManagement {
+  repositories {
+    google()
+    mavenCentral()
+    maven {
+      name = "GitHubPackages"
+      url = uri("https://maven.pkg.github.com/nagasubscribe-collab/ekam")
+      credentials {
+        username = providers.gradleProperty("gpr.user")
+          .orElse(providers.environmentVariable("GITHUB_ACTOR")).orNull
+        password = providers.gradleProperty("gpr.key")
+          .orElse(providers.environmentVariable("GITHUB_TOKEN")).orNull
+      }
+    }
+  }
 }
 ```
 
-<details>
-<summary><strong>Or add the Maven BOM manually to an existing Android project</strong></summary>
+Then import the BOM in your module's `build.gradle.kts`:
 
 ```kotlin
 dependencies {
@@ -123,7 +138,43 @@ dependencies {
 }
 ```
 
-You can also consume the published `:ekam-catalog` (`com.ekam.mvi:ekam-catalog:1.0.0`) in `settings.gradle.kts` to align both Ekam libraries and `build-logic` plugins in a single version bump.
+<details>
+<summary><strong>Or consume via Published Version Catalog (<code>ekam-catalog:1.0.0</code>) or 1-Line Feature Convention Plugin</strong></summary>
+
+In `settings.gradle.kts` inside `dependencyResolutionManagement`:
+
+```kotlin
+versionCatalogs {
+  create("ekam") {
+    from("com.ekam.mvi:ekam-catalog:1.0.0")
+  }
+}
+```
+
+And in any module's `build.gradle.kts`:
+
+```kotlin
+dependencies {
+  implementation(platform(ekam.bom))
+  implementation(ekam.core)
+  implementation(ekam.platform)
+  implementation(ekam.android)
+  testImplementation(ekam.testing)
+}
+```
+
+Or inside this multi-module repo using `build-logic`:
+
+```kotlin
+// feature/search/build.gradle.kts
+plugins {
+  id("ekam.android.feature")
+}
+
+android {
+  namespace = "com.myapp.feature.search"
+}
+```
 
 </details>
 
@@ -383,8 +434,10 @@ Ekam ships auto-discovered AI instruction files and prompt templates so your fav
 ├── AGENTS.md               # Concise LLM ruleset (Antigravity, OpenCode, Cursor, Gemini)
 ├── CLAUDE.md               # Auto-loaded workspace guide for Claude Code
 ├── .github/
-│   ├── copilot-instructions.md # Auto-loaded rules for VS Code GitHub Copilot
-│   └── workflows/pages.yml     # Automated GitHub Pages deployment for /docs
+│   ├── copilot-instructions.md             # Auto-loaded rules for VS Code GitHub Copilot
+│   └── workflows/
+│       ├── pages.yml                       # Automated GitHub Pages deployment for /docs
+│       └── publish-github-packages.yml     # Automated test + signed GitHub Packages release
 └── docs/                   # Ready-to-publish GitHub Pages docs site (Docsify + Mermaid)
     ├── index.html          # Searchable docs site with dark mode & copy-code
     ├── getting-started.md  # 5-minute quick start
@@ -457,6 +510,7 @@ Browse the interactive documentation live at **[nagasubscribe-collab.github.io/E
 - [ ] **Kotlin Multiplatform (`iosMain` / `desktopMain`)** for `:ekam-core` and `:ekam-testing` (already 100% pure Kotlin JVM)
 - [ ] **Android Lint / Detekt Rule Pack** enforcing immutable state and zero direct vendor imports in feature modules at compile time
 - [ ] **Ready-Made Adapter Artifacts** (`ekam-adapter-firebase`, `ekam-adapter-launchdarkly`, `ekam-adapter-sentry`)
+- [x] **GitHub Packages Publishing** (`com.ekam.mvi:ekam-*` `1.0.0` with BOM, Version Catalog, sources/Javadoc, and GPG signing)
 - [ ] **Maven Central Publishing** for `com.ekam.mvi:ekam-*`
 
 ---

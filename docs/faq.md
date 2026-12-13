@@ -178,12 +178,15 @@ Ekam publishes two **machine-optimized LLM context files** directly on GitHub Pa
 ### What license does Ekam MVI use? Can I use it in commercial apps?
 Ekam MVI is licensed under the **Apache License 2.0** — the same permissive license used by Jetpack Compose, Kotlin, Orbit MVI, Mavericks, MVIKotlin, Mobius, and FlowMVI. You can freely use, modify, and ship it in commercial and closed-source Android apps.
 
+### How do I install Ekam MVI `1.0.0` in my Android project right now?
+All 6 artifacts (`ekam-core`, `ekam-platform`, `ekam-android`, `ekam-testing`, `ekam-bom`, and `ekam-catalog`) are published at version **`1.0.0`** on **GitHub Packages** (`https://maven.pkg.github.com/nagasubscribe-collab/ekam`). Add the repository in `settings.gradle.kts` with a GitHub Personal Access Token (`read:packages` scope), then import `platform("com.ekam.mvi:ekam-bom:1.0.0")` (or `com.ekam.mvi:ekam-catalog:1.0.0`). See the copy-paste snippets in **[Getting Started](getting-started.md#step-1-add-ekam-100-to-your-gradle-project)** and **[Tutorial 6](tutorials/06-gradle-bom-and-publishing.md)**.
+
 ### What is on the roadmap?
 1. Optional **`:ekam-hilt`** module (`@Singleton` bindings for all 15 `EkamPlatform` ports + `@IntoSet` multibindings for `StoreObserver` & `EkamNetworkInterceptor`)
 2. **Kotlin Multiplatform (`iosMain` / `desktopMain`)** targets for `:ekam-core` and `:ekam-testing`
 3. **Android Lint / Detekt Rule Pack** catching mutable state & direct vendor SDK imports at compile time
 4. Ready-made **adapter artifacts** (`ekam-adapter-firebase`, `ekam-adapter-launchdarkly`, `ekam-adapter-sentry`)
-5. **Maven Central** publishing for `com.ekam.mvi:ekam-*`
+5. **Maven Central** publishing for `com.ekam.mvi:ekam-*` *(GitHub Packages `1.0.0` is already live!)*
 
 ### Where do I report bugs or contribute?
 Open a **GitHub Issue** or **Pull Request** at [github.com/nagasubscribe-collab/Ekam](https://github.com/nagasubscribe-collab/Ekam). For runtime bugs, tap the floating **TRACE** pill in the showcase app → **Copy AI Trace JSON** and paste it into your issue!

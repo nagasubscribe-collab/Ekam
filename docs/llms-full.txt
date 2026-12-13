@@ -31,20 +31,36 @@
 
 ---
 
-## 2. Gradle Dependencies & Artifacts
+## 2. Gradle Dependencies & Artifacts (Published v`1.0.0` on GitHub Packages)
 
-### Option A — Convention Plugin (Multi-Module Repo)
+### Repository Setup (`settings.gradle.kts`)
+Requires a GitHub PAT (classic, `read:packages`) in `~/.gradle/gradle.properties` (`gpr.user`, `gpr.key`) or env vars (`GITHUB_ACTOR`, `GITHUB_TOKEN`):
 ```kotlin
-// feature/orders/build.gradle.kts
-plugins {
-  id("ekam.android.feature")
-}
-android {
-  namespace = "com.myapp.feature.orders"
+dependencyResolutionManagement {
+  repositories {
+    google()
+    mavenCentral()
+    maven {
+      name = "GitHubPackages"
+      url = uri("https://maven.pkg.github.com/nagasubscribe-collab/ekam")
+      credentials {
+        username = providers.gradleProperty("gpr.user")
+          .orElse(providers.environmentVariable("GITHUB_ACTOR")).orNull
+        password = providers.gradleProperty("gpr.key")
+          .orElse(providers.environmentVariable("GITHUB_TOKEN")).orNull
+      }
+    }
+  }
+  // Optional: Version Catalog for single-string upgrades
+  versionCatalogs {
+    create("ekam") {
+      from("com.ekam.mvi:ekam-catalog:1.0.0")
+    }
+  }
 }
 ```
 
-### Option B — Maven BOM (Any Existing Android Project)
+### Option A — Maven BOM (Any Existing Android Project)
 ```kotlin
 dependencies {
   implementation(platform("com.ekam.mvi:ekam-bom:1.0.0"))
@@ -52,6 +68,28 @@ dependencies {
   implementation("com.ekam.mvi:ekam-platform")
   implementation("com.ekam.mvi:ekam-android")
   testImplementation("com.ekam.mvi:ekam-testing")
+}
+```
+
+### Option B — Published Version Catalog (`ekam-catalog:1.0.0`)
+```kotlin
+dependencies {
+  implementation(platform(ekam.bom))
+  implementation(ekam.core)
+  implementation(ekam.platform)
+  implementation(ekam.android)
+  testImplementation(ekam.testing)
+}
+```
+
+### Option C — Convention Plugin (Multi-Module Repo with `build-logic`)
+```kotlin
+// feature/orders/build.gradle.kts
+plugins {
+  id("ekam.android.feature")
+}
+android {
+  namespace = "com.myapp.feature.orders"
 }
 ```
 
@@ -86,7 +124,7 @@ data class RetryPolicy(
 
 interface EkamCommand {
   val concurrencyPolicy: ConcurrencyPolicy get() = ConcurrencyPolicy.Concurrent
-  val concurrencyKey: String get() = this::class.simpleName ?: "default"
+  val concurrencyKey: String get() = this::class.java.name
   val retryPolicy: RetryPolicy? get() = null
 }
 ```
