@@ -66,6 +66,15 @@ class EkamAiApiTest {
       ),
       external,
     )
+    val pathOnly = EkamAiContextItem(
+      kind = "reference",
+      content = "public API symbol",
+      sensitivity = EkamAiContextSensitivity.PUBLIC_DOCUMENTATION,
+      sourcePath = "app/src/main/kotlin/SecretFeature.kt",
+    )
+    assertThrows(IllegalArgumentException::class.java) {
+      EkamAiRequestPolicy.validate(request(context = listOf(pathOnly)), external)
+    }
   }
 
   @Test
