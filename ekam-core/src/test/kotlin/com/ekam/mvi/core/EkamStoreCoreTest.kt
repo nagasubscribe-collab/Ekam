@@ -191,7 +191,11 @@ class EkamStoreCoreTest {
           when (command) {
             TestCommand.FlakyJob -> {
               attempts++
-              if (attempts < 3) error("transient-$attempts")
+              if (attempts < 3) {
+                throw EkamErrorException(
+                  EkamError(code = "TRANSIENT", message = "transient-$attempts", recoverable = true),
+                )
+              }
               emit(TestIntent.Finished("recovered-on-$attempts"))
             }
             TestCommand.BoomJob -> throw IllegalStateException("fatal boom")
