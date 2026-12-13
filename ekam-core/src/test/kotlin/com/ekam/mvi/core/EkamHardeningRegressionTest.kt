@@ -697,4 +697,36 @@ class EkamHardeningRegressionTest {
     assertTrue(detected.any { it.message.contains("counters") })
   }
 
+
+  @Test
+  fun `trace json escapes quotes slashes and every control character`() {
+    val special = "quote=\" slash=\\ backspace=\b formfeed=\u000C tab=\t newline=\n carriage=\r control=\u0001"
+    val observer = TimeTravelObserver(storeName = special)
+    observer.recordInitial(HardeningState(), 0L)
+    observer.onTransition(
+      TraceEntry(
+        index = 1,
+        storeName = special,
+        timestampMs = 1L,
+        intentSummary = special,
+        stateSnapshot = HardeningState(status = special),
+        stateSummary = special,
+        diffs = listOf(StateDiffField("field", special, special)),
+        commands = listOf(special),
+        effects = listOf(special),
+        reducerDurationMicros = 1L,
+      ),
+    )
+
+    val json = observer.exportTraceJson()
+    assertTrue(json.contains("\\b"))
+    assertTrue(json.contains("\\f"))
+    assertTrue(json.contains("\\t"))
+    assertTrue(json.contains("\\n"))
+    assertTrue(json.contains("\\r"))
+    assertTrue(json.contains("\\u0001"))
+    assertTrue(json.contains("\\\\""))
+    assertTrue(json.contains("\\\\\\\\"))
+  }
+
 }
