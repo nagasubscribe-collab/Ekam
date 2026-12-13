@@ -261,7 +261,7 @@ class StrictModeValidator(
     // Kotlin/JDK immutable collection implementations are safe to ignore. For other collection
     // implementations, including custom wrappers, conservatively warn: the JVM interfaces do
     // not expose whether mutation is supported or whether a wrapper is backed by mutable data.
-    val knownImmutable = name.startsWith("java.util.ImmutableCollections$") ||
+    val knownImmutable = name.startsWith("java.util.ImmutableCollections\\$") ||
       name.startsWith("kotlin.collections.Empty") ||
       name.startsWith("kotlin.collections.Singleton") ||
       name.startsWith("kotlin.collections.builders.")
