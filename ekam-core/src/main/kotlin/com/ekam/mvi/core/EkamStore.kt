@@ -318,36 +318,60 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
       }
 
       ConcurrencyPolicy.Sequential -> {
-        val shouldStartWorker = synchronized(sequentialLock) {
+        val workerQueue = synchronized(sequentialLock) {
           val existing = sequentialQueues[key]
           if (existing != null) {
             existing.addLast(command)
+            null
+          } else {
+            ArrayDeque<C>().apply { addLast(command) }.also { sequentialQueues[key] = it }
+          }
+        }
+        if (workerQueue != null) startSequentialWorker(key, workerQueue)
+      }
+    }
+  }
+
+  private fun startSequentialWorker(key: String, workerQueue: ArrayDeque<C>) {
+    storeScope.launch(dispatchers.default) {
+      try {
+        while (true) {
+          val nextCommand = synchronized(sequentialLock) {
+            if (sequentialQueues[key] !== workerQueue) {
+              return@launch
+            }
+            if (workerQueue.isEmpty()) {
+              sequentialQueues.remove(key)
+              return@launch
+            }
+            workerQueue.removeFirst()
+          }
+
+          try {
+            executeWithRetry(nextCommand)
+          } catch (ce: CancellationException) {
+            throw ce
+          } catch (exception: Exception) {
+            // A failure in terminal error handling must not kill the worker and strand later
+            // commands. Report it, then continue draining this key's FIFO queue.
+            notifyObservers { it.onUnhandledError(name, nextCommand, exception) }
+          }
+        }
+      } finally {
+        val shouldRestart = synchronized(sequentialLock) {
+          if (sequentialQueues[key] !== workerQueue) {
+            false
+          } else if (workerQueue.isEmpty()) {
+            sequentialQueues.remove(key)
             false
           } else {
-            sequentialQueues[key] = ArrayDeque<C>().apply { addLast(command) }
             true
           }
         }
-        if (shouldStartWorker) {
-          storeScope.launch(dispatchers.default) {
-            while (true) {
-              val nextCommand = synchronized(sequentialLock) {
-                val queue = sequentialQueues[key]
-                if (queue == null || queue.isEmpty()) {
-                  sequentialQueues.remove(key)
-                  return@launch
-                }
-                queue.removeFirst()
-              }
-              try {
-                executeWithRetry(nextCommand)
-              } catch (ce: CancellationException) {
-                synchronized(sequentialLock) { sequentialQueues.remove(key) }
-                throw ce
-              }
-            }
-          }
-        }
+        // If the worker exits unexpectedly (including a fatal Error), preserve queued work by
+        // handing the same queue to a replacement worker. Identity checks prevent deleting or
+        // replacing a newer queue created for this key.
+        if (shouldRestart) startSequentialWorker(key, workerQueue)
       }
     }
   }
