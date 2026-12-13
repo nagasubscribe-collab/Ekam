@@ -601,13 +601,21 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
                         if (_state.subscriptionCount.value == 0) activeJob else null
                       }
                       if (collectorToStop != null) {
-                        collectorToStop.cancelAndJoin()
-                        synchronized(lifecycleLock) {
-                          if (activeJob === collectorToStop &&
-                            collectorToStop.isCompleted &&
-                            _state.subscriptionCount.value == 0
-                          ) {
-                            activeJob = null
+                        // Re-check after yielding as a second subscriber may arrive between the
+                        // first count read and cancellation of the upstream collector.
+                        yield()
+                        val stillUnsubscribed = synchronized(lifecycleLock) {
+                          activeJob === collectorToStop && _state.subscriptionCount.value == 0
+                        }
+                        if (stillUnsubscribed) {
+                          collectorToStop.cancelAndJoin()
+                          synchronized(lifecycleLock) {
+                            if (activeJob === collectorToStop &&
+                              collectorToStop.isCompleted &&
+                              _state.subscriptionCount.value == 0
+                            ) {
+                              activeJob = null
+                            }
                           }
                         }
                       }
