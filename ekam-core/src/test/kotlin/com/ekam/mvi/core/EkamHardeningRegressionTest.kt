@@ -331,4 +331,40 @@ class EkamHardeningRegressionTest {
     store.close()
   }
 
+  @Test
+  fun `throwing observer cannot prevent intent reduction or later observer callbacks`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val received = AtomicInteger(0)
+    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "ObserverIsolationStore",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.Append -> state.copy(log = state.log + intent.n).noChange()
+          else -> state.noChange()
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+      observers = listOf(
+        object : StoreObserver {
+          override fun onIntentReceived(storeName: String, intent: EkamIntent) {
+            throw IllegalStateException("diagnostic observer failed")
+          }
+        },
+        object : StoreObserver {
+          override fun onIntentReceived(storeName: String, intent: EkamIntent) {
+            received.incrementAndGet()
+          }
+        },
+      ),
+    )
+
+    store.send(HardeningIntent.Append(7))
+
+    assertEquals(listOf(7), store.state.value.log)
+    assertEquals(1, received.get())
+    store.close()
+  }
+
 }
