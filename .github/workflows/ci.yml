@@ -53,10 +53,14 @@ jobs:
           gradle --no-daemon --stacktrace \
             :ekam-core:test \
             :ekam-flow-model:test \
-            :feature:inspector:testDebugUnitTest \
+            :ekam-ai-api:test \
+            :ekam-ai-api:test \
+            :ekam-inspector-runtime:test \
             :ekam-platform:testDebugUnitTest \
             :ekam-android:testDebugUnitTest \
             :ekam-testing:testDebugUnitTest \
+            :feature:inspector:testDebugUnitTest \
+            :feature:roastops:testDebugUnitTest \
             :app:testDebugUnitTest
 
       - name: Print test reports on failure
