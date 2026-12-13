@@ -299,4 +299,32 @@ class EkamHardeningRegressionTest {
     storeA.close()
     assertNull(EkamInspectorRegistry.stores.value["ProductDetailStore"])
   }
+  @Test
+  fun `send after close fails instead of acknowledging an unprocessed intent`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "ClosedStoreSend",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.Append -> state.copy(log = state.log + intent.n).noChange()
+          else -> state.noChange()
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+    )
+
+    store.close()
+    var failure: Throwable? = null
+    try {
+      store.send(HardeningIntent.Append(99))
+    } catch (throwable: Throwable) {
+      failure = throwable
+    }
+
+    assertTrue(failure is IllegalStateException)
+    assertEquals(emptyList<Int>(), store.state.value.log)
+  }
+
 }
