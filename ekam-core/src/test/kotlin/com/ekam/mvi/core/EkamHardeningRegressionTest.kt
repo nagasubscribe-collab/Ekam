@@ -699,7 +699,7 @@ class EkamHardeningRegressionTest {
 
 
   @Test
-  fun \`trace json round trips quotes slashes and every control character\`() {
+  fun `trace json round trips quotes slashes and every control character`() {
     val special = "quote=\" slash=\\ backspace=\b formfeed=\u000C tab=\t newline=\n carriage=\r control=\u0001"
     val observer = TimeTravelObserver(storeName = special)
     observer.recordInitial(HardeningState(), 0L)
