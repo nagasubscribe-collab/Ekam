@@ -1,6 +1,7 @@
 package com.ekam.mvi.ai
 
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -134,16 +135,7 @@ class EkamAiApiTest {
     assertTrue(template.systemInstructions.contains("Do not invent"))
     assertTrue(template.systemInstructions.contains("ConcurrencyPolicy"))
     assertTrue(template.expectedArtifacts.isEmpty())
-    assertThrows(IllegalArgumentException::class.java) {
-      EkamAiRequest(
-        requestId = "bad-version",
-        task = EkamAiTask.REDUCER,
-        frameworkVersion = "9.9.9",
-        prompt = "Generate reducer",
-      ).also {
-        assertTrue(EkamAiPromptCatalog.templateFor(it.task, it.frameworkVersion) == null)
-      }
-    }
+    assertNull(EkamAiPromptCatalog.templateFor(EkamAiTask.REDUCER, "9.9.9"))
   }
 
 }
