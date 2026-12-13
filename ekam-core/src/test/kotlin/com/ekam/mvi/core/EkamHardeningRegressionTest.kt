@@ -360,6 +360,35 @@ class EkamHardeningRegressionTest {
   }
 
   @Test
+  fun `observer cancellation is not swallowed by diagnostic isolation`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "ObserverCancellationStore",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.Append -> state.copy(log = state.log + intent.n).noChange()
+          else -> state.noChange()
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+      observers = listOf(
+        object : StoreObserver {
+          override fun onIntentReceived(storeName: String, intent: EkamIntent) {
+            throw CancellationException("observer cancellation")
+          }
+        },
+      ),
+    )
+
+    val failure = runCatching { store.send(HardeningIntent.Append(8)) }.exceptionOrNull()
+    assertTrue(failure is CancellationException)
+    assertEquals(emptyList<Int>(), store.state.value.log)
+    store.close()
+  }
+
+  @Test
   fun `throwing observer cannot prevent intent reduction or later observer callbacks`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val received = AtomicInteger(0)
