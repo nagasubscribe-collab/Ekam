@@ -15,6 +15,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 
 @OptIn(ExperimentalCoroutinesApi::class, EkamExperimentalApi::class)
 class EkamHardeningRegressionTest {
@@ -790,5 +797,63 @@ class EkamHardeningRegressionTest {
     assertEquals(0, executions.get())
     assertEquals(0, store.trackedConcurrencyKeyCount)
   }
+
+
+  @Test
+  fun `WhileSubscribed timeout does not stop source after a subscriber returns at timeout boundary`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val starts = AtomicInteger(0)
+    val stops = AtomicInteger(0)
+    val source = eventSource<HardeningIntent>(
+      name = "LifecycleFeed",
+      mode = SubscriptionMode.WhileSubscribed(stopTimeoutMs = 100L),
+    ) {
+      flow {
+        starts.incrementAndGet()
+        try {
+          awaitCancellation()
+        } finally {
+          stops.incrementAndGet()
+        }
+      }
+    }
+    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "WhileSubscribedRaceStore",
+      initialState = HardeningState(),
+      reducer = { state, _ -> state.noChange() },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+      eventSources = listOf(source),
+    )
+
+    val firstSubscriber = launch { store.state.collect {} }
+    runCurrent()
+    assertEquals(1, starts.get())
+
+    firstSubscriber.cancelAndJoin()
+    // Queue the stop timeout, then synchronously register a new collector at the
+    // exact deadline before the timeout coroutine gets its turn on the test scheduler.
+    advanceTimeBy(100L)
+    val secondSubscriber = launch(start = CoroutineStart.UNDISPATCHED) { store.state.collect {} }
+    runCurrent()
+
+    assertEquals(1, starts.get())
+    assertEquals(0, stops.get())
+
+    secondSubscriber.cancelAndJoin()
+    advanceTimeBy(100L)
+    runCurrent()
+    assertEquals(1, stops.get())
+
+    val thirdSubscriber = launch { store.state.collect {} }
+    runCurrent()
+    assertEquals(2, starts.get())
+
+    thirdSubscriber.cancelAndJoin()
+    store.close()
+    advanceUntilIdle()
+    assertEquals(2, stops.get())
+  }
+
 
 }
