@@ -3,5 +3,6 @@ plugins {
 }
 
 dependencies {
+  api(projects.ekamCore)
   testImplementation(libs.junit)
 }
