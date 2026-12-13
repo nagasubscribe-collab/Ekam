@@ -1,0 +1,92 @@
+package com.ekam.mvi.flow
+
+import com.ekam.mvi.core.EkamToolingProtocol
+import com.ekam.mvi.core.ToolingEventKind
+import com.ekam.mvi.core.ToolingEventPayload
+import com.ekam.mvi.core.ToolingEventSequencer
+import com.ekam.mvi.core.ToolingSession
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RuntimeFlowGraphRecorderTest {
+  @Test
+  fun `runtime events create intent transition and command relationships`() {
+    val sequencer = ToolingEventSequencer(
+      ToolingSession("runtime-session", "1.0.0", 0L, EkamToolingProtocol.CURRENT_VERSION),
+    )
+    val recorder = RuntimeFlowGraphRecorder("search-feature")
+    val intent = sequencer.next(
+      storeId = "SearchStore",
+      kind = ToolingEventKind.INTENT_RECEIVED,
+      occurredAtEpochMs = 1L,
+      payload = ToolingEventPayload.IntentReceived("QueryChanged", "QueryChanged(android)"),
+    )
+    val transition = sequencer.next(
+      storeId = "SearchStore",
+      kind = ToolingEventKind.TRANSITION_COMMITTED,
+      occurredAtEpochMs = 2L,
+      correlationId = intent.eventId,
+      payload = ToolingEventPayload.TransitionCommitted(
+        transitionIndex = 1L,
+        intentSummary = "QueryChanged(android)",
+        changedFields = listOf("query", "loading"),
+        reducerDurationMicros = 35L,
+      ),
+    )
+    val scheduled = sequencer.next(
+      storeId = "SearchStore",
+      kind = ToolingEventKind.COMMAND_SCHEDULED,
+      occurredAtEpochMs = 3L,
+      correlationId = transition.eventId,
+      payload = ToolingEventPayload.CommandLifecycle(
+        commandId = "SearchStore-command-1",
+        commandType = "Search",
+        policy = "Latest",
+        concurrencyKey = "search",
+        outcome = "Scheduled",
+      ),
+    )
+    val completed = sequencer.next(
+      storeId = "SearchStore",
+      kind = ToolingEventKind.COMMAND_COMPLETED,
+      occurredAtEpochMs = 4L,
+      payload = ToolingEventPayload.CommandLifecycle(
+        commandId = "SearchStore-command-1",
+        commandType = "Search",
+        policy = "Latest",
+        concurrencyKey = "search",
+        outcome = "Executed",
+        attempt = 1,
+        durationMillis = 120L,
+      ),
+    )
+
+    listOf(intent, transition, scheduled, completed).forEach(recorder::record)
+    val graph = recorder.snapshot()
+
+    assertEquals(3, graph.nodes.size)
+    assertEquals(2, graph.edges.size)
+    assertTrue(graph.edges.all { it.evidence == FlowEdgeEvidence.RUNTIME_OBSERVED })
+    assertEquals("Executed", graph.node("command:SearchStore-command-1")?.metadata?.get("outcome"))
+    assertEquals("120", graph.node("command:SearchStore-command-1")?.metadata?.get("durationMillis"))
+    assertEquals(1, graph.edges.count { it.relationship == "schedules command" })
+  }
+
+  @Test
+  fun `unrelated diagnostics do not create graph nodes`() {
+    val recorder = RuntimeFlowGraphRecorder("empty")
+    val sequencer = ToolingEventSequencer(ToolingSession("diagnostic-session", "1.0.0", 0L))
+    recorder.record(
+      sequencer.next(
+        storeId = "SearchStore",
+        kind = ToolingEventKind.STRICT_MODE_WARNING,
+        occurredAtEpochMs = 1L,
+        payload = ToolingEventPayload.Diagnostic("SLOW_REDUCER", "Reducer exceeded budget"),
+      ),
+    )
+
+    assertTrue(recorder.snapshot().nodes.isEmpty())
+    assertTrue(recorder.snapshot().edges.isEmpty())
+  }
+}
