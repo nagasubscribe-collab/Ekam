@@ -12,8 +12,14 @@ enum class CommandOutcome {
   /** Command was handed to the concurrency scheduler. */
   Scheduled,
 
+  /** Command entered [EffectHandler.handle] for an attempt. */
+  Started,
+
   /** Command completed normally inside [EffectHandler.handle]. */
   Executed,
+
+  /** Command was cancelled for a reason other than Latest supersession. */
+  Cancelled,
 
   /** In-flight command was cancelled because a newer [ConcurrencyPolicy.Latest] command arrived on the same key. */
   CancelledByLatest,
@@ -87,6 +93,12 @@ data class CommandTraceEvent(
   val key: String,
   val outcome: CommandOutcome,
   val detail: String = "",
+  /** Stable identifier shared by every lifecycle event for one scheduled command. */
+  val commandId: String = "",
+  /** One-based execution attempt, or null for scheduling-only events. */
+  val attempt: Int? = null,
+  /** Wall-clock duration of the attempt when known. */
+  val durationMillis: Long? = null,
 )
 
 /**
