@@ -45,7 +45,7 @@ class ToolingBufferTest {
     val sequencer = ToolingEventSequencer(ToolingSession("redaction-session", "1.0.0", 0L))
     val event = sequencer.next(
       storeId = "AuthStore",
-      kind = ToolingEventKind.COMMAND_FAILED,
+      kind = ToolingEventKind.STRICT_MODE_WARNING,
       occurredAtEpochMs = 1L,
       payload = ToolingEventPayload.Diagnostic("AUTH_FAILURE", "token=secret-token"),
     )
