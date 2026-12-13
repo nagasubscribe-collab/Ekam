@@ -12,6 +12,7 @@ import com.ekam.mvi.core.ToolingEventPayload
  */
 class RuntimeFlowGraphRecorder(
   private val graphId: String,
+  private val maxNodes: Int = 500,
 ) {
   private val nodes = LinkedHashMap<String, FlowNode>()
   private val edges = LinkedHashMap<String, FlowEdge>()
@@ -19,6 +20,7 @@ class RuntimeFlowGraphRecorder(
 
   init {
     require(graphId.isNotBlank()) { "graphId must not be blank" }
+    require(maxNodes > 0) { "maxNodes must be positive" }
   }
 
   @Synchronized
@@ -27,19 +29,19 @@ class RuntimeFlowGraphRecorder(
       ToolingEventKind.INTENT_RECEIVED -> {
         val payload = event.payload as? ToolingEventPayload.IntentReceived ?: return
         val nodeId = "intent:${event.eventId}"
-        nodes[nodeId] = FlowNode(
+        putNode(FlowNode(
           id = nodeId,
           label = payload.summary,
           kind = FlowNodeKind.INTENT,
           metadata = mapOf("intentType" to payload.intentType, "storeId" to event.storeId),
-        )
+        ))
         eventNodeIds[event.eventId] = nodeId
       }
 
       ToolingEventKind.TRANSITION_COMMITTED -> {
         val payload = event.payload as? ToolingEventPayload.TransitionCommitted ?: return
         val nodeId = "transition:${event.eventId}"
-        nodes[nodeId] = FlowNode(
+        putNode(FlowNode(
           id = nodeId,
           label = payload.intentSummary,
           kind = FlowNodeKind.STATE,
@@ -48,12 +50,13 @@ class RuntimeFlowGraphRecorder(
             "reducerDurationMicros" to payload.reducerDurationMicros.toString(),
             "storeId" to event.storeId,
           ),
-        )
+        ))
         eventNodeIds[event.eventId] = nodeId
         event.correlationId
           ?.let(eventNodeIds::get)
           ?.let { intentNodeId ->
             addRuntimeEdge(intentNodeId, nodeId, "reduced into state")
+            eventNodeIds.remove(event.correlationId)
           }
       }
 
@@ -67,7 +70,7 @@ class RuntimeFlowGraphRecorder(
         val payload = event.payload as? ToolingEventPayload.CommandLifecycle ?: return
         val nodeId = "command:${payload.commandId}"
         val previous = nodes[nodeId]
-        nodes[nodeId] = FlowNode(
+        putNode(FlowNode(
           id = nodeId,
           label = "${payload.commandType} [${payload.policy}]",
           kind = FlowNodeKind.COMMAND,
@@ -79,13 +82,13 @@ class RuntimeFlowGraphRecorder(
             "concurrencyKey" to payload.concurrencyKey,
             "storeId" to event.storeId,
           )).filterValues { it.isNotEmpty() },
-        )
-        eventNodeIds[event.eventId] = nodeId
+        ))
         if (event.kind == ToolingEventKind.COMMAND_SCHEDULED) {
           event.correlationId
             ?.let(eventNodeIds::get)
             ?.let { transitionNodeId ->
               addRuntimeEdge(transitionNodeId, nodeId, "schedules command")
+              eventNodeIds.remove(event.correlationId)
             }
         }
       }
@@ -100,6 +103,16 @@ class RuntimeFlowGraphRecorder(
     nodes = nodes.values.toList(),
     edges = edges.values.toList(),
   )
+
+  private fun putNode(node: FlowNode) {
+    nodes[node.id] = node
+    while (nodes.size > maxNodes) {
+      val evictedId = nodes.keys.first()
+      nodes.remove(evictedId)
+      edges.entries.removeAll { (_, edge) -> edge.fromId == evictedId || edge.toId == evictedId }
+      eventNodeIds.entries.removeAll { (_, nodeId) -> nodeId == evictedId }
+    }
+  }
 
   private fun addRuntimeEdge(fromId: String, toId: String, relationship: String) {
     val key = "$fromId|$toId|$relationship"
