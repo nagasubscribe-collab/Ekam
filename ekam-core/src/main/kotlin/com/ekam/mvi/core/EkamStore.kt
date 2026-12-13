@@ -93,7 +93,8 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
 
   private var liveHeadState: S = initialState
 
-  private val _effects = Channel<E>(Channel.BUFFERED)
+  // Lossless in-process queue: one-shot effects must not be silently dropped when UI collection lags.
+  private val _effects = Channel<E>(Channel.UNLIMITED)
 
   /**
    * Buffered one-shot effect [Flow] backed by `Channel(Channel.BUFFERED)`.
@@ -264,16 +265,8 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     }
 
     transition.effects.forEach { effect ->
-      val sent = _effects.trySend(effect)
-      if (sent.isFailure && !sent.isClosed && strictModeValidator != null) {
-        val warning = StrictModeWarning(
-          storeName = name,
-          timestampMs = clock.nowEpochMillis(),
-          message = "EkamStrictMode: Effect buffer full in '$name'; dropped ${effect::class.simpleName}.",
-          fixHint = "Collect effects via store.CollectEffects or represent persistent prompts in EkamState.",
-        )
-        notifyObservers { it.onStrictModeWarning(warning) }
-      }
+      // The unlimited channel cannot overflow; failure here means the store is already closed.
+      _effects.trySend(effect)
     }
 
     transition.commands.forEach { command ->
@@ -605,6 +598,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     childClosables.forEach { it() }
     childClosables.clear()
     intentChannel.close()
+    _effects.close()
     synchronized(sequentialLock) {
       sequentialQueues.clear()
     }
