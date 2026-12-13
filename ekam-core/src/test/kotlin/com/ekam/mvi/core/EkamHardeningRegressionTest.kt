@@ -699,7 +699,7 @@ class EkamHardeningRegressionTest {
 
 
   @Test
-  fun `trace json escapes quotes slashes and every control character`() {
+  fun \`trace json round trips quotes slashes and every control character\`() {
     val special = "quote=\" slash=\\ backspace=\b formfeed=\u000C tab=\t newline=\n carriage=\r control=\u0001"
     val observer = TimeTravelObserver(storeName = special)
     observer.recordInitial(HardeningState(), 0L)
@@ -718,15 +718,14 @@ class EkamHardeningRegressionTest {
       ),
     )
 
-    val json = observer.exportTraceJson()
-    assertTrue(json.contains("\\b"))
-    assertTrue(json.contains("\\f"))
-    assertTrue(json.contains("\\t"))
-    assertTrue(json.contains("\\n"))
-    assertTrue(json.contains("\\r"))
-    assertTrue(json.contains("\\u0001"))
-    assertTrue(json.contains("\\\""))
-    assertTrue(json.contains("\\\\"))
+    val parsed = org.json.JSONObject(observer.exportTraceJson())
+    assertEquals(special, parsed.getString("store"))
+    val transition = parsed.getJSONArray("transitions").getJSONObject(1)
+    assertEquals(special, transition.getString("intent"))
+    assertEquals(special, transition.getJSONArray("commands").getString(0))
+    assertEquals(special, transition.getJSONArray("effects").getString(0))
+    val diff = transition.getJSONArray("diffs").getJSONObject(0)
+    assertEquals(special, diff.getString("before"))
+    assertEquals(special, diff.getString("after"))
   }
-
 }
