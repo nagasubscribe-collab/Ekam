@@ -127,6 +127,9 @@ interface StoreObserver {
   /** Called when an [EventSource] stream terminates with an unhandled [throwable]. */
   fun onEventSourceError(storeName: String, sourceName: String, throwable: Throwable) {}
 
+  /** Called when the bounded one-shot effect queue cannot accept an [effect]. */
+  fun onEffectDropped(storeName: String, effect: EkamEffect) {}
+
   /** Called when [StrictModeValidator] detects a mutable state field or slow reducer. */
   fun onStrictModeWarning(warning: StrictModeWarning) {}
 }
@@ -146,16 +149,25 @@ object StateDiffCalculator {
    */
   fun parseFields(state: EkamState): Map<String, String> {
     val result = LinkedHashMap<String, String>()
-    val fields = runCatching {
-      state::class.java.declaredFields
-        .filterNot { it.isSynthetic || java.lang.reflect.Modifier.isStatic(it.modifiers) }
-        .sortedBy { it.name }
-    }.getOrDefault(emptyList())
+    // Read through public property getters only. This respects custom redaction getters and
+    // includes inherited/delegated properties without opening private backing fields.
+    val getters = state::class.java.methods
+      .filter { method ->
+        method.parameterCount == 0 &&
+          method.returnType != Void.TYPE &&
+          (method.name.startsWith("get") && method.name.length > 3 ||
+            method.name.startsWith("is") && method.name.length > 2) &&
+          method.name !in setOf("getClass")
+      }
+      .sortedBy { it.name }
 
-    fields.forEach { field ->
+    getters.forEach { getter ->
       runCatching {
-        field.isAccessible = true
-        result[field.name] = field.get(state)?.toString() ?: "null"
+        val propertyName = when {
+          getter.name.startsWith("get") -> getter.name.substring(3).replaceFirstChar { it.lowercase() }
+          else -> getter.name.substring(2).replaceFirstChar { it.lowercase() }
+        }
+        result[propertyName] = getter.invoke(state)?.toString() ?: "null"
       }
     }
 
@@ -164,7 +176,6 @@ object StateDiffCalculator {
     }
     return result
   }
-
   /**
    * Computes a list of [StateDiffField] entries representing every top-level field whose
    * stringified value changed between [previous] and [next].
