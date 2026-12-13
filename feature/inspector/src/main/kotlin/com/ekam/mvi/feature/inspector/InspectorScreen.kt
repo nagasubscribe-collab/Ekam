@@ -51,6 +51,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ekam.mvi.core.EkamExperimentalApi
 import com.ekam.mvi.core.EkamInspectorRegistry
+import com.ekam.mvi.core.CommandTraceEvent
+import com.ekam.mvi.core.EkamState
+import com.ekam.mvi.core.StateDiffCalculator
 import com.ekam.mvi.core.TraceEntry
 import com.ekam.mvi.platform.EkamPlatform
 import kotlinx.coroutines.launch
@@ -58,6 +61,8 @@ import kotlin.math.roundToInt
 
 private enum class InspectorTab(val label: String) {
   TimeTravel("Time-Travel"),
+  State("State"),
+  Commands("Commands"),
   Analytics("Analytics & A/B"),
   LogsPerf("Logs & Perf"),
   AiExport("Crashes & JSON"),
@@ -145,6 +150,28 @@ fun InspectorFeatureRoot(
       }
 
       when (activeTab) {
+        InspectorTab.State -> {
+          item {
+            if (activeHandle == null) {
+              Text("No active EkamStore registered yet.", style = MaterialTheme.typography.bodyMedium)
+            } else {
+              val entries by activeHandle.observer.entries.collectAsStateWithLifecycle()
+              StateSnapshotCard(entries.lastOrNull()?.stateSnapshot)
+            }
+          }
+        }
+
+        InspectorTab.Commands -> {
+          item {
+            if (activeHandle == null) {
+              Text("No active EkamStore registered yet.", style = MaterialTheme.typography.bodyMedium)
+            } else {
+              val commandEvents by activeHandle.observer.commandEvents.collectAsStateWithLifecycle()
+              CommandTimelineCard(commandEvents)
+            }
+          }
+        }
+
         InspectorTab.TimeTravel -> {
           if (activeHandle == null) {
             item {
@@ -311,6 +338,80 @@ fun InspectorFeatureRoot(
                     }
                   }
                 }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun StateSnapshotCard(state: EkamState?) {
+  Card(
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    modifier = Modifier.fillMaxWidth().testTag("inspector_state_snapshot"),
+  ) {
+    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Text("Current Store State", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+      if (state == null) {
+        Text("No state snapshot has been recorded yet.", style = MaterialTheme.typography.bodySmall)
+      } else {
+        Text(state::class.simpleName ?: "State", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary)
+        HorizontalDivider()
+        StateDiffCalculator.parseFields(state).forEach { (field, value) ->
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top,
+          ) {
+            Text(field, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(0.35f))
+            Text(value, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(0.65f))
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun CommandTimelineCard(events: List<CommandTraceEvent>) {
+  Card(
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    modifier = Modifier.fillMaxWidth().testTag("inspector_command_timeline"),
+  ) {
+    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Text("Command Lifecycle (${events.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+      if (events.isEmpty()) {
+        Text("No command activity recorded for this store.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      } else {
+        events.asReversed().take(100).forEach { event ->
+          Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(event.commandName, style = MaterialTheme.typography.labelLarge, fontFamily = FontFamily.Monospace)
+                Text(event.outcome.name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+              }
+              Text("ID: ${event.commandId}", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Text("${event.policy.name} · key=${event.key}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              if (event.attempt != null || event.durationMillis != null) {
+                Text(
+                  listOfNotNull(event.attempt?.let { "attempt $it" }, event.durationMillis?.let { "${it} ms" }).joinToString(" · "),
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              if (event.detail.isNotBlank()) {
+                Text(event.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               }
             }
           }
