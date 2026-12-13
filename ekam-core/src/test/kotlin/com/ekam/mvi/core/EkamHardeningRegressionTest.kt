@@ -3,6 +3,8 @@ package com.ekam.mvi.core
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -592,5 +594,77 @@ class EkamHardeningRegressionTest {
     assertEquals(0, store.trackedConcurrencyKeyCount)
     store.close()
   }
+
+
+  @Test
+  fun `concurrent time travel and sends preserve the latest live state`() = runTest {
+    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "ConcurrentTimeTravelStore",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.Append -> state.copy(log = state.log + intent.n).noChange()
+          else -> state.noChange()
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(Dispatchers.Default),
+      enableInspector = true,
+    )
+
+    store.send(HardeningIntent.Append(-1))
+    val initialIndex = store.timeTravelObserver!!.entries.value.first().index
+    val scrubber = async(Dispatchers.Default) {
+      repeat(100) {
+        store.timeTravelTo(initialIndex)
+        store.resumeLive()
+      }
+    }
+    val sender = async(Dispatchers.Default) {
+      repeat(100) { value -> store.send(HardeningIntent.Append(value)) }
+    }
+
+    scrubber.await()
+    sender.await()
+
+    assertEquals(listOf(-1) + (0..99).toList(), store.state.value.log)
+    assertEquals(false, store.isTimeTraveling.value)
+    store.close()
+  }
+
+  @Test
+  fun `time travel and live intent processing preserve a serialized live head`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "SerializedTimeTravelStore",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.Append -> state.copy(log = state.log + intent.n).noChange()
+          else -> state.noChange()
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+      enableInspector = true,
+    )
+
+    store.send(HardeningIntent.Append(1))
+    store.send(HardeningIntent.Append(2))
+    val initialSnapshotIndex = store.timeTravelObserver!!.entries.value.first().index
+
+    store.timeTravelTo(initialSnapshotIndex)
+    assertTrue(store.isTimeTraveling.value)
+    assertEquals(emptyList<Int>(), store.state.value.log)
+
+    // A new live intent must first restore the latest committed live head.
+    store.send(HardeningIntent.Append(3))
+    assertEquals(listOf(1, 2, 3), store.state.value.log)
+    assertEquals(false, store.isTimeTraveling.value)
+    assertNull(store.timeTravelCursor.value)
+
+    store.close()
+  }
+
 
 }

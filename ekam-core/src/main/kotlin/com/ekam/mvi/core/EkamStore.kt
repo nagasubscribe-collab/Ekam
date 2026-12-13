@@ -88,6 +88,8 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   private var isClosed: Boolean = false
 
   private val intentChannel = Channel<QueuedIntent<I>>(Channel.UNLIMITED)
+  // Serializes actor-driven transitions with synchronous Inspector time-travel operations.
+  private val stateMutationLock = Any()
   private val _state = MutableStateFlow(initialState)
 
   /** Hot, conflated [StateFlow] emitting the current immutable UI state snapshot. */
@@ -176,7 +178,9 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
       try {
         for (queued in intentChannel) {
           try {
-            processIntentSerialized(queued.intent)
+            synchronized(stateMutationLock) {
+              processIntentSerialized(queued.intent)
+            }
             queued.ack?.complete(Unit)
           } catch (ce: CancellationException) {
             queued.ack?.cancel(ce)
@@ -600,21 +604,25 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
    */
   @Suppress("UNCHECKED_CAST")
   fun timeTravelTo(traceIndex: Int) {
-    val entries = timeTravelObserver?.entries?.value ?: return
-    val target = entries.firstOrNull { it.index == traceIndex } ?: return
-    _isTimeTraveling.value = true
-    _timeTravelCursor.value = traceIndex
-    _state.value = target.stateSnapshot as S
+    synchronized(stateMutationLock) {
+      val entries = timeTravelObserver?.entries?.value ?: return
+      val target = entries.firstOrNull { it.index == traceIndex } ?: return
+      _isTimeTraveling.value = true
+      _timeTravelCursor.value = traceIndex
+      _state.value = target.stateSnapshot as S
+    }
   }
 
   /**
    * Exits Time-Travel Mode and restores [state] to the latest live head snapshot.
    */
   fun resumeLive() {
-    if (_isTimeTraveling.value) {
-      _isTimeTraveling.value = false
-      _timeTravelCursor.value = null
-      _state.value = liveHeadState
+    synchronized(stateMutationLock) {
+      if (_isTimeTraveling.value) {
+        _isTimeTraveling.value = false
+        _timeTravelCursor.value = null
+        _state.value = liveHeadState
+      }
     }
   }
 
