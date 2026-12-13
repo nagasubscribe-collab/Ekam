@@ -1036,7 +1036,8 @@ class EkamHardeningRegressionTest {
 
     secondSubscriber.cancelAndJoin()
     runCurrent() // Process the subscription-count drop before starting the stop timeout.
-    advanceUntilIdle()
+    advanceTimeBy(101L)
+    runCurrent()
     assertEquals(1, stops.get())
 
     val thirdSubscriber = launch { store.state.collect {} }
