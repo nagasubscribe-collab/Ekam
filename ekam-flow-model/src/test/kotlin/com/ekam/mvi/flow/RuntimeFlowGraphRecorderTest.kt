@@ -91,4 +91,25 @@ class RuntimeFlowGraphRecorderTest {
     assertTrue(recorder.snapshot().nodes.isEmpty())
     assertTrue(recorder.snapshot().edges.isEmpty())
   }
+  @Test
+  fun `runtime recorder evicts oldest nodes when retention limit is reached`() {
+    val sequencer = ToolingEventSequencer(ToolingSession("bounded-session", "1.0.0", 0L))
+    val recorder = RuntimeFlowGraphRecorder("bounded", maxNodes = 2)
+    repeat(3) { index ->
+      recorder.record(
+        sequencer.next(
+          storeId = "Store",
+          kind = ToolingEventKind.INTENT_RECEIVED,
+          occurredAtEpochMs = index.toLong(),
+          payload = ToolingEventPayload.IntentReceived("Intent$index", "Intent$index"),
+        ),
+      )
+    }
+
+    val graph = recorder.snapshot()
+    assertEquals(2, graph.nodes.size)
+    assertTrue(graph.nodes.none { it.label == "Intent0" })
+    assertEquals(listOf("Intent1", "Intent2"), graph.nodes.map { it.label })
+  }
+
 }
