@@ -59,7 +59,7 @@ dependencies {
 }
 ```
 
-> **Prefer a Version Catalog?** Add `versionCatalogs { create("ekam") { from("com.ekam.mvi:ekam-catalog:1.0.0") } }` in `settings.gradle.kts`, then use `implementation(platform(ekam.bom))`, `implementation(ekam.core)`, `implementation(ekam.platform)`, `implementation(ekam.android)`, and `testImplementation(ekam.testing)`. See [Tutorial 6: Gradle Plugins, BOM & Publishing](tutorials/06-gradle-bom-and-publishing.md).
+> **Prefer a Version Catalog?** Add `versionCatalogs { create("ekam") { from("com.ekam.mvi:ekam-catalog:1.0.0") } }` in `settings.gradle.kts`, then use `implementation(platform(ekam.ekam.bom))`, `implementation(ekam.ekam.core)`, `implementation(ekam.ekam.platform)`, `implementation(ekam.ekam.android)`, and `testImplementation(ekam.ekam.testing)`. See [Tutorial 6: Gradle Plugins, BOM & Publishing](tutorials/06-gradle-bom-and-publishing.md).
 
 ### Option B — 1-Line Feature Convention Plugin (Inside a Multi-Module Ekam Repo)
 
