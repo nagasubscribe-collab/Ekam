@@ -991,4 +991,84 @@ class EkamHardeningRegressionTest {
     parent.close()
   }
 
+
+  @Test
+  fun `child effects remain available to child consumer when parent forwarding is not configured`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val child = EkamStore<HardeningState, HardeningIntent, HardeningCommand, HardeningEffect>(
+      name = "ChildEffectOwner",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.Append -> Transition(
+            state = state.copy(log = state.log + intent.n),
+            effects = listOf(HardeningEffect(intent.n)),
+          )
+          else -> Transition(state = state)
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+    )
+    val parent = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "ParentWithoutEffectForwarding",
+      initialState = HardeningState(),
+      reducer = { state, _ -> state.noChange() },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+    )
+
+    // Omitting the optional mapper must not create a competing child.effects collector.
+    parent.connectChild(child, mapStateToParentIntent = { null })
+    child.send(HardeningIntent.Append(7))
+
+    val delivered = child.effects.take(1).toList()
+    assertEquals(listOf(HardeningEffect(7)), delivered)
+
+    parent.close()
+  }
+
+  @Test
+  fun `child effects are forwarded when mapper is explicitly provided`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val child = EkamStore<HardeningState, HardeningIntent, HardeningCommand, HardeningEffect>(
+      name = "ForwardingChild",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.Append -> Transition(
+            state = state.copy(log = state.log + intent.n),
+            effects = listOf(HardeningEffect(intent.n)),
+          )
+          else -> Transition(state = state)
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+    )
+    val parent = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "ForwardingParent",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.SetStatus -> state.copy(status = intent.value).noChange()
+          else -> state.noChange()
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+    )
+
+    parent.connectChild(
+      child = child,
+      mapStateToParentIntent = { null },
+      mapEffectToParentIntent = { effect -> HardeningIntent.SetStatus("forwarded:${effect.sequence}") },
+    )
+    child.send(HardeningIntent.Append(9))
+    runCurrent()
+
+    assertEquals("forwarded:9", parent.state.value.status)
+    parent.close()
+  }
+
 }

@@ -625,7 +625,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   fun <CS : EkamState, CI : EkamIntent, CC : EkamCommand, CE : EkamEffect> connectChild(
     child: EkamStore<CS, CI, CC, CE>,
     mapStateToParentIntent: (CS) -> I?,
-    mapEffectToParentIntent: (CE) -> I? = { null },
+    mapEffectToParentIntent: ((CE) -> I?)? = null,
   ) {
     val childJob = child.storeScope.coroutineContext[Job]
     if (childJob?.isActive != true) {
@@ -634,7 +634,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     }
 
     lateinit var stateJob: Job
-    lateinit var effectJob: Job
+    var effectJob: Job? = null
     lateinit var cleanup: () -> Unit
     val registered = synchronized(childClosablesLock) {
       if (closed) {
@@ -645,14 +645,16 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
             mapStateToParentIntent(childState)?.let { send(it) }
           }
         }
-        effectJob = storeScope.launch(start = CoroutineStart.LAZY) {
-          child.effects.collect { childEffect ->
-            mapEffectToParentIntent(childEffect)?.let { send(it) }
+        if (mapEffectToParentIntent != null) {
+          effectJob = storeScope.launch(start = CoroutineStart.LAZY) {
+            child.effects.collect { childEffect ->
+              mapEffectToParentIntent(childEffect)?.let { send(it) }
+            }
           }
         }
         cleanup = {
           stateJob.cancel()
-          effectJob.cancel()
+          effectJob?.cancel()
           child.close()
         }
         childClosables += cleanup
@@ -674,7 +676,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     }
     if (childJob.isActive) {
       stateJob.start()
-      effectJob.start()
+      effectJob?.start()
     } else {
       cleanup()
       synchronized(childClosablesLock) {
