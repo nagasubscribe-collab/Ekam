@@ -31,7 +31,7 @@ enum class CommandOutcome {
 /**
  * Single changed property between two consecutive [EkamState] snapshots computed by [StateDiffCalculator].
  *
- * @property field Property name extracted from the state's `toString()` representation.
+ * @property field Property name read from the state's JVM backing field.
  * @property before Value string before the transition (or `"<none>"`).
  * @property after Value string after the transition (or `"<none>"`).
  */
@@ -132,62 +132,42 @@ interface StoreObserver {
 }
 
 /**
- * Lightweight, reflection-free field diff calculator that parses Kotlin `data class` `toString()`
- * output while respecting nested parentheses, brackets, and braces.
+ * Structural top-level field diff calculator for Kotlin state data classes.
+ *
+ * Reads backing fields directly instead of parsing `toString()`, so commas, equals signs, and
+ * nested delimiters inside property values cannot be mistaken for property boundaries.
  */
 object StateDiffCalculator {
   /**
-   * Parses top-level `field=value` pairs from a Kotlin `data class` [state].
+   * Reads top-level state properties as string values in deterministic alphabetical field order.
    *
    * @param state Immutable state instance.
-   * @return Insertion-ordered map of property names to stringified values.
+   * @return Ordered map of backing-field names to stringified values.
    */
   fun parseFields(state: EkamState): Map<String, String> {
-    val raw = state.toString()
-    val start = raw.indexOf('(')
-    val end = raw.lastIndexOf(')')
-    if (start == -1 || end <= start) return mapOf("value" to raw)
-    val body = raw.substring(start + 1, end)
     val result = LinkedHashMap<String, String>()
-    var depth = 0
-    val token = StringBuilder()
-    for (ch in body) {
-      when (ch) {
-        '(', '[', '{' -> {
-          depth++
-          token.append(ch)
-        }
-        ')', ']', '}' -> {
-          depth = (depth - 1).coerceAtLeast(0)
-          token.append(ch)
-        }
-        ',' -> {
-          if (depth == 0) {
-            recordPair(token.toString(), result)
-            token.clear()
-          } else {
-            token.append(ch)
-          }
-        }
-        else -> token.append(ch)
+    val fields = runCatching {
+      state::class.java.declaredFields
+        .filterNot { it.isSynthetic || java.lang.reflect.Modifier.isStatic(it.modifiers) }
+        .sortedBy { it.name }
+    }.getOrDefault(emptyList())
+
+    fields.forEach { field ->
+      runCatching {
+        field.isAccessible = true
+        result[field.name] = field.get(state)?.toString() ?: "null"
       }
     }
-    if (token.isNotEmpty()) recordPair(token.toString(), result)
+
+    if (result.isEmpty()) {
+      result["value"] = state.toString()
+    }
     return result
   }
 
-  private fun recordPair(entry: String, target: MutableMap<String, String>) {
-    val idx = entry.indexOf('=')
-    if (idx > 0) {
-      val key = entry.substring(0, idx).trim()
-      val value = entry.substring(idx + 1).trim()
-      target[key] = value
-    }
-  }
-
   /**
-   * Computes a list of [StateDiffField] entries representing every field whose stringified value
-   * changed between [previous] and [next].
+   * Computes a list of [StateDiffField] entries representing every top-level field whose
+   * stringified value changed between [previous] and [next].
    *
    * @param previous State before reduction.
    * @param next State after reduction.
@@ -197,7 +177,7 @@ object StateDiffCalculator {
     if (previous == next) return emptyList()
     val prevFields = parseFields(previous)
     val nextFields = parseFields(next)
-    val allKeys = (prevFields.keys + nextFields.keys).distinct()
+    val allKeys = (prevFields.keys + nextFields.keys).distinct().sorted()
     return allKeys.mapNotNull { key ->
       val before = prevFields[key] ?: "<none>"
       val after = nextFields[key] ?: "<none>"
