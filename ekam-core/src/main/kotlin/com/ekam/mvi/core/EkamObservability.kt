@@ -127,6 +127,9 @@ interface StoreObserver {
   /** Called when an [EventSource] stream terminates with an unhandled [throwable]. */
   fun onEventSourceError(storeName: String, sourceName: String, throwable: Throwable) {}
 
+  /** Called when the bounded one-shot effect queue cannot accept an [effect]. */
+  fun onEffectDropped(storeName: String, effect: EkamEffect) {}
+
   /** Called when [StrictModeValidator] detects a mutable state field or slow reducer. */
   fun onStrictModeWarning(warning: StrictModeWarning) {}
 }
