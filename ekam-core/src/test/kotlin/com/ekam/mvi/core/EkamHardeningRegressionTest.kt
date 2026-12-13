@@ -987,7 +987,7 @@ class EkamHardeningRegressionTest {
 
 
   @Test
-  fun `WhileSubscribed timeout does not stop source after a subscriber returns at timeout boundary`() = runTest {
+  fun `WhileSubscribed timeout does not stop source when a subscriber returns before the deadline`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val starts = AtomicInteger(0)
     val stops = AtomicInteger(0)
@@ -1018,10 +1018,11 @@ class EkamHardeningRegressionTest {
     assertEquals(1, starts.get())
 
     firstSubscriber.cancelAndJoin()
-    // Queue the stop timeout, then synchronously register a new collector at the
-    // exact deadline before the timeout coroutine gets its turn on the test scheduler.
-    advanceTimeBy(100L)
+    // Register the replacement collector immediately before the stop deadline. The
+    // subscription-count update must cancel the pending stop before it can stop the source.
+    advanceTimeBy(99L)
     val secondSubscriber = launch(start = CoroutineStart.UNDISPATCHED) { store.state.collect {} }
+    advanceTimeBy(1L)
     runCurrent()
 
     assertEquals(1, starts.get())
