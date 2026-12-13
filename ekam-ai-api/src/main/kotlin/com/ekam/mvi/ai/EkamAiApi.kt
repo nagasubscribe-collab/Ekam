@@ -14,6 +14,12 @@ enum class EkamAiTask {
 }
 
 /** Data classification for context passed to an AI provider. */
+object EkamAiLimits {
+  const val MAX_CONTEXT_ITEMS: Int = 64
+  const val MAX_CONTEXT_ITEM_CHARS: Int = 100_000
+  const val MAX_TOTAL_CONTEXT_CHARS: Int = 500_000
+}
+
 enum class EkamAiContextSensitivity {
   PUBLIC_DOCUMENTATION,
   PROJECT_SOURCE,
@@ -30,6 +36,9 @@ data class EkamAiContextItem(
 ) {
   init {
     require(kind.isNotBlank()) { "context kind must not be blank" }
+    require(content.length <= EkamAiLimits.MAX_CONTEXT_ITEM_CHARS) {
+      "context item exceeds the maximum character limit"
+    }
   }
 }
 
@@ -66,6 +75,12 @@ data class EkamAiRequest(
     require(frameworkVersion.isNotBlank()) { "frameworkVersion must not be blank" }
     require(prompt.isNotBlank()) { "prompt must not be blank" }
     require(maxOutputTokens > 0) { "maxOutputTokens must be positive" }
+    require(context.size <= EkamAiLimits.MAX_CONTEXT_ITEMS) {
+      "request exceeds the maximum number of context items"
+    }
+    require(context.sumOf { it.content.length } <= EkamAiLimits.MAX_TOTAL_CONTEXT_CHARS) {
+      "request exceeds the total context character limit"
+    }
   }
 }
 
@@ -84,7 +99,11 @@ data class EkamAiArtifact(
 
   init {
     require(relativePath.isNotBlank()) { "artifact path must not be blank" }
-    require(!relativePath.startsWith("/") && !relativePath.startsWith("\\")) {
+    require(
+      !relativePath.startsWith("/") &&
+        !relativePath.startsWith("\\") &&
+        !Regex("^[A-Za-z]:").containsMatchIn(relativePath)
+    ) {
       "artifact path must be relative"
     }
     require(relativePath.split('/', '\\').none { it == ".." }) {
@@ -100,7 +119,12 @@ data class EkamAiResponse(
   val artifacts: List<EkamAiArtifact> = emptyList(),
   val warnings: List<String> = emptyList(),
   val providerModel: String? = null,
-)
+) {
+  init {
+    require(requestId.isNotBlank()) { "response requestId must not be blank" }
+    require(summary.isNotBlank()) { "response summary must not be blank" }
+  }
+}
 
 /** Result severity emitted by a compiler, test runner, or static validator. */
 enum class EkamAiIssueSeverity {
@@ -122,6 +146,8 @@ data class EkamAiValidationIssue(
     require(relativePath == null || (
       relativePath.isNotBlank() &&
         !relativePath.startsWith("/") &&
+        !relativePath.startsWith("\\") &&
+        !Regex("^[A-Za-z]:").containsMatchIn(relativePath) &&
         relativePath.split('/', '\\').none { it == ".." }
       )
     ) { "validation path must be a safe relative path" }
