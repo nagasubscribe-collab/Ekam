@@ -26,6 +26,10 @@ class EkamHardeningRegressionTest {
 
   private data class HardeningEffect(val sequence: Int) : EkamEffect
 
+  private data class MutableHistoryState(val values: MutableList<Int> = mutableListOf()) : EkamState
+  private data object AppendMutableHistory : EkamIntent
+  private data object SnapshotNoCommand : EkamCommand
+
   private data class HardeningState(
     val log: List<Int> = emptyList(),
     val status: String = "idle",
@@ -782,5 +786,40 @@ class EkamHardeningRegressionTest {
     store.close()
   }
 
+
+
+  @Test
+  fun `configured snapshotter isolates historical state from mutable nested collections`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val initial = MutableHistoryState()
+    val store = EkamStore<MutableHistoryState, EkamIntent, SnapshotNoCommand, NoEffect>(
+      name = "DeepSnapshotStore",
+      initialState = initial,
+      reducer = { state, intent ->
+        if (intent === AppendMutableHistory) {
+          state.values += 1
+        }
+        state.noChange()
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+      enableInspector = true,
+      stateSnapshotter = { state -> state.copy(values = state.values.toMutableList()) },
+    )
+
+    val initialIndex = store.timeTravelObserver!!.entries.value.first().index
+    store.send(AppendMutableHistory)
+    assertEquals(listOf(1), store.state.value.values)
+
+    store.timeTravelTo(initialIndex)
+    assertEquals(emptyList<Int>(), store.state.value.values)
+
+    // Mutating the restored live value must not mutate the retained trace entry.
+    store.state.value.values += 2
+    assertEquals(emptyList<Int>(), store.timeTravelObserver.entries.value.first().stateSnapshot.let {
+      (it as MutableHistoryState).values
+    })
+    store.close()
+  }
 
 }
