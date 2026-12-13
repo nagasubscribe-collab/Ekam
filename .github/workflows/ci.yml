@@ -52,6 +52,8 @@ jobs:
         run: |
           gradle --no-daemon --stacktrace \
             :ekam-core:test \
+            :ekam-flow-model:test \
+            :feature:inspector:testDebugUnitTest \
             :ekam-platform:testDebugUnitTest \
             :ekam-android:testDebugUnitTest \
             :ekam-testing:testDebugUnitTest \
