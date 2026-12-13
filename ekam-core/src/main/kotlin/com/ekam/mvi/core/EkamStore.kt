@@ -12,9 +12,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 
@@ -516,29 +518,25 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
 
   private suspend fun collectEventSourceSafely(source: EventSource<I>) {
     val retry = source.retryPolicy
-    var attempt = 1
-    while (true) {
-      try {
-        source.observe().collect { intent -> send(intent) }
-        return
-      } catch (ce: CancellationException) {
-        throw ce
-      } catch (t: Throwable) {
-        val canRetry = retry != null && attempt < retry.maxAttempts && retry.shouldRetry(t)
-        if (canRetry) {
-          delay(retry!!.computeDelayMs(attempt))
-          attempt++
-          continue
-        }
-
-        notifyObservers { it.onEventSourceError(name, source.name, t) }
-        val recoveryIntent = source.onError?.invoke(t)
-        if (recoveryIntent != null) {
-          dispatch(recoveryIntent)
-        }
-        return
+    source.observe()
+      // retryWhen is upstream-only: exceptions from send(intent) in the downstream collector
+      // cannot be mistaken for an upstream disconnect or cause an external event to be replayed.
+      .retryWhen { cause, retryIndex ->
+        val retryNumber = retryIndex.toInt() + 1
+        val shouldRetry = retry != null &&
+          retryNumber < retry.maxAttempts &&
+          cause !is CancellationException &&
+          retry.shouldRetry(cause)
+        if (shouldRetry) delay(retry!!.computeDelayMs(retryNumber))
+        shouldRetry
       }
-    }
+      .catch { failure ->
+        if (failure is CancellationException) throw failure
+        notifyObservers { it.onEventSourceError(name, source.name, failure) }
+        val recoveryIntent = source.onError?.invoke(failure)
+        if (recoveryIntent != null) dispatch(recoveryIntent)
+      }
+      .collect { intent -> send(intent) }
   }
 
   /**
