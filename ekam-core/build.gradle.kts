@@ -6,5 +6,6 @@ plugins {
 dependencies {
   api(libs.kotlinx.coroutines.core)
   testImplementation(libs.junit)
+  testImplementation("org.json:json:20240303")
   testImplementation(libs.kotlinx.coroutines.test)
 }
