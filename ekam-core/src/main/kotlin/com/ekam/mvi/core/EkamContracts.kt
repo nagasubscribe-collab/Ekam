@@ -100,8 +100,13 @@ enum class ConcurrencyPolicy {
  * up to [maxAttempts] times using [initialDelayMs] multiplied by [backoffMultiplier] (capped at
  * [maxDelayMs] with optional [jitterFactor]) on each retry, provided [shouldRetry] returns `true`.
  *
- * By default, [shouldRetry] retries all exceptions except [EkamErrorException] instances marked
- * `recoverable = false` (such as HTTP 4xx validation errors).
+ * By default, [shouldRetry] retries only [EkamErrorException] instances explicitly marked
+ * `recoverable = true`. Other exceptions (including programming errors) are not retried unless
+ * an application supplies a custom [shouldRetry] predicate.
+ *
+ * Migration note: applications that previously retried transport exceptions by default must
+ * now provide a custom predicate (for example, retrying selected `IOException` or timeout types).
+ * Keep the predicate narrow so non-idempotent commands are not repeated accidentally.
  *
  * @property maxAttempts Total execution attempts including the initial attempt (must be `>= 1`).
  * @property initialDelayMs Delay in milliseconds before the first retry (must be `>= 0`).
@@ -116,7 +121,7 @@ data class RetryPolicy(
   val backoffMultiplier: Double = 2.0,
   val maxDelayMs: Long = 30_000L,
   val jitterFactor: Double = 0.0,
-  val shouldRetry: (Throwable) -> Boolean = { (it as? EkamErrorException)?.error?.recoverable ?: true },
+  val shouldRetry: (Throwable) -> Boolean = { (it as? EkamErrorException)?.error?.recoverable == true },
 ) {
   init {
     require(maxAttempts >= 1) { "maxAttempts must be >= 1" }

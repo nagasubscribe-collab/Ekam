@@ -38,6 +38,7 @@ class EkamHardeningRegressionTest {
     data class RunDynamic(val key: String, val policy: ConcurrencyPolicy) : HardeningIntent
     data object DynamicDone : HardeningIntent
     data class RunRecoverableCall(val recoverable: Boolean) : HardeningIntent
+    data object RunProgrammingFailure : HardeningIntent
     data class SetStatus(val value: String) : HardeningIntent
   }
 
@@ -54,6 +55,14 @@ class EkamHardeningRegressionTest {
         initialDelayMs = 50L,
         backoffMultiplier = 2.0,
         maxDelayMs = 150L,
+      )
+    }
+
+    data object ProgrammingFailure : HardeningCommand {
+      override val concurrencyPolicy = ConcurrencyPolicy.Concurrent
+      override val retryPolicy = RetryPolicy(
+        maxAttempts = 3,
+        initialDelayMs = 10L,
       )
     }
   }
@@ -676,6 +685,40 @@ class EkamHardeningRegressionTest {
     assertEquals((1..64).toList(), delivered.map { it.sequence })
     assertEquals(36, dropped.get())
 
+    store.close()
+  }
+
+
+
+  @Test
+  fun `default retry policy does not retry programming exceptions`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val attempts = AtomicInteger(0)
+    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "NoProgrammingRetryStore",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          HardeningIntent.RunProgrammingFailure -> state.withCommand(HardeningCommand.ProgrammingFailure)
+          else -> state.noChange()
+        }
+      },
+      effectHandler = object : EffectHandler<HardeningCommand, HardeningIntent> {
+        override suspend fun handle(command: HardeningCommand, emit: suspend (HardeningIntent) -> Unit) {
+          if (command is HardeningCommand.ProgrammingFailure) {
+            attempts.incrementAndGet()
+            throw IllegalStateException("programming defect")
+          }
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+    )
+
+    store.send(HardeningIntent.RunProgrammingFailure)
+    advanceUntilIdle()
+
+    assertEquals(1, attempts.get())
     store.close()
   }
 
