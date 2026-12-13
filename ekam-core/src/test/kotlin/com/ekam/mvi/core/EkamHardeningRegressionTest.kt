@@ -299,4 +299,36 @@ class EkamHardeningRegressionTest {
     storeA.close()
     assertNull(EkamInspectorRegistry.stores.value["ProductDetailStore"])
   }
+  @Test
+  fun `result intent reducer failure does not retry completed external command`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val attempts = AtomicInteger(0)
+    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "NoDuplicateExternalOperationStore",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.RunRecoverableCall ->
+            state.withCommand(HardeningCommand.NetworkCall(recoverable = true))
+          is HardeningIntent.SetStatus -> error("result reducer failed")
+          else -> state.noChange()
+        }
+      },
+      effectHandler = object : EffectHandler<HardeningCommand, HardeningIntent> {
+        override suspend fun handle(command: HardeningCommand, emit: suspend (HardeningIntent) -> Unit) {
+          attempts.incrementAndGet()
+          emit(HardeningIntent.SetStatus("completed externally"))
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+    )
+
+    store.send(HardeningIntent.RunRecoverableCall(recoverable = true))
+    advanceUntilIdle()
+
+    assertEquals(1, attempts.get())
+    store.close()
+  }
+
 }
