@@ -4,6 +4,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -16,6 +18,8 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class, EkamExperimentalApi::class)
 class EkamHardeningRegressionTest {
+
+  private data class HardeningEffect(val sequence: Int) : EkamEffect
 
   private data class HardeningState(
     val log: List<Int> = emptyList(),
@@ -465,6 +469,39 @@ class EkamHardeningRegressionTest {
     assertEquals(listOf(1, 2, 3), store.state.value.log)
     assertEquals(false, store.isTimeTraveling.value)
     assertNull(store.timeTravelCursor.value)
+
+    store.close()
+  }
+
+
+
+  @Test
+  fun `effects remain queued when more than the default channel buffer is emitted before collection`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, HardeningEffect>(
+      name = "LosslessEffectQueueStore",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.Append -> Transition(
+            state = state.copy(log = state.log + intent.n),
+            effects = listOf(HardeningEffect(intent.n)),
+          )
+          else -> Transition(state = state)
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+    )
+
+    // Deliberately produce effects before installing the consumer. This exceeds
+    // Channel.BUFFERED's default capacity and previously caused silent loss.
+    for (sequence in 1..100) {
+      store.send(HardeningIntent.Append(sequence))
+    }
+
+    val delivered = store.effects.take(100).toList()
+    assertEquals((1..100).toList(), delivered.map { it.sequence })
 
     store.close()
   }
