@@ -32,7 +32,7 @@ The recorder retains at most `maxNodes` graph nodes (default 500) and removes ed
 - Kotlin PSI / Analysis API source scanning.
 - Reducer branch and command/effect handler static relationships.
 - Source navigation integration.
-- Compose graph renderer and runtime overlay UI.
+- Compose runtime graph panel in the embedded Inspector (intent, state transition, and command nodes).
 - Architecture-versus-runtime comparison and branch coverage hints.
 
 Static analysis will be implemented separately from the runtime recorder. It must report unsupported constructs rather than guess.
