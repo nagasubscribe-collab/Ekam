@@ -4,6 +4,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
+import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 class EkamAiApiTest {
@@ -161,6 +163,70 @@ class EkamAiApiTest {
     assertThrows(IllegalArgumentException::class.java) {
       EkamAiArtifact("C:\\secrets\\outside.kt", "code", EkamAiArtifact.Kind.KOTLIN_SOURCE)
     }
+  }
+
+  @Test
+  fun `assistant enforces privacy before invoking external provider`() = runTest {
+    var providerCalled = false
+    val provider = object : EkamAiProvider {
+      override val descriptor = external
+      override suspend fun generate(request: EkamAiRequest): EkamAiResponse {
+        providerCalled = true
+        return EkamAiResponse(request.requestId, "done")
+      }
+    }
+    val assistant = EkamAiAssistant(provider)
+    val sourceRequest = request(
+      context = listOf(
+        EkamAiContextItem("source", "private source", EkamAiContextSensitivity.PROJECT_SOURCE),
+      ),
+    )
+
+    assertThrows(IllegalArgumentException::class.java) {
+      kotlinx.coroutines.runBlocking { assistant.run(sourceRequest) }
+    }
+    assertFalse(providerCalled)
+  }
+
+  @Test
+  fun `assistant returns validated proposal only after host validator runs`() = runTest {
+    var validatedArtifactCount = 0
+    val artifact = EkamAiArtifact(
+      "src/SearchReducer.kt",
+      "class SearchReducer",
+      EkamAiArtifact.Kind.KOTLIN_SOURCE,
+    )
+    val provider = object : EkamAiProvider {
+      override val descriptor = local
+      override suspend fun generate(request: EkamAiRequest) =
+        EkamAiResponse(request.requestId, "Generated reducer", listOf(artifact))
+    }
+    val validator = EkamAiProposalValidator { artifacts ->
+      validatedArtifactCount = artifacts.size
+      EkamAiValidationReport(
+        issues = emptyList(),
+        compilationAttempted = true,
+        testsAttempted = true,
+      )
+    }
+
+    val result = EkamAiAssistant(provider, validator).run(request())
+    assertTrue(result is EkamAiRunResult.ValidatedProposal)
+    assertEquals(1, validatedArtifactCount)
+    assertTrue((result as EkamAiRunResult.ValidatedProposal).validation.isValidated)
+  }
+
+  @Test
+  fun `assistant without validator never labels generated code as validated`() = runTest {
+    val artifact = EkamAiArtifact("src/Search.kt", "class Search", EkamAiArtifact.Kind.KOTLIN_SOURCE)
+    val provider = object : EkamAiProvider {
+      override val descriptor = local
+      override suspend fun generate(request: EkamAiRequest) =
+        EkamAiResponse(request.requestId, "Proposal", listOf(artifact))
+    }
+
+    val result = EkamAiAssistant(provider).run(request())
+    assertTrue(result is EkamAiRunResult.ProposalReady)
   }
 
 }
