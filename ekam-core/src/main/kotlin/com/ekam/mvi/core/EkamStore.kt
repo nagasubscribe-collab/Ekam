@@ -55,6 +55,8 @@ import java.util.concurrent.ConcurrentHashMap
  * @param enableInspector Enables [TimeTravelObserver] recording and registration in [EkamInspectorRegistry] (defaults to [EkamRuntimeConfig.enableInspectorByDefault]).
  * @param enableStrictMode Enables [StrictModeValidator] state immutability and reducer frame-budget checks (defaults to [EkamRuntimeConfig.enableStrictModeByDefault]).
  * @param onStatePersisted Optional callback invoked whenever state changes to persist compact state (e.g., via `SavedStateHandle`).
+ * @param stateSnapshotter Copies state for Inspector history. Supply a deep-copy function when state
+ *   contains mutable nested objects; the default identity function relies on the immutable-state contract.
  */
 @OptIn(EkamExperimentalApi::class)
 open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEffect>(
@@ -73,6 +75,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   enableInspector: Boolean = EkamRuntimeConfig.enableInspectorByDefault,
   enableStrictMode: Boolean = EkamRuntimeConfig.enableStrictModeByDefault,
   private val onStatePersisted: ((S) -> Unit)? = null,
+  private val stateSnapshotter: (S) -> S = { it },
 ) {
   private data class QueuedIntent<I : EkamIntent>(
     val intent: I,
@@ -117,7 +120,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
 
   /** Attached [TimeTravelObserver] when `enableInspector = true`, or `null` when disabled. */
   val timeTravelObserver: TimeTravelObserver? = if (enableInspector) {
-    TimeTravelObserver(storeName = name).also { it.recordInitial(initialState, clock.nowEpochMillis()) }
+    TimeTravelObserver(storeName = name).also { it.recordInitial(stateSnapshotter(initialState), clock.nowEpochMillis()) }
   } else {
     null
   }
@@ -255,7 +258,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
         storeName = name,
         timestampMs = clock.nowEpochMillis(),
         intentSummary = intent.toString(),
-        stateSnapshot = transition.state,
+        stateSnapshot = if (timeTravelObserver != null) stateSnapshotter(transition.state) else transition.state,
         stateSummary = if (timeTravelObserver != null) transition.state.toString() else "",
         diffs = diffs,
         commands = transition.commands.map { "${it::class.simpleName}[${it.concurrencyPolicy.name}]" },
@@ -587,7 +590,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
       val target = entries.firstOrNull { it.index == traceIndex } ?: return
       _isTimeTraveling.value = true
       _timeTravelCursor.value = traceIndex
-      _state.value = target.stateSnapshot as S
+      _state.value = stateSnapshotter(target.stateSnapshot as S)
     }
   }
 
