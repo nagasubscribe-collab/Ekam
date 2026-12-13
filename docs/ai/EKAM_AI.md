@@ -2,7 +2,7 @@
 
 ## Current implementation
 
-The first AI milestone adds `:ekam-ai-api`, a provider-neutral Kotlin contract module.
+The first AI milestone adds `:ekam-ai-api`, a provider-neutral Kotlin contract module, a versioned task prompt catalog, and a privacy-enforcing orchestration wrapper.
 
 It defines:
 
