@@ -726,7 +726,7 @@ class EkamHardeningRegressionTest {
     assertTrue(json.contains("\\r"))
     assertTrue(json.contains("\\u0001"))
     assertTrue(json.contains("\\\""))
-    assertTrue(json.contains("\\\\\\\\"))
+    assertTrue(json.contains("\\\\"))
   }
 
 }
