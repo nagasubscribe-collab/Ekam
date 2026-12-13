@@ -1,5 +1,7 @@
 package com.ekam.mvi.core
 
+import com.squareup.moshi.Moshi
+
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -912,15 +914,19 @@ class EkamHardeningRegressionTest {
       ),
     )
 
-    val parsed = org.json.JSONObject(observer.exportTraceJson())
-    assertEquals(special, parsed.getString("store"))
-    val transition = parsed.getJSONArray("transitions").getJSONObject(1)
-    assertEquals(special, transition.getString("intent"))
-    assertEquals(special, transition.getJSONArray("commands").getString(0))
-    assertEquals(special, transition.getJSONArray("effects").getString(0))
-    val diff = transition.getJSONArray("diffs").getJSONObject(0)
-    assertEquals(special, diff.getString("before"))
-    assertEquals(special, diff.getString("after"))
+    val parsed = Moshi.Builder()
+      .build()
+      .adapter(Any::class.java)
+      .fromJson(observer.exportTraceJson()) as Map<*, *>
+    assertEquals(special, parsed["store"])
+    val transitions = parsed["transitions"] as List<*>
+    val transition = transitions[1] as Map<*, *>
+    assertEquals(special, transition["intent"])
+    assertEquals(special, (transition["commands"] as List<*>).single())
+    assertEquals(special, (transition["effects"] as List<*>).single())
+    val diff = (transition["diffs"] as List<*>).single() as Map<*, *>
+    assertEquals(special, diff["before"])
+    assertEquals(special, diff["after"])
   }
 
   @Test
