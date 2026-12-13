@@ -476,10 +476,11 @@ class EkamHardeningRegressionTest {
 
 
   @Test
-  fun `effects remain queued when more than the default channel buffer is emitted before collection`() = runTest {
+  fun `effect buffer is bounded and reports overflow before collection`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
+    val dropped = AtomicInteger(0)
     val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, HardeningEffect>(
-      name = "LosslessEffectQueueStore",
+      name = "BoundedEffectQueueStore",
       initialState = HardeningState(),
       reducer = { state, intent ->
         when (intent) {
@@ -492,16 +493,23 @@ class EkamHardeningRegressionTest {
       },
       parentScope = this,
       dispatchers = testDispatchers(dispatcher),
+      observers = listOf(
+        object : StoreObserver {
+          override fun onEffectDropped(storeName: String, effect: EkamEffect) {
+            dropped.incrementAndGet()
+          }
+        },
+      ),
     )
 
-    // Deliberately produce effects before installing the consumer. This exceeds
-    // Channel.BUFFERED's default capacity and previously caused silent loss.
+    // Deliberately produce effects before installing the consumer to exercise the finite buffer.
     for (sequence in 1..100) {
       store.send(HardeningIntent.Append(sequence))
     }
 
-    val delivered = store.effects.take(100).toList()
-    assertEquals((1..100).toList(), delivered.map { it.sequence })
+    val delivered = store.effects.take(64).toList()
+    assertEquals((1..64).toList(), delivered.map { it.sequence })
+    assertEquals(36, dropped.get())
 
     store.close()
   }
