@@ -122,7 +122,6 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   val strictModeValidator: StrictModeValidator? = if (enableStrictMode) {
     StrictModeValidator(enabled = true, clock = clock) { warning ->
       notifyObservers { it.onStrictModeWarning(warning) }
-      notifyObservers { it.onStrictModeWarning(warning) }
     }
   } else {
     null
@@ -269,7 +268,6 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
           message = "EkamStrictMode: Effect buffer full in '$name'; dropped ${effect::class.simpleName}.",
           fixHint = "Collect effects via store.CollectEffects or represent persistent prompts in EkamState.",
         )
-        timeTravelObserver?.onStrictModeWarning(warning)
         notifyObservers { it.onStrictModeWarning(warning) }
       }
     }
@@ -412,7 +410,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
             CommandOutcome.Failed,
             t.message ?: t::class.simpleName.orEmpty(),
           )
-          allObservers.forEach { it.onUnhandledError(name, command, t) }
+          notifyObservers { it.onUnhandledError(name, command, t) }
           val recoveryIntent = effectHandler.onError(command, t)
           if (recoveryIntent != null) {
             send(recoveryIntent)
