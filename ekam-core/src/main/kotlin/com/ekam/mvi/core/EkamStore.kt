@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -591,7 +592,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
                 } else {
                   synchronized(lifecycleLock) {
                     stopJob?.cancel()
-                    stopJob = storeScope.launch {
+                    stopJob = storeScope.launch(start = CoroutineStart.UNDISPATCHED) {
                       if (mode.stopTimeoutMs > 0L) delay(mode.stopTimeoutMs)
                       // Let a subscriber arriving exactly at the timeout boundary publish its
                       // subscription-count update before deciding whether the source should stop.
