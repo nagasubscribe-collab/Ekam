@@ -588,7 +588,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     scheduled: ScheduledCommand<C>,
     outcome: CommandOutcome,
     attempt: Int? = scheduled.currentAttempt,
-    durationMillis: Long? = scheduled.attemptStartedAtNanos?.let(::elapsedCommandMillis),
+    durationMillis: Long? = null,
     detail: String = "",
   ) {
     if (allObservers.isEmpty()) return
