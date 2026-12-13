@@ -572,13 +572,9 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
                   }
                   pendingStop?.join()
 
-                  // A timeout may already have cancelled the old collector. Wait for its
-                  // upstream finally block to finish before starting a replacement collector.
-                  val previousCollector = synchronized(lifecycleLock) {
-                    activeJob?.takeIf { !it.isCompleted }
-                  }
-                  previousCollector?.join()
-
+                  // Keep this subscription-count collector responsive while the source remains
+                  // active. Joining an active source here would prevent observing the next
+                  // transition to zero subscribers.
                   synchronized(lifecycleLock) {
                     if (_state.subscriptionCount.value > 0 &&
                       (activeJob == null || activeJob?.isCompleted == true)
