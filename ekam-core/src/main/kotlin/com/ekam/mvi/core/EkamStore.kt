@@ -432,8 +432,10 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     allObservers.forEach { observer ->
       try {
         callback(observer)
+      } catch (cancellation: CancellationException) {
+        throw cancellation
       } catch (_: Exception) {
-        // Observer failures are isolated from the store's core execution path.
+        // Ordinary observer failures are isolated from the store's core execution path.
       }
     }
   }
