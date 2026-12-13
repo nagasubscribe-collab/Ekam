@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -820,6 +821,34 @@ class EkamHardeningRegressionTest {
       (it as MutableHistoryState).values
     })
     store.close()
+  }
+
+
+  @Test
+  fun `state diffs use public getters instead of private backing fields`() {
+    class RedactedState(private val rawSecret: String) : EkamState {
+      val secret: String
+        get() = "[redacted]"
+    }
+
+    val fields = StateDiffCalculator.parseFields(RedactedState("sensitive-token-value"))
+    assertEquals("[redacted]", fields["secret"])
+    assertFalse(fields.values.any { it.contains("sensitive-token-value") })
+  }
+
+  @Test
+  fun `state diff treats delimiters inside property values as ordinary data`() {
+    val before = HardeningState(status = "phase=one, detail=(alpha,beta)")
+    val after = HardeningState(status = "phase=two, detail=(alpha,beta)")
+
+    assertEquals(
+      listOf(StateDiffField("status", "phase=one, detail=(alpha,beta)", "phase=two, detail=(alpha,beta)")),
+      StateDiffCalculator.diff(before, after),
+    )
+    assertEquals(
+      "phase=one, detail=(alpha,beta)",
+      StateDiffCalculator.parseFields(before)["status"],
+    )
   }
 
 }
