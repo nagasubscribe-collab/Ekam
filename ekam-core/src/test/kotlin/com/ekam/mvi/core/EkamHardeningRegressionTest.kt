@@ -367,4 +367,43 @@ class EkamHardeningRegressionTest {
     store.close()
   }
 
+  @Test
+  fun `sequential worker continues after terminal error callback throws`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val handled = mutableListOf<Int>()
+    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "SequentialWorkerRecoveryStore",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.RunDynamic ->
+            state.withCommand(HardeningCommand.DynamicJob(intent.key, intent.policy))
+          else -> state.noChange()
+        }
+      },
+      effectHandler = object : EffectHandler<HardeningCommand, HardeningIntent> {
+        override suspend fun handle(command: HardeningCommand, emit: suspend (HardeningIntent) -> Unit) {
+          if (command is HardeningCommand.DynamicJob) {
+            handled += handled.size + 1
+            if (handled.size == 1) throw IllegalStateException("handler failed")
+          }
+        }
+
+        override fun onError(command: HardeningCommand, throwable: Throwable): HardeningIntent? {
+          throw IllegalStateException("error callback failed")
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+    )
+
+    store.dispatch(HardeningIntent.RunDynamic("ordered", ConcurrencyPolicy.Sequential))
+    store.dispatch(HardeningIntent.RunDynamic("ordered", ConcurrencyPolicy.Sequential))
+    advanceUntilIdle()
+
+    assertEquals(2, handled.size)
+    assertEquals(0, store.trackedConcurrencyKeyCount)
+    store.close()
+  }
+
 }
