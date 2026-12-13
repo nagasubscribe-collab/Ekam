@@ -182,9 +182,8 @@ class EkamAiApiTest {
       ),
     )
 
-    assertThrows(IllegalArgumentException::class.java) {
-      kotlinx.coroutines.runBlocking { assistant.run(sourceRequest) }
-    }
+    val failure = runCatching { assistant.run(sourceRequest) }.exceptionOrNull()
+    assertTrue(failure is IllegalArgumentException)
     assertFalse(providerCalled)
   }
 
