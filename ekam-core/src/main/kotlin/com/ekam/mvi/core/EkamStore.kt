@@ -12,9 +12,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
@@ -544,18 +547,33 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     }
   }
 
+  private class EventSourceCompletedException(sourceName: String) :
+    RuntimeException("Event source '$sourceName' completed; reconnecting because a retry policy is configured.")
+
   private suspend fun collectEventSourceSafely(source: EventSource<I>) {
-    try {
-      source.observe().collect { intent -> sendFromInternal(intent) }
-    } catch (ce: CancellationException) {
-      throw ce
-    } catch (t: Throwable) {
-      notifyObservers { it.onEventSourceError(name, source.name, t) }
-      val recoveryIntent = source.onError?.invoke(t)
-      if (recoveryIntent != null) {
-        dispatch(recoveryIntent)
+    val retry = source.retryPolicy
+    source.observe()
+      .onCompletion { cause ->
+        if (cause == null && retry != null) throw EventSourceCompletedException(source.name)
       }
-    }
+      // retryWhen is upstream-only: exceptions from send(intent) in the downstream collector
+      // cannot be mistaken for an upstream disconnect or cause an external event to be replayed.
+      .retryWhen { cause, retryIndex ->
+        val retryNumber = retryIndex.toInt() + 1
+        val shouldRetry = retry != null &&
+          retryNumber < retry.maxAttempts &&
+          cause !is CancellationException &&
+          retry.shouldRetry(cause)
+        if (shouldRetry) delay(retry!!.computeDelayMs(retryNumber))
+        shouldRetry
+      }
+      .catch { failure ->
+        if (failure is CancellationException) throw failure
+        notifyObservers { it.onEventSourceError(name, source.name, failure) }
+        val recoveryIntent = source.onError?.invoke(failure)
+        if (recoveryIntent != null) dispatch(recoveryIntent)
+      }
+      .collect { intent -> sendFromInternal(intent) }
   }
 
   /**
