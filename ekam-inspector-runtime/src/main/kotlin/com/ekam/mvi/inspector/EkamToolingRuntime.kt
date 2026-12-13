@@ -20,30 +20,15 @@ object EkamToolingRuntime {
   val events = buffer.events
   val droppedEventCount = buffer.droppedEventCount
 
+  private val sensitiveAssignment = Regex(
+    """(?i)\b(authorization|token|password|secret|api[_-]?key)\b\s*[:=]\s*("[^"]*"|'[^']*'|[^,\s]+)""",
+  )
   private val safeSink = RedactingToolingEventSink(
     delegate = buffer,
     redactor = ToolingTextRedactor { value ->
-      value.replace(
-        Regex("""(?i)\b(authorization|token|password|secret|api[_-]?key)\b\s*[:=]\s*("[^"]*"|'[^']*'|[^,\s]+)"""),
-        "${'
-      )
-    },
-  )
-
-  val observer: StoreObserver = EkamToolingObserver(
-    session = ToolingSession(
-      sessionId = UUID.randomUUID().toString(),
-      frameworkVersion = "1.0.0",
-      startedAtEpochMs = System.currentTimeMillis(),
-    ),
-    sink = safeSink,
-  )
-
-  /** Clears the process-local recording and its eviction counter. */
-  fun clear() = buffer.clear()
-}
-}1=[REDACTED]",
-      )
+      sensitiveAssignment.replace(value) { match ->
+        "${match.groupValues[1]}=[REDACTED]"
+      }
     },
   )
 
