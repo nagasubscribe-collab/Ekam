@@ -434,4 +434,40 @@ class EkamHardeningRegressionTest {
     store.close()
   }
 
+
+  @Test
+  fun `time travel and live intent processing preserve a serialized live head`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "SerializedTimeTravelStore",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.Append -> state.copy(log = state.log + intent.n).noChange()
+          else -> state.noChange()
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+      enableInspector = true,
+    )
+
+    store.send(HardeningIntent.Append(1))
+    store.send(HardeningIntent.Append(2))
+    val initialSnapshotIndex = store.timeTravelObserver!!.entries.value.first().index
+
+    store.timeTravelTo(initialSnapshotIndex)
+    assertTrue(store.isTimeTraveling.value)
+    assertEquals(emptyList<Int>(), store.state.value.log)
+
+    // A new live intent must first restore the latest committed live head.
+    store.send(HardeningIntent.Append(3))
+    assertEquals(listOf(1, 2, 3), store.state.value.log)
+    assertEquals(false, store.isTimeTraveling.value)
+    assertNull(store.timeTravelCursor.value)
+
+    store.close()
+  }
+
+
 }
