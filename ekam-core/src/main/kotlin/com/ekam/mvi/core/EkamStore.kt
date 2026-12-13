@@ -351,8 +351,9 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
           } catch (ce: CancellationException) {
             throw ce
           } catch (exception: Exception) {
-            // A failure in terminal error handling must not strand later FIFO commands.
-            notifyObservers { it.onUnhandledError(name, nextCommand, exception) }
+            // executeWithRetry reports terminal command failures before invoking onError().
+            // If that user callback throws, do not report the same command failure twice.
+            // Continue draining the FIFO so one broken error callback cannot strand later work.
           }
         }
       } finally {
