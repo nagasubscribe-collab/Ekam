@@ -266,7 +266,27 @@ fun <I : EkamIntent> eventSource(
   name: String,
   mode: SubscriptionMode = SubscriptionMode.WhileSubscribed(),
   onError: ((Throwable) -> I?)? = null,
-  retryPolicy: EventSourceRetryPolicy? = null,
+  provider: () -> Flow<I>,
+): EventSource<I> = eventSourceContract(name, mode, onError, null, provider)
+
+/**
+ * Creates an [EventSource] with an explicit bounded [retryPolicy].
+ *
+ * This overload preserves the original builder signature for existing positional provider arguments.
+ */
+fun <I : EkamIntent> eventSource(
+  name: String,
+  mode: SubscriptionMode = SubscriptionMode.WhileSubscribed(),
+  onError: ((Throwable) -> I?)? = null,
+  retryPolicy: EventSourceRetryPolicy,
+  provider: () -> Flow<I>,
+): EventSource<I> = eventSourceContract(name, mode, onError, retryPolicy, provider)
+
+private fun <I : EkamIntent> eventSourceContract(
+  name: String,
+  mode: SubscriptionMode,
+  onError: ((Throwable) -> I?)?,
+  retryPolicy: EventSourceRetryPolicy?,
   provider: () -> Flow<I>,
 ): EventSource<I> = object : EventSource<I> {
   override val name: String = name
