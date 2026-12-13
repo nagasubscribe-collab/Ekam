@@ -126,4 +126,70 @@ class EkamToolingProtocolTest {
     }
     assertTrue(ToolingEventKind.entries.contains(ToolingEventKind.COMMAND_CANCELLED))
   }
+  @Test
+  fun `store observer adapter correlates intents transitions and command lifecycle`() {
+    val events = mutableListOf<ToolingEventEnvelope>()
+    val observer = EkamToolingObserver(
+      session = ToolingSession("adapter-session", "1.0.0", 10L),
+      clock = EkamClock { 20L },
+      sink = ToolingEventSink { events += it },
+    )
+
+    observer.onIntentReceived("SearchStore", object : EkamIntent {
+      override fun toString(): String = "QueryChanged(android)"
+    })
+    observer.onTransition(
+      TraceEntry(
+        index = 0,
+        storeName = "SearchStore",
+        timestampMs = 21L,
+        intentSummary = "QueryChanged(android)",
+        stateSnapshot = object : EkamState {},
+        stateSummary = "SearchState",
+        diffs = listOf(StateDiffField("query", "", "android")),
+        commands = listOf("Search[Latest]"),
+        effects = emptyList(),
+        reducerDurationMicros = 15L,
+      ),
+    )
+    observer.onCommandEvent(
+      CommandTraceEvent(
+        storeName = "SearchStore",
+        timestampMs = 22L,
+        commandName = "Search",
+        policy = ConcurrencyPolicy.Latest,
+        key = "search",
+        outcome = CommandOutcome.Started,
+        commandId = "SearchStore-command-1",
+        attempt = 1,
+      ),
+    )
+
+    assertEquals(
+      listOf(
+        ToolingEventKind.INTENT_RECEIVED,
+        ToolingEventKind.TRANSITION_COMMITTED,
+        ToolingEventKind.COMMAND_STARTED,
+      ),
+      events.map { it.kind },
+    )
+    assertEquals(listOf(1L, 2L, 3L), events.map { it.sequence })
+    assertEquals(events[0].eventId, events[1].correlationId)
+    assertEquals(events[1].eventId, events[2].correlationId)
+    val command = events[2].payload as ToolingEventPayload.CommandLifecycle
+    assertEquals("SearchStore-command-1", command.commandId)
+    assertEquals(1, command.attempt)
+  }
+
+  @Test
+  fun `tooling sink failures are isolated from observer callbacks`() {
+    val observer = EkamToolingObserver(
+      session = ToolingSession("sink-failure-session", "1.0.0", 0L),
+      sink = ToolingEventSink { error("transport disconnected") },
+    )
+
+    observer.onIntentReceived("SearchStore", object : EkamIntent {})
+    assertTrue(true)
+  }
+
 }
