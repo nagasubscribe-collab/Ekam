@@ -588,9 +588,12 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     synchronized(stateMutationLock) {
       val entries = timeTravelObserver?.entries?.value ?: return
       val target = entries.firstOrNull { it.index == traceIndex } ?: return
+      // Snapshot first so a throwing application copier cannot leave time-travel flags
+      // claiming that the store moved when the visible state was never restored.
+      val restoredState = stateSnapshotter(target.stateSnapshot as S)
       _isTimeTraveling.value = true
       _timeTravelCursor.value = traceIndex
-      _state.value = stateSnapshotter(target.stateSnapshot as S)
+      _state.value = restoredState
     }
   }
 
