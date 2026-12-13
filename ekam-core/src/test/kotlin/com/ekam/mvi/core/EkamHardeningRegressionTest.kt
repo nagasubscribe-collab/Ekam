@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -27,10 +28,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.Job
 
 @OptIn(ExperimentalCoroutinesApi::class, EkamExperimentalApi::class)
@@ -54,6 +53,7 @@ class EkamHardeningRegressionTest {
     data class RunDynamic(val key: String, val policy: ConcurrencyPolicy) : HardeningIntent
     data object DynamicDone : HardeningIntent
     data class RunRecoverableCall(val recoverable: Boolean) : HardeningIntent
+    data object RunProgrammingFailure : HardeningIntent
     data class SetStatus(val value: String) : HardeningIntent
   }
 
