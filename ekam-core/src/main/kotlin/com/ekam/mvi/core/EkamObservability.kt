@@ -453,7 +453,8 @@ class TimeTravelObserver(
         }
       }
     }
-  }}
+  }
+}
 
 /**
  * Control handle registered by an active [EkamStore] with [EkamInspectorRegistry] so the in-app
