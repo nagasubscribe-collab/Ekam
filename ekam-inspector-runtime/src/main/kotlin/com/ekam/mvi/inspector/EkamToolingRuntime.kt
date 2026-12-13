@@ -25,7 +25,24 @@ object EkamToolingRuntime {
     redactor = ToolingTextRedactor { value ->
       value.replace(
         Regex("""(?i)\b(authorization|token|password|secret|api[_-]?key)\b\s*[:=]\s*("[^"]*"|'[^']*'|[^,\s]+)"""),
-        "$1=[REDACTED]",
+        "${'
+      )
+    },
+  )
+
+  val observer: StoreObserver = EkamToolingObserver(
+    session = ToolingSession(
+      sessionId = UUID.randomUUID().toString(),
+      frameworkVersion = "1.0.0",
+      startedAtEpochMs = System.currentTimeMillis(),
+    ),
+    sink = safeSink,
+  )
+
+  /** Clears the process-local recording and its eviction counter. */
+  fun clear() = buffer.clear()
+}
+}1=[REDACTED]",
       )
     },
   )
