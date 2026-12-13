@@ -879,6 +879,12 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
       }
     }
     storeScope.cancel()
+    // Include commands that were queued but never entered executeWithRetry; active coroutines
+    // may report cancellation concurrently, so the per-command terminal guard prevents duplicates.
+    activeCommands.values.toList().forEach { scheduled ->
+      notifyCommandTerminal(scheduled, CommandOutcome.Cancelled, detail = "Store closed")
+    }
+    activeCommands.clear()
     intentChannel.close()
     while (true) {
       val pending = intentChannel.tryReceive().getOrNull() ?: break
