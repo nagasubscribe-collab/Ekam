@@ -23,7 +23,10 @@ import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Core unidirectional MVI state container powering Ekam MVI 1.0.
@@ -87,6 +90,20 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   private data class QueuedIntent<I : EkamIntent>(
     val intent: I,
     val ack: CompletableDeferred<Unit>? = null,
+  )
+
+  private class ScheduledCommand<C : EkamCommand>(
+    val id: String,
+    val command: C,
+  ) {
+    val terminalReported = AtomicBoolean(false)
+    @Volatile var currentAttempt: Int? = null
+    @Volatile var attemptStartedAtNanos: Long? = null
+  }
+
+  private data class ActiveLatestCommand<C : EkamCommand>(
+    val scheduled: ScheduledCommand<C>,
+    val job: Job,
   )
 
   private val storeScope = CoroutineScope(
@@ -162,10 +179,13 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   }
 
   // Per-key concurrency coordination structures (all auto-evict completed dynamic keys)
-  private val latestJobs = ConcurrentHashMap<String, Job>()
+  private val commandIdCounter = AtomicLong(0L)
+  private val storeInstanceId = UUID.randomUUID().toString()
+  private val activeCommands = ConcurrentHashMap<String, ScheduledCommand<C>>()
+  private val latestJobs = ConcurrentHashMap<String, ActiveLatestCommand<C>>()
   private val activeDropKeys = ConcurrentHashMap.newKeySet<String>()
   private val sequentialLock = Any()
-  private val sequentialQueues = HashMap<String, ArrayDeque<C>>()
+  private val sequentialQueues = HashMap<String, ArrayDeque<ScheduledCommand<C>>>()
   private val childClosablesLock = Any()
   private val childClosables = mutableListOf<() -> Unit>()
   private var closed = false
