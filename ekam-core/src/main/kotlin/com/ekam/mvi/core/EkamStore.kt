@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 
@@ -83,6 +84,9 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]),
   )
 
+  @Volatile
+  private var isClosed: Boolean = false
+
   private val intentChannel = Channel<QueuedIntent<I>>(Channel.UNLIMITED)
   private val _state = MutableStateFlow(initialState)
 
@@ -121,8 +125,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   /** Attached [StrictModeValidator] when `enableStrictMode = true`, or `null` when disabled. */
   val strictModeValidator: StrictModeValidator? = if (enableStrictMode) {
     StrictModeValidator(enabled = true, clock = clock) { warning ->
-      timeTravelObserver?.onStrictModeWarning(warning)
-      allObservers.forEach { it.onStrictModeWarning(warning) }
+      notifyObservers { it.onStrictModeWarning(warning) }
     }
   } else {
     null
@@ -211,6 +214,9 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
    * @param intent Action or event to reduce.
    */
   suspend fun send(intent: I) {
+    if (isClosed) {
+      throw IllegalStateException("EkamStore '$name' is closed; intent was not accepted.")
+    }
     val ack = CompletableDeferred<Unit>()
     val queued = intentChannel.trySend(QueuedIntent(intent, ack))
     if (queued.isFailure) {
@@ -219,13 +225,34 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     ack.await()
   }
 
+  /**
+   * Internal suspending dispatch used by in-flight commands, [EventSource] collectors, and
+   * connected child stores. Converts shutdown races into [CancellationException] so normal
+   * store closure never triggers spurious [RetryPolicy] retries or false error reports.
+   */
+  private suspend fun sendFromInternal(intent: I) {
+    if (isClosed || !storeScope.isActive) {
+      throw CancellationException("EkamStore '$name' is closed.")
+    }
+    try {
+      send(intent)
+    } catch (ise: IllegalStateException) {
+      if (isClosed || !storeScope.isActive) {
+        throw CancellationException("EkamStore '$name' closed while processing internal intent.").apply {
+          initCause(ise)
+        }
+      }
+      throw ise
+    }
+  }
+
   private fun processIntentSerialized(intent: I) {
     if (_isTimeTraveling.value) {
       // Automatically resume live head before processing a new live user intent
       resumeLive()
     }
 
-    allObservers.forEach { it.onIntentReceived(name, intent) }
+    notifyObservers { it.onIntentReceived(name, intent) }
 
     val previous = _state.value
     val startNanos = System.nanoTime()
@@ -257,7 +284,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
         effects = transition.effects.map { it.toString() },
         reducerDurationMicros = durationMicros,
       )
-      allObservers.forEach { it.onTransition(trace) }
+      notifyObservers { it.onTransition(trace) }
     }
 
     transition.effects.forEach { effect ->
@@ -269,8 +296,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
           message = "EkamStrictMode: Effect buffer full in '$name'; dropped ${effect::class.simpleName}.",
           fixHint = "Collect effects via store.CollectEffects or represent persistent prompts in EkamState.",
         )
-        timeTravelObserver?.onStrictModeWarning(warning)
-        allObservers.forEach { it.onStrictModeWarning(warning) }
+        notifyObservers { it.onStrictModeWarning(warning) }
       }
     }
 
@@ -365,12 +391,29 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     while (attempt <= maxAttempts) {
       try {
         effectHandler.handle(command) { resultIntent ->
-          send(resultIntent)
+          try {
+            sendFromInternal(resultIntent)
+          } catch (ce: CancellationException) {
+            throw ce
+          } catch (t: Throwable) {
+            throw ResultIntentProcessingException(t)
+          }
         }
         notifyCommandEvent(cmdName, command.concurrencyPolicy, command.concurrencyKey, CommandOutcome.Executed)
         return
       } catch (ce: CancellationException) {
         throw ce
+      } catch (resultFailure: ResultIntentProcessingException) {
+        val cause = resultFailure.cause ?: resultFailure
+        notifyCommandEvent(
+          cmdName,
+          command.concurrencyPolicy,
+          command.concurrencyKey,
+          CommandOutcome.Failed,
+          "Result intent processing failed: " + (cause.message ?: cause::class.simpleName.orEmpty()),
+        )
+        notifyObservers { it.onUnhandledError(name, command, cause) }
+        return
       } catch (t: Throwable) {
         val canRetry = retry != null && attempt < maxAttempts && retry.shouldRetry(t)
         if (canRetry) {
@@ -393,13 +436,32 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
             CommandOutcome.Failed,
             t.message ?: t::class.simpleName.orEmpty(),
           )
-          allObservers.forEach { it.onUnhandledError(name, command, t) }
+          notifyObservers { it.onUnhandledError(name, command, t) }
           val recoveryIntent = effectHandler.onError(command, t)
           if (recoveryIntent != null) {
-            send(recoveryIntent)
+            sendFromInternal(recoveryIntent)
           }
           return
         }
+      }
+    }
+  }
+
+  private class ResultIntentProcessingException(cause: Throwable) :
+    RuntimeException("Failed to process an intent emitted by an effect handler.", cause)
+
+  /**
+   * Diagnostic observers must not interrupt state reduction or command lifecycle.
+   * Catch ordinary callback exceptions while allowing cancellation and JVM Errors to propagate.
+   */
+  private inline fun notifyObservers(callback: (StoreObserver) -> Unit) {
+    allObservers.forEach { observer ->
+      try {
+        callback(observer)
+      } catch (cancellation: CancellationException) {
+        throw cancellation
+      } catch (_: Exception) {
+        // Ordinary observer failures are isolated from the store's core execution path.
       }
     }
   }
@@ -421,7 +483,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
       outcome = outcome,
       detail = detail,
     )
-    allObservers.forEach { it.onCommandEvent(event) }
+    notifyObservers { it.onCommandEvent(event) }
   }
 
   private fun startEventSources() {
@@ -465,11 +527,11 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
 
   private suspend fun collectEventSourceSafely(source: EventSource<I>) {
     try {
-      source.observe().collect { intent -> send(intent) }
+      source.observe().collect { intent -> sendFromInternal(intent) }
     } catch (ce: CancellationException) {
       throw ce
     } catch (t: Throwable) {
-      allObservers.forEach { it.onEventSourceError(name, source.name, t) }
+      notifyObservers { it.onEventSourceError(name, source.name, t) }
       val recoveryIntent = source.onError?.invoke(t)
       if (recoveryIntent != null) {
         dispatch(recoveryIntent)
@@ -495,12 +557,12 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   ) {
     val stateJob = storeScope.launch {
       child.state.collect { childState ->
-        mapStateToParentIntent(childState)?.let { send(it) }
+        mapStateToParentIntent(childState)?.let { sendFromInternal(it) }
       }
     }
     val effectJob = storeScope.launch {
       child.effects.collect { childEffect ->
-        mapEffectToParentIntent(childEffect)?.let { send(it) }
+        mapEffectToParentIntent(childEffect)?.let { sendFromInternal(it) }
       }
     }
     childClosables += {
@@ -541,15 +603,22 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
    * resources, and performs instance-safe unregistration from [EkamInspectorRegistry].
    */
   open fun close() {
+    isClosed = true
     childClosables.forEach { it() }
     childClosables.clear()
+    storeScope.cancel()
     intentChannel.close()
+    while (true) {
+      val pending = intentChannel.tryReceive().getOrNull() ?: break
+      pending.ack?.completeExceptionally(
+        IllegalStateException("EkamStore '$name' closed before the intent was processed."),
+      )
+    }
     synchronized(sequentialLock) {
       sequentialQueues.clear()
     }
     latestJobs.clear()
     activeDropKeys.clear()
     inspectorHandle?.let { EkamInspectorRegistry.unregister(it) }
-    storeScope.cancel()
   }
 }
