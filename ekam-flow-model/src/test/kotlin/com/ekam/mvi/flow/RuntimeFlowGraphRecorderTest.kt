@@ -1,5 +1,6 @@
 package com.ekam.mvi.flow
 
+import com.ekam.mvi.core.EkamExperimentalApi
 import com.ekam.mvi.core.EkamToolingProtocol
 import com.ekam.mvi.core.ToolingEventKind
 import com.ekam.mvi.core.ToolingEventPayload
@@ -9,6 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(EkamExperimentalApi::class)
 class RuntimeFlowGraphRecorderTest {
   @Test
   fun `runtime events create intent transition and command relationships`() {
