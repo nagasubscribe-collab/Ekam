@@ -61,4 +61,4 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          find . -path '*/build/test-results/*/TEST-*.xml' -type f -print -exec cat {} \\;
+          find . -path '*/build/test-results/*/TEST-*.xml' -type f -print -exec cat {} +
