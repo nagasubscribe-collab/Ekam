@@ -1,6 +1,7 @@
 package com.ekam.mvi.feature.roastops
 
 import com.ekam.mvi.core.EffectHandler
+import com.ekam.mvi.core.EkamRuntimeConfig
 import com.ekam.mvi.core.EkamError
 import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.EkamResult
@@ -23,6 +24,7 @@ import com.ekam.mvi.platform.EkamPlatform
 import com.ekam.mvi.platform.EkamWorkRequest
 import com.ekam.mvi.platform.OnDevicePromptRequest
 import com.ekam.mvi.platform.ReviewPromptResult
+import com.ekam.mvi.inspector.EkamToolingRuntime
 import com.ekam.mvi.platform.createAppUpdateChildStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -433,7 +435,8 @@ class RoastOpsStoreHolder(
           }
         },
       ),
-      observers = platform.defaultObservers(),
+      observers = platform.defaultObservers() +
+        if (EkamRuntimeConfig.enableInspectorByDefault) listOf(EkamToolingRuntime.observer) else emptyList(),
     ).also { parent ->
       parent.connectChild(
         child = filterChildStore,
