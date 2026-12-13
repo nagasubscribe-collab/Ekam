@@ -55,20 +55,22 @@ data class FlowEdge(
  * Immutable graph for one feature or store. Cycles are valid because state-driven flows are
  * naturally cyclic. Static possibilities and runtime observations retain separate provenance.
  */
-data class FlowGraph(
+class FlowGraph(
   val graphId: String,
-  val nodes: List<FlowNode>,
-  val edges: List<FlowEdge>,
+  nodes: List<FlowNode>,
+  edges: List<FlowEdge>,
 ) {
+  val nodes: List<FlowNode> = nodes.toList()
+  val edges: List<FlowEdge> = edges.toList()
   private val nodeIndex: Map<String, FlowNode>
 
   init {
     require(graphId.isNotBlank()) { "graphId must not be blank" }
-    require(nodes.map { it.id }.distinct().size == nodes.size) {
+    require(this.nodes.map { it.id }.distinct().size == this.nodes.size) {
       "node ids must be unique within a graph"
     }
-    nodeIndex = nodes.associateBy { it.id }
-    edges.forEach { edge ->
+    nodeIndex = this.nodes.associateBy { it.id }
+    this.edges.forEach { edge ->
       require(edge.fromId in nodeIndex) { "edge source '${edge.fromId}' does not exist" }
       require(edge.toId in nodeIndex) { "edge target '${edge.toId}' does not exist" }
     }
