@@ -88,7 +88,6 @@ class RuntimeFlowGraphRecorder(
             ?.let(eventNodeIds::get)
             ?.let { transitionNodeId ->
               addRuntimeEdge(transitionNodeId, nodeId, "schedules command")
-              eventNodeIds.remove(event.correlationId)
             }
         }
       }

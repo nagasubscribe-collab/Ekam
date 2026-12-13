@@ -5,3 +5,9 @@ plugins {
 android {
   namespace = "com.ekam.mvi.feature.inspector"
 }
+
+dependencies {
+  implementation(projects.ekamCore)
+  implementation(projects.ekamFlowModel)
+  implementation(projects.ekamInspectorRuntime)
+}
