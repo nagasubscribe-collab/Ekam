@@ -182,9 +182,8 @@ class EkamStoreCoreTest {
   }
 
   @Test
-  fun `RetryPolicy retries transient failures and onError shields crashes`() {
-    val dispatcher = StandardTestDispatcher()
-    runTest(dispatcher) {
+  fun `RetryPolicy retries transient failures and onError shields crashes`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
       var attempts = 0
       val handler = object : EffectHandler<TestCommand, TestIntent> {
         override suspend fun handle(command: TestCommand, emit: suspend (TestIntent) -> Unit) {
@@ -229,7 +228,6 @@ class EkamStoreCoreTest {
 
       effectJob.cancel()
       store.close()
-    }
   }
 
   @Test
