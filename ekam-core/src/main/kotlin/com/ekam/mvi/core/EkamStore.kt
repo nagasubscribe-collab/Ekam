@@ -362,43 +362,64 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   }
 
   private fun scheduleCommandWhileOpen(command: C) {
-    val key = command.concurrencyKey
-    val cmdName = command::class.simpleName ?: "Command"
-    notifyCommandEvent(cmdName, command.concurrencyPolicy, key, CommandOutcome.Scheduled)
+    val scheduled = ScheduledCommand(
+      id = "$storeInstanceId-${commandIdCounter.incrementAndGet()}",
+      command = command,
+    )
+    activeCommands[scheduled.id] = scheduled
+    notifyCommandEvent(scheduled, CommandOutcome.Scheduled)
     // Observers are synchronous and may re-enter close() on this same thread.
-    if (closed) return
+    if (isClosed) {
+      notifyCommandTerminal(scheduled, CommandOutcome.Cancelled, detail = "Store closed before command started")
+      return
+    }
 
+    val key = command.concurrencyKey
     when (command.concurrencyPolicy) {
       ConcurrencyPolicy.Concurrent -> {
         storeScope.launch(dispatchers.default) {
-          executeWithRetry(command)
+          executeWithRetry(scheduled)
         }
       }
 
       ConcurrencyPolicy.Latest -> {
-        val previousJob = latestJobs[key]
-        if (previousJob != null && previousJob.isActive) {
-          previousJob.cancel(CancellationException("Superseded by newer Latest command ($cmdName)"))
-          notifyCommandEvent(cmdName, ConcurrencyPolicy.Latest, key, CommandOutcome.CancelledByLatest, "Cancelled prior in-flight job")
-          if (closed) return
+        val previous = latestJobs[key]
+        if (previous != null && previous.job.isActive) {
+          notifyCommandTerminal(
+            previous.scheduled,
+            CommandOutcome.CancelledByLatest,
+            detail = "Superseded by newer Latest command",
+          )
+          previous.job.cancel(CancellationException("Superseded by newer Latest command"))
+          if (isClosed) {
+            notifyCommandTerminal(scheduled, CommandOutcome.Cancelled, detail = "Store closed before command started")
+            return
+          }
+        } else if (previous != null) {
+          latestJobs.remove(key, previous)
         }
         val newJob = storeScope.launch(dispatchers.default) {
-          executeWithRetry(command)
+          executeWithRetry(scheduled)
         }
-        latestJobs[key] = newJob
+        val active = ActiveLatestCommand(scheduled, newJob)
+        latestJobs[key] = active
         newJob.invokeOnCompletion {
-          latestJobs.remove(key, newJob)
+          latestJobs.remove(key, active)
         }
       }
 
       ConcurrencyPolicy.Drop -> {
         if (!activeDropKeys.add(key)) {
-          notifyCommandEvent(cmdName, ConcurrencyPolicy.Drop, key, CommandOutcome.DroppedWhileBusy, "Ignored while '$key' is busy")
+          notifyCommandTerminal(
+            scheduled,
+            CommandOutcome.DroppedWhileBusy,
+            detail = "Ignored while '$key' is busy",
+          )
           return
         }
         storeScope.launch(dispatchers.default) {
           try {
-            executeWithRetry(command)
+            executeWithRetry(scheduled)
           } finally {
             activeDropKeys.remove(key)
           }
@@ -407,20 +428,32 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
 
       ConcurrencyPolicy.Sequential -> {
         val workerQueue = synchronized(sequentialLock) {
-          val existing = sequentialQueues[key]
-          if (existing != null) {
-            existing.addLast(command)
+          if (isClosed) {
             null
           } else {
-            ArrayDeque<C>().apply { addLast(command) }.also { sequentialQueues[key] = it }
+            val existing = sequentialQueues[key]
+            if (existing != null) {
+              existing.addLast(scheduled)
+              null
+            } else {
+              ArrayDeque<ScheduledCommand<C>>().apply { addLast(scheduled) }
+                .also { sequentialQueues[key] = it }
+            }
           }
         }
-        if (workerQueue != null) startSequentialWorker(key, workerQueue)
+        if (isClosed) {
+          notifyCommandTerminal(scheduled, CommandOutcome.Cancelled, detail = "Store closed before command started")
+        } else if (workerQueue != null) {
+          startSequentialWorker(key, workerQueue)
+        }
       }
     }
   }
 
-  private fun startSequentialWorker(key: String, workerQueue: ArrayDeque<C>) {
+  private fun startSequentialWorker(
+    key: String,
+    workerQueue: ArrayDeque<ScheduledCommand<C>>,
+  ) {
     storeScope.launch(dispatchers.default) {
       try {
         while (true) {
