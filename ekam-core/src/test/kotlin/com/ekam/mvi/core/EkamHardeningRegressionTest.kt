@@ -728,4 +728,28 @@ class EkamHardeningRegressionTest {
     assertEquals(special, diff.getString("before"))
     assertEquals(special, diff.getString("after"))
   }
+
+  @Test
+  fun `connecting child after parent close immediately closes child`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    fun newStore(storeName: String) = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = storeName,
+      initialState = HardeningState(),
+      reducer = { state, _ -> state.noChange() },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+    )
+
+    val parent = newStore("ClosedParent")
+    val child = newStore("LateChild")
+    parent.close()
+    parent.close()
+
+    parent.connectChild(child, mapStateToParentIntent = { null })
+
+    val failure = runCatching { child.send(HardeningIntent.NoOp) }.exceptionOrNull()
+    assertTrue(failure is IllegalStateException)
+    child.close()
+  }
+
 }
