@@ -574,7 +574,10 @@ class EkamHardeningRegressionTest {
             emit(HardeningIntent.Append(1))
             throw IllegalStateException("temporary disconnect")
           }
-          else -> emit(HardeningIntent.Append(2))
+          else -> {
+            emit(HardeningIntent.Append(2))
+            kotlinx.coroutines.awaitCancellation()
+          }
         }
       }
     }
