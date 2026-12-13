@@ -56,3 +56,9 @@ jobs:
             :ekam-android:testDebugUnitTest \
             :ekam-testing:testDebugUnitTest \
             :app:testDebugUnitTest
+
+      - name: Print test reports on failure
+        if: failure()
+        shell: bash
+        run: |
+          find . -path '*/build/test-results/*/TEST-*.xml' -type f -print -exec cat {} \\;
