@@ -195,12 +195,6 @@ sealed interface SubscriptionMode {
 }
 
 /**
- * Reactive external stream (database `Flow`, connectivity monitor, feature flags, A/B experiments,
- * WebSocket) that continuously feeds typed [EkamIntent]s into an [EkamStore].
- *
- * @param I [EkamIntent] type emitted into the store.
- */
-/**
  * Bounded retry configuration for reconnecting an [EventSource] after an upstream failure.
  *
  * [maxAttempts] includes the initial collection attempt. A policy is opt-in; without one,
