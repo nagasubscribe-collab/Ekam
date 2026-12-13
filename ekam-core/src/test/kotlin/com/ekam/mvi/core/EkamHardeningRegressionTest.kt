@@ -1036,7 +1036,7 @@ class EkamHardeningRegressionTest {
 
     secondSubscriber.cancelAndJoin()
     runCurrent() // Process the subscription-count drop before starting the stop timeout.
-    advanceTimeBy(100L)
+    advanceTimeBy(101L)
     runCurrent()
     assertEquals(1, stops.get())
 
