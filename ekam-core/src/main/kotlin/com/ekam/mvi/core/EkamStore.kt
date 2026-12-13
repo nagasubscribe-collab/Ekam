@@ -365,12 +365,31 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     while (attempt <= maxAttempts) {
       try {
         effectHandler.handle(command) { resultIntent ->
-          send(resultIntent)
+          try {
+            send(resultIntent)
+          } catch (ce: CancellationException) {
+            throw ce
+          } catch (t: Throwable) {
+            // The external operation has already produced this result. A failure while reducing
+            // the result intent must not cause the external operation itself to be retried.
+            throw ResultIntentProcessingException(t)
+          }
         }
         notifyCommandEvent(cmdName, command.concurrencyPolicy, command.concurrencyKey, CommandOutcome.Executed)
         return
       } catch (ce: CancellationException) {
         throw ce
+      } catch (processingFailure: ResultIntentProcessingException) {
+        val cause = processingFailure.cause ?: processingFailure
+        notifyCommandEvent(
+          cmdName,
+          command.concurrencyPolicy,
+          command.concurrencyKey,
+          CommandOutcome.Failed,
+          "Result intent processing failed: " + (cause.message ?: cause::class.simpleName.orEmpty()),
+        )
+        allObservers.forEach { it.onUnhandledError(name, command, cause) }
+        return
       } catch (t: Throwable) {
         val canRetry = retry != null && attempt < maxAttempts && retry.shouldRetry(t)
         if (canRetry) {
@@ -403,6 +422,9 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
       }
     }
   }
+
+  private class ResultIntentProcessingException(cause: Throwable) :
+    RuntimeException("Failed to process an intent emitted by an effect handler.", cause)
 
   private fun notifyCommandEvent(
     commandName: String,
