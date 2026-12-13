@@ -62,7 +62,12 @@ class EkamStoreCoreTest {
     data object FlakyJob : TestCommand {
       override val concurrencyKey = "flaky"
       override val concurrencyPolicy = ConcurrencyPolicy.Concurrent
-      override val retryPolicy = RetryPolicy(maxAttempts = 3, initialDelayMs = 50L, backoffMultiplier = 2.0)
+      override val retryPolicy = RetryPolicy(
+        maxAttempts = 3,
+        initialDelayMs = 50L,
+        backoffMultiplier = 2.0,
+        shouldRetry = { it is IllegalStateException },
+      )
     }
     data object BoomJob : TestCommand {
       override val concurrencyKey = "boom"
