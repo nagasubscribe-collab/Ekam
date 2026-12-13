@@ -13,3 +13,8 @@
 # Optional ML Kit GenAI / AICore classes may be excluded by consumers who swap EkamOnDeviceAi.
 -dontwarn com.google.mlkit.genai.prompt.**
 -dontwarn com.google.mlkit.genai.common.**
+
+# OkHttp 4.x references optional JVM TLS providers that do not exist on Android.
+-dontwarn org.bouncycastle.jsse.**
+-dontwarn org.conscrypt.**
+-dontwarn org.openjsse.**
