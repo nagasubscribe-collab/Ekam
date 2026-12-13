@@ -53,7 +53,7 @@ class EkamMavenPublishConventionPlugin : Plugin<Project> {
       val githubPackagesUrl = providers.environmentVariable("EKAM_GITHUB_PACKAGES_URL")
         .orNull
         ?.takeIf { it.isNotBlank() }
-        ?: "https://maven.pkg.github.com/nagasubscribe-collab/Ekam"
+        ?: "https://maven.pkg.github.com/nagasubscribe-collab/ekam"
       val githubUser = providers.environmentVariable("GITHUB_ACTOR")
         .orElse(providers.environmentVariable("GPR_USER"))
         .orElse(providers.gradleProperty("gpr.user"))
@@ -72,13 +72,21 @@ class EkamMavenPublishConventionPlugin : Plugin<Project> {
       val signingKey = providers.environmentVariable("SIGNING_KEY")
         .orElse(providers.gradleProperty("signingKey"))
         .orNull
+        ?.replace("\r\n", "\n")
         ?.replace("\\n", "\n")
+        ?.trim()
       val signingKeyId = providers.environmentVariable("SIGNING_KEY_ID")
         .orElse(providers.gradleProperty("signingKeyId"))
         .orNull
+        ?.trim()
+        ?.removePrefix("0x")
+        ?.removePrefix("0X")
+        ?.takeIf { it.isNotBlank() }
+        ?.takeLast(8)
       val signingPassword = providers.environmentVariable("SIGNING_PASSWORD")
         .orElse(providers.gradleProperty("signingPassword"))
         .orNull
+        ?.trimEnd('\r', '\n')
 
       val configureReposAndSigning: () -> Unit = {
         extensions.configure<PublishingExtension> {

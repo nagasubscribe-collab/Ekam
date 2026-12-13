@@ -80,7 +80,7 @@ GitHub's built-in `GITHUB_TOKEN` (with `packages: write`) authenticates publishi
 Optional environment variable / Gradle property overrides:
 - `EKAM_PUBLISH_GROUP` — override default `com.ekam.mvi` group (e.g. `io.github.nagasubscribe-collab` when publishing to Maven Central later)
 - `EKAM_PUBLISH_VERSION` — override default version from `gradle/libs.versions.toml`
-- `EKAM_GITHUB_PACKAGES_URL` — override default `https://maven.pkg.github.com/nagasubscribe-collab/Ekam`
+- `EKAM_GITHUB_PACKAGES_URL` — override default `https://maven.pkg.github.com/nagasubscribe-collab/ekam`
 
 ---
 
@@ -115,7 +115,7 @@ dependencyResolutionManagement {
     mavenCentral()
     maven {
       name = "GitHubPackages"
-      url = uri("https://maven.pkg.github.com/nagasubscribe-collab/Ekam")
+      url = uri("https://maven.pkg.github.com/nagasubscribe-collab/ekam")
       credentials {
         username = providers.gradleProperty("gpr.user")
           .orElse(providers.environmentVariable("GITHUB_ACTOR")).orNull
