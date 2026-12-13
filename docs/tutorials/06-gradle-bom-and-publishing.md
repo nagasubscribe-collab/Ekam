@@ -136,11 +136,11 @@ Then in any module's `build.gradle.kts`:
 
 ```kotlin
 dependencies {
-  implementation(platform(ekam.bom))
-  implementation(ekam.core)
-  implementation(ekam.platform)
-  implementation(ekam.android)
-  testImplementation(ekam.testing)
+  implementation(platform(ekam.ekam.bom))
+  implementation(ekam.ekam.core)
+  implementation(ekam.ekam.platform)
+  implementation(ekam.ekam.android)
+  testImplementation(ekam.ekam.testing)
 }
 ```
 
