@@ -125,4 +125,25 @@ class EkamAiApiTest {
     val passed = EkamAiValidationReport(emptyList(), compilationAttempted = true, testsAttempted = true)
     assertTrue(passed.isValidated)
   }
+  @Test
+  fun `prompt catalog is versioned and refuses unknown framework versions`() {
+    val template = checkNotNull(
+      EkamAiPromptCatalog.templateFor(EkamAiTask.CONCURRENCY_ANALYSIS, "1.0.0"),
+    )
+    assertTrue(template.templateId.contains("1.0.0"))
+    assertTrue(template.systemInstructions.contains("Do not invent"))
+    assertTrue(template.systemInstructions.contains("ConcurrencyPolicy"))
+    assertTrue(template.expectedArtifacts.isEmpty())
+    assertThrows(IllegalArgumentException::class.java) {
+      EkamAiRequest(
+        requestId = "bad-version",
+        task = EkamAiTask.REDUCER,
+        frameworkVersion = "9.9.9",
+        prompt = "Generate reducer",
+      ).also {
+        assertTrue(EkamAiPromptCatalog.templateFor(it.task, it.frameworkVersion) == null)
+      }
+    }
+  }
+
 }
