@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.launch
@@ -516,9 +517,15 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     }
   }
 
+  private class EventSourceCompletedException(sourceName: String) :
+    RuntimeException("Event source '$sourceName' completed; reconnecting because a retry policy is configured.")
+
   private suspend fun collectEventSourceSafely(source: EventSource<I>) {
     val retry = source.retryPolicy
     source.observe()
+      .onCompletion { cause ->
+        if (cause == null && retry != null) throw EventSourceCompletedException(source.name)
+      }
       // retryWhen is upstream-only: exceptions from send(intent) in the downstream collector
       // cannot be mistaken for an upstream disconnect or cause an external event to be replayed.
       .retryWhen { cause, retryIndex ->
