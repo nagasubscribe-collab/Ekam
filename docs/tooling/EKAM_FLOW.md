@@ -25,14 +25,14 @@ The runtime recorder emits only `RUNTIME_OBSERVED` edges. It does not infer poss
 - Command scheduled -> command node; if its correlation ID resolves to a recorded transition, add a transition-to-command edge.
 - Later command lifecycle events update the same command node with outcome, attempt, duration, policy, and concurrency key.
 
-The recorder retains at most `maxNodes` graph nodes (default 500) and removes edges and pending correlation references when nodes are evicted. It consumes the same session-scoped sequence and correlation IDs emitted by `EkamToolingObserver`.
+The recorder retains at most `maxNodes` graph nodes (default 500) and removes edges and pending correlation references when nodes are evicted.
 
 ## Not yet implemented
 
 - Kotlin PSI / Analysis API source scanning.
 - Reducer branch and command/effect handler static relationships.
 - Source navigation integration.
-- Compose graph renderer and runtime overlay UI.
+- Static-analysis graph renderer and source navigation for source-analysis edges.
 - Architecture-versus-runtime comparison and branch coverage hints.
 
 Static analysis will be implemented separately from the runtime recorder. It must report unsupported constructs rather than guess.

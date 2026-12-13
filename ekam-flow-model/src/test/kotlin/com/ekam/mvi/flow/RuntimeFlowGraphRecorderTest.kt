@@ -49,6 +49,19 @@ class RuntimeFlowGraphRecorderTest {
         outcome = "Scheduled",
       ),
     )
+    val secondScheduled = sequencer.next(
+      storeId = "SearchStore",
+      kind = ToolingEventKind.COMMAND_SCHEDULED,
+      occurredAtEpochMs = 3L,
+      correlationId = transition.eventId,
+      payload = ToolingEventPayload.CommandLifecycle(
+        commandId = "SearchStore-command-2",
+        commandType = "LoadSuggestions",
+        policy = "Concurrent",
+        concurrencyKey = "suggestions",
+        outcome = "Scheduled",
+      ),
+    )
     val completed = sequencer.next(
       storeId = "SearchStore",
       kind = ToolingEventKind.COMMAND_COMPLETED,
@@ -64,15 +77,15 @@ class RuntimeFlowGraphRecorderTest {
       ),
     )
 
-    listOf(intent, transition, scheduled, completed).forEach(recorder::record)
+    listOf(intent, transition, scheduled, secondScheduled, completed).forEach(recorder::record)
     val graph = recorder.snapshot()
 
-    assertEquals(3, graph.nodes.size)
-    assertEquals(2, graph.edges.size)
+    assertEquals(4, graph.nodes.size)
+    assertEquals(3, graph.edges.size)
     assertTrue(graph.edges.all { it.evidence == FlowEdgeEvidence.RUNTIME_OBSERVED })
     assertEquals("Executed", graph.node("command:SearchStore-command-1")?.metadata?.get("outcome"))
     assertEquals("120", graph.node("command:SearchStore-command-1")?.metadata?.get("durationMillis"))
-    assertEquals(1, graph.edges.count { it.relationship == "schedules command" })
+    assertEquals(2, graph.edges.count { it.relationship == "schedules command" })
   }
 
   @Test
