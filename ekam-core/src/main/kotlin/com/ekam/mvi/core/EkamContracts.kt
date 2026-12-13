@@ -104,6 +104,10 @@ enum class ConcurrencyPolicy {
  * `recoverable = true`. Other exceptions (including programming errors) are not retried unless
  * an application supplies a custom [shouldRetry] predicate.
  *
+ * Migration note: applications that previously retried transport exceptions by default must
+ * now provide a custom predicate (for example, retrying selected `IOException` or timeout types).
+ * Keep the predicate narrow so non-idempotent commands are not repeated accidentally.
+ *
  * @property maxAttempts Total execution attempts including the initial attempt (must be `>= 1`).
  * @property initialDelayMs Delay in milliseconds before the first retry (must be `>= 0`).
  * @property backoffMultiplier Multiplier applied to the delay after each failed attempt (must be `>= 1.0`).
