@@ -221,15 +221,16 @@ class StrictModeValidator(
     val found = mutableListOf<StrictModeWarning>()
     val fields = runCatching { state::class.java.declaredFields }.getOrDefault(emptyArray())
     for (field in fields) {
+      if (field.isSynthetic || java.lang.reflect.Modifier.isStatic(field.modifiers)) continue
       runCatching {
         field.isAccessible = true
         val value = field.get(state) ?: return@runCatching
-        val cls = value::class.java.name
-        val isSuspiciousMutable =
-          cls.startsWith("java.util.ArrayList") && field.type.name.contains("Mutable") ||
-            value is MutableCollection<*> && isMutableArrayOrSetExposed(field.type) ||
-            value is MutableMap<*, *> && isMutableMapExposed(field.type)
+        val isSuspiciousMutable = isKnownMutableCollection(value) ||
+          value.javaClass.isArray ||
+          value is MutableCollection<*> && isMutableArrayOrSetExposed(field.type) ||
+          value is MutableMap<*, *> && isMutableMapExposed(field.type)
         if (isSuspiciousMutable) {
+          val cls = value::class.java.name
           found += StrictModeWarning(
             storeName = storeName,
             timestampMs = clock.nowEpochMillis(),
@@ -241,6 +242,30 @@ class StrictModeValidator(
     }
     found.forEach { emitWarning(it) }
     return found
+  }
+
+  /**
+   * Detects common mutable collection implementations even when the state property is declared
+   * using a read-only Kotlin interface such as [List] or [Map].
+   *
+   * Kotlin's read-only collection interfaces do not guarantee an immutable runtime object, so
+   * checking only the declared field type misses values such as `val items: List<T> = mutableListOf()`.
+   */
+  private fun isKnownMutableCollection(value: Any): Boolean {
+    val name = value.javaClass.name
+    return name.startsWith("java.util.ArrayList") ||
+      name.startsWith("java.util.LinkedList") ||
+      name.startsWith("java.util.Vector") ||
+      name.startsWith("java.util.Stack") ||
+      name.startsWith("java.util.HashSet") ||
+      name.startsWith("java.util.LinkedHashSet") ||
+      name.startsWith("java.util.TreeSet") ||
+      name.startsWith("java.util.HashMap") ||
+      name.startsWith("java.util.LinkedHashMap") ||
+      name.startsWith("java.util.TreeMap") ||
+      name.startsWith("java.util.concurrent.CopyOnWriteArrayList") ||
+      name.startsWith("java.util.concurrent.CopyOnWriteArraySet") ||
+      name.startsWith("java.util.concurrent.ConcurrentHashMap")
   }
 
   private fun isMutableArrayOrSetExposed(declaredType: Class<*>): Boolean =
