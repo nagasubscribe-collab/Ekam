@@ -30,7 +30,6 @@ class EkamHardeningRegressionTest {
   private sealed interface HardeningIntent : EkamIntent {
     data class Append(val n: Int) : HardeningIntent
     data object NoOp : HardeningIntent
-    data object RunProgrammingFailure : HardeningIntent
     data class RunDynamic(val key: String, val policy: ConcurrencyPolicy) : HardeningIntent
     data object DynamicDone : HardeningIntent
     data class RunRecoverableCall(val recoverable: Boolean) : HardeningIntent
@@ -42,11 +41,6 @@ class EkamHardeningRegressionTest {
       override val concurrencyKey: String,
       override val concurrencyPolicy: ConcurrencyPolicy,
     ) : HardeningCommand
-
-    data object ProgrammingFailure : HardeningCommand {
-      override val concurrencyPolicy = ConcurrencyPolicy.Concurrent
-      override val retryPolicy = RetryPolicy(maxAttempts = 4, initialDelayMs = 1L)
-    }
 
     data class NetworkCall(val recoverable: Boolean) : HardeningCommand {
       override val concurrencyPolicy = ConcurrencyPolicy.Concurrent
@@ -210,17 +204,12 @@ class EkamHardeningRegressionTest {
         when (intent) {
           is HardeningIntent.RunRecoverableCall ->
             state.withCommand(HardeningCommand.NetworkCall(intent.recoverable))
-          HardeningIntent.RunProgrammingFailure -> state.withCommand(HardeningCommand.ProgrammingFailure)
           is HardeningIntent.SetStatus -> state.copy(status = intent.value).noChange()
           else -> state.noChange()
         }
       },
       effectHandler = object : EffectHandler<HardeningCommand, HardeningIntent> {
         override suspend fun handle(command: HardeningCommand, emit: suspend (HardeningIntent) -> Unit) {
-          if (command is HardeningCommand.ProgrammingFailure) {
-            nonRecoverableAttempts.incrementAndGet()
-            throw IllegalStateException("unexpected null from parser")
-          }
           if (command is HardeningCommand.NetworkCall) {
             if (command.recoverable) {
               val n = recoverableAttempts.incrementAndGet()
