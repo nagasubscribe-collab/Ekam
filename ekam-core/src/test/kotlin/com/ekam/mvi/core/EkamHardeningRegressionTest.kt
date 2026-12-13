@@ -1062,13 +1062,16 @@ class EkamHardeningRegressionTest {
       dispatchers = testDispatchers(dispatcher),
     )
 
-    val pending = backgroundScope.async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
-      store.send(HardeningIntent.Append(77))
+    val sendFailure = CompletableDeferred<Throwable?>()
+    backgroundScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+      sendFailure.complete(
+        runCatching { store.send(HardeningIntent.Append(77)) }.exceptionOrNull(),
+      )
     }
     parentJob.cancel()
     runCurrent()
 
-    val failure = runCatching { pending.await() }.exceptionOrNull()
+    val failure = sendFailure.await()
     assertNotNull(failure)
     assertTrue(failure is IllegalStateException || failure is CancellationException)
     assertEquals(emptyList<Int>(), store.state.value.log)
