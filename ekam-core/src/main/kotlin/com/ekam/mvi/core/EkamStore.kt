@@ -121,8 +121,8 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   /** Attached [StrictModeValidator] when `enableStrictMode = true`, or `null` when disabled. */
   val strictModeValidator: StrictModeValidator? = if (enableStrictMode) {
     StrictModeValidator(enabled = true, clock = clock) { warning ->
-      timeTravelObserver?.onStrictModeWarning(warning)
-      allObservers.forEach { it.onStrictModeWarning(warning) }
+      notifyObservers { it.onStrictModeWarning(warning) }
+      notifyObservers { it.onStrictModeWarning(warning) }
     }
   } else {
     null
@@ -222,7 +222,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
       resumeLive()
     }
 
-    allObservers.forEach { it.onIntentReceived(name, intent) }
+    notifyObservers { it.onIntentReceived(name, intent) }
 
     val previous = _state.value
     val startNanos = System.nanoTime()
@@ -254,7 +254,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
         effects = transition.effects.map { it.toString() },
         reducerDurationMicros = durationMicros,
       )
-      allObservers.forEach { it.onTransition(trace) }
+      notifyObservers { it.onTransition(trace) }
     }
 
     transition.effects.forEach { effect ->
@@ -267,7 +267,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
           fixHint = "Collect effects via store.CollectEffects or represent persistent prompts in EkamState.",
         )
         timeTravelObserver?.onStrictModeWarning(warning)
-        allObservers.forEach { it.onStrictModeWarning(warning) }
+        notifyObservers { it.onStrictModeWarning(warning) }
       }
     }
 
@@ -385,7 +385,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
           CommandOutcome.Failed,
           "Result intent processing failed: " + (cause.message ?: cause::class.simpleName.orEmpty()),
         )
-        allObservers.forEach { it.onUnhandledError(name, command, cause) }
+        notifyObservers { it.onUnhandledError(name, command, cause) }
         return
       } catch (t: Throwable) {
         val canRetry = retry != null && attempt < maxAttempts && retry.shouldRetry(t)
@@ -423,6 +423,20 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   private class ResultIntentProcessingException(cause: Throwable) :
     RuntimeException("Failed to process an intent emitted by an effect handler.", cause)
 
+  /**
+   * Diagnostic observers must not be able to interrupt state reduction or command lifecycle.
+   * Catch ordinary callback exceptions; JVM Errors remain visible to the owning coroutine.
+   */
+  private inline fun notifyObservers(callback: (StoreObserver) -> Unit) {
+    allObservers.forEach { observer ->
+      try {
+        callback(observer)
+      } catch (_: Exception) {
+        // Observer failures are isolated from the store's core execution path.
+      }
+    }
+  }
+
   private fun notifyCommandEvent(
     commandName: String,
     policy: ConcurrencyPolicy,
@@ -440,7 +454,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
       outcome = outcome,
       detail = detail,
     )
-    allObservers.forEach { it.onCommandEvent(event) }
+    notifyObservers { it.onCommandEvent(event) }
   }
 
   private fun startEventSources() {
@@ -488,7 +502,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     } catch (ce: CancellationException) {
       throw ce
     } catch (t: Throwable) {
-      allObservers.forEach { it.onEventSourceError(name, source.name, t) }
+      notifyObservers { it.onEventSourceError(name, source.name, t) }
       val recoveryIntent = source.onError?.invoke(t)
       if (recoveryIntent != null) {
         dispatch(recoveryIntent)
