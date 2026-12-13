@@ -1,10 +1,13 @@
 package com.ekam.mvi.core
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -330,34 +333,31 @@ class EkamHardeningRegressionTest {
   }
 
   @Test
-  fun `result intent reducer failure does not retry completed external command`() = runTest {
+  fun `observer cancellation is not swallowed by diagnostic isolation`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val attempts = AtomicInteger(0)
     val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
-      name = "NoDuplicateExternalOperationStore",
+      name = "ObserverCancellationStore",
       initialState = HardeningState(),
       reducer = { state, intent ->
         when (intent) {
-          is HardeningIntent.RunRecoverableCall ->
-            state.withCommand(HardeningCommand.NetworkCall(recoverable = true))
-          is HardeningIntent.SetStatus -> error("result reducer failed")
+          is HardeningIntent.Append -> state.copy(log = state.log + intent.n).noChange()
           else -> state.noChange()
-        }
-      },
-      effectHandler = object : EffectHandler<HardeningCommand, HardeningIntent> {
-        override suspend fun handle(command: HardeningCommand, emit: suspend (HardeningIntent) -> Unit) {
-          attempts.incrementAndGet()
-          emit(HardeningIntent.SetStatus("completed externally"))
         }
       },
       parentScope = this,
       dispatchers = testDispatchers(dispatcher),
+      observers = listOf(
+        object : StoreObserver {
+          override fun onIntentReceived(storeName: String, intent: EkamIntent) {
+            throw CancellationException("observer cancellation")
+          }
+        },
+      ),
     )
 
-    store.send(HardeningIntent.RunRecoverableCall(recoverable = true))
-    advanceUntilIdle()
-
-    assertEquals(1, attempts.get())
+    val failure = runCatching { store.send(HardeningIntent.Append(8)) }.exceptionOrNull()
+    assertTrue(failure is CancellationException)
+    assertEquals(emptyList<Int>(), store.state.value.log)
     store.close()
   }
 
@@ -365,6 +365,7 @@ class EkamHardeningRegressionTest {
   fun `throwing observer cannot prevent intent reduction or later observer callbacks`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val received = AtomicInteger(0)
+    val transitions = AtomicInteger(0)
     val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
       name = "ObserverIsolationStore",
       initialState = HardeningState(),
@@ -379,22 +380,148 @@ class EkamHardeningRegressionTest {
       observers = listOf(
         object : StoreObserver {
           override fun onIntentReceived(storeName: String, intent: EkamIntent) {
-            throw IllegalStateException("diagnostic observer failed")
+            throw RuntimeException("broken telemetry hook")
+          }
+
+          override fun onTransition(entry: TraceEntry) {
+            throw IllegalStateException("broken transition logger")
           }
         },
         object : StoreObserver {
           override fun onIntentReceived(storeName: String, intent: EkamIntent) {
             received.incrementAndGet()
           }
+
+          override fun onTransition(entry: TraceEntry) {
+            transitions.incrementAndGet()
+          }
         },
       ),
     )
 
-    store.send(HardeningIntent.Append(7))
+    store.send(HardeningIntent.Append(42))
 
-    assertEquals(listOf(7), store.state.value.log)
+    assertEquals(listOf(42), store.state.value.log)
     assertEquals(1, received.get())
+    assertEquals(1, transitions.get())
     store.close()
+  }
+
+  @Test
+  fun `reducer failure on command result intent is not retried and reports unhandled error once`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val attempts = AtomicInteger(0)
+    val unhandledErrors = mutableListOf<Throwable>()
+    val onErrorCalls = AtomicInteger(0)
+
+    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "ResultIntentFailureStore",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.RunRecoverableCall ->
+            state.withCommand(HardeningCommand.NetworkCall(intent.recoverable))
+          is HardeningIntent.SetStatus ->
+            throw IllegalStateException("reducer rejected ${intent.value}")
+          else -> state.noChange()
+        }
+      },
+      effectHandler = object : EffectHandler<HardeningCommand, HardeningIntent> {
+        override suspend fun handle(command: HardeningCommand, emit: suspend (HardeningIntent) -> Unit) {
+          if (command is HardeningCommand.NetworkCall) {
+            attempts.incrementAndGet()
+            emit(HardeningIntent.SetStatus("done"))
+          }
+        }
+
+        override fun onError(command: HardeningCommand, throwable: Throwable): HardeningIntent? {
+          onErrorCalls.incrementAndGet()
+          return null
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+      observers = listOf(
+        object : StoreObserver {
+          override fun onUnhandledError(storeName: String, command: EkamCommand, throwable: Throwable) {
+            unhandledErrors += throwable
+          }
+        },
+      ),
+    )
+
+    store.send(HardeningIntent.RunRecoverableCall(recoverable = true))
+    advanceUntilIdle()
+
+    assertEquals(1, attempts.get())
+    assertEquals(0, onErrorCalls.get())
+    assertEquals(1, unhandledErrors.size)
+    assertEquals("reducer rejected done", unhandledErrors.single().message)
+    store.close()
+  }
+
+  @Test
+  fun `closing store while retryable command or event source emits does not retry or report false errors`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val attempts = AtomicInteger(0)
+    val unhandledErrors = AtomicInteger(0)
+    val eventSourceErrors = AtomicInteger(0)
+    val commandStarted = CompletableDeferred<Unit>()
+    val sourceFlow = MutableSharedFlow<HardeningIntent>(extraBufferCapacity = 1)
+
+    lateinit var store: EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>
+    store = EkamStore(
+      name = "ShutdownRaceStore",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.RunRecoverableCall ->
+            state.withCommand(HardeningCommand.NetworkCall(intent.recoverable))
+          is HardeningIntent.SetStatus -> state.copy(status = intent.value).noChange()
+          else -> state.noChange()
+        }
+      },
+      effectHandler = object : EffectHandler<HardeningCommand, HardeningIntent> {
+        override suspend fun handle(command: HardeningCommand, emit: suspend (HardeningIntent) -> Unit) {
+          if (command is HardeningCommand.NetworkCall) {
+            attempts.incrementAndGet()
+            commandStarted.complete(Unit)
+            // Simulate close() racing right before the command emits its result intent.
+            store.close()
+            emit(HardeningIntent.SetStatus("late-result"))
+          }
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+      eventSources = listOf(
+        eventSource(
+          name = "LiveTicker",
+          mode = SubscriptionMode.AlwaysActive,
+        ) { sourceFlow },
+      ),
+      observers = listOf(
+        object : StoreObserver {
+          override fun onUnhandledError(storeName: String, command: EkamCommand, throwable: Throwable) {
+            unhandledErrors.incrementAndGet()
+          }
+
+          override fun onEventSourceError(storeName: String, sourceName: String, throwable: Throwable) {
+            eventSourceErrors.incrementAndGet()
+          }
+        },
+      ),
+    )
+
+    store.send(HardeningIntent.RunRecoverableCall(recoverable = true))
+    commandStarted.await()
+    sourceFlow.tryEmit(HardeningIntent.SetStatus("late-event"))
+    advanceUntilIdle()
+
+    assertEquals(1, attempts.get())
+    assertEquals(0, unhandledErrors.get())
+    assertEquals(0, eventSourceErrors.get())
+    assertEquals("idle", store.state.value.status)
   }
 
   @Test
