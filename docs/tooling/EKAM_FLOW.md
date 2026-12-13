@@ -25,7 +25,7 @@ The runtime recorder emits only `RUNTIME_OBSERVED` edges. It does not infer poss
 - Command scheduled -> command node; if its correlation ID resolves to a recorded transition, add a transition-to-command edge.
 - Later command lifecycle events update the same command node with outcome, attempt, duration, policy, and concurrency key.
 
-The recorder retains at most `maxNodes` graph nodes (default 500) and removes edges and pending correlation references when nodes are evicted.
+The recorder retains at most `maxNodes` graph nodes (default 500) and removes edges and pending correlation references when nodes are evicted. It consumes the same session-scoped sequence and correlation IDs emitted by `EkamToolingObserver`.
 
 ## Not yet implemented
 
