@@ -9,6 +9,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -21,6 +23,8 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class, EkamExperimentalApi::class)
 class EkamHardeningRegressionTest {
+
+  private data class HardeningEffect(val sequence: Int) : EkamEffect
 
   private data class HardeningState(
     val log: List<Int> = emptyList(),
@@ -630,6 +634,47 @@ class EkamHardeningRegressionTest {
     assertEquals(listOf(1, 2, 3), store.state.value.log)
     assertEquals(false, store.isTimeTraveling.value)
     assertNull(store.timeTravelCursor.value)
+
+    store.close()
+  }
+
+
+
+  @Test
+  fun `effect buffer is bounded and reports overflow before collection`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val dropped = AtomicInteger(0)
+    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, HardeningEffect>(
+      name = "BoundedEffectQueueStore",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.Append -> Transition(
+            state = state.copy(log = state.log + intent.n),
+            effects = listOf(HardeningEffect(intent.n)),
+          )
+          else -> Transition(state = state)
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+      observers = listOf(
+        object : StoreObserver {
+          override fun onEffectDropped(storeName: String, effect: EkamEffect) {
+            dropped.incrementAndGet()
+          }
+        },
+      ),
+    )
+
+    // Deliberately produce effects before installing the consumer to exercise the finite buffer.
+    for (sequence in 1..100) {
+      store.send(HardeningIntent.Append(sequence))
+    }
+
+    val delivered = store.effects.take(64).toList()
+    assertEquals((1..64).toList(), delivered.map { it.sequence })
+    assertEquals(36, dropped.get())
 
     store.close()
   }

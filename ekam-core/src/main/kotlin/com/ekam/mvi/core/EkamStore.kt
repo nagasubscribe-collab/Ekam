@@ -97,13 +97,15 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
 
   private var liveHeadState: S = initialState
 
+  // Lossless in-process queue: one-shot effects must not be silently dropped when UI collection lags.
   private val _effects = Channel<E>(Channel.BUFFERED)
 
   /**
-   * Buffered one-shot effect [Flow] backed by `Channel(Channel.BUFFERED)`.
+   * Bounded in-process one-shot effect [Flow] backed by a buffered, single-consumer [Channel].
    *
-   * Collect in Jetpack Compose via `store.CollectEffects { ... }` to guarantee at-most-once
-   * lifecycle-aware delivery.
+   * Effects remain queued until consumed or the store is closed. Multiple collectors compete for
+   * events; they do not each receive a copy. Collect in Jetpack Compose via
+   * `store.CollectEffects { ... }` using one lifecycle-aware collector.
    */
   val effects: Flow<E> = _effects.receiveAsFlow()
 
@@ -292,15 +294,8 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     }
 
     transition.effects.forEach { effect ->
-      val sent = _effects.trySend(effect)
-      if (sent.isFailure && !sent.isClosed && strictModeValidator != null) {
-        val warning = StrictModeWarning(
-          storeName = name,
-          timestampMs = clock.nowEpochMillis(),
-          message = "EkamStrictMode: Effect buffer full in '$name'; dropped ${effect::class.simpleName}.",
-          fixHint = "Collect effects via store.CollectEffects or represent persistent prompts in EkamState.",
-        )
-        notifyObservers { it.onStrictModeWarning(warning) }
+      if (_effects.trySend(effect).isFailure) {
+        notifyObservers { it.onEffectDropped(name, effect) }
       }
     }
 
@@ -642,6 +637,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
         IllegalStateException("EkamStore '$name' closed before the intent was processed."),
       )
     }
+    _effects.close()
     synchronized(sequentialLock) {
       sequentialQueues.clear()
     }
