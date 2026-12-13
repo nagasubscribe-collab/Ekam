@@ -282,9 +282,20 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   }
 
   private fun scheduleCommand(command: C) {
+    // Serialize scheduling with close(): otherwise a command can pass through this method
+    // after close() has cleared the per-key registries, leaving stale Drop/Sequential keys.
+    synchronized(childClosablesLock) {
+      if (closed) return
+      scheduleCommandWhileOpen(command)
+    }
+  }
+
+  private fun scheduleCommandWhileOpen(command: C) {
     val key = command.concurrencyKey
     val cmdName = command::class.simpleName ?: "Command"
     notifyCommandEvent(cmdName, command.concurrencyPolicy, key, CommandOutcome.Scheduled)
+    // Observers are synchronous and may re-enter close() on this same thread.
+    if (closed) return
 
     when (command.concurrencyPolicy) {
       ConcurrencyPolicy.Concurrent -> {
@@ -298,6 +309,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
         if (previousJob != null && previousJob.isActive) {
           previousJob.cancel(CancellationException("Superseded by newer Latest command ($cmdName)"))
           notifyCommandEvent(cmdName, ConcurrencyPolicy.Latest, key, CommandOutcome.CancelledByLatest, "Cancelled prior in-flight job")
+          if (closed) return
         }
         val newJob = storeScope.launch(dispatchers.default) {
           executeWithRetry(command)
