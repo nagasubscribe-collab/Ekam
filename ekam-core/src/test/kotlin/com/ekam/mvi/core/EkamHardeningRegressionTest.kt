@@ -648,4 +648,20 @@ class EkamHardeningRegressionTest {
     store.close()
   }
 
+
+  @Test
+  fun `state diff treats delimiters inside property values as ordinary data`() {
+    val before = HardeningState(status = "phase=one, detail=(alpha,beta)")
+    val after = HardeningState(status = "phase=two, detail=(alpha,beta)")
+
+    assertEquals(
+      listOf(StateDiffField("status", "phase=one, detail=(alpha,beta)", "phase=two, detail=(alpha,beta)")),
+      StateDiffCalculator.diff(before, after),
+    )
+    assertEquals(
+      "phase=one, detail=(alpha,beta)",
+      StateDiffCalculator.parseFields(before)["status"],
+    )
+  }
+
 }
