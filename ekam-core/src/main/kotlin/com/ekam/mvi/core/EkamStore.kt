@@ -94,10 +94,10 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   private var liveHeadState: S = initialState
 
   // Lossless in-process queue: one-shot effects must not be silently dropped when UI collection lags.
-  private val _effects = Channel<E>(Channel.UNLIMITED)
+  private val _effects = Channel<E>(Channel.BUFFERED)
 
   /**
-   * Lossless in-process one-shot effect [Flow] backed by an unlimited, single-consumer [Channel].
+   * Bounded in-process one-shot effect [Flow] backed by a buffered, single-consumer [Channel].
    *
    * Effects remain queued until consumed or the store is closed. Multiple collectors compete for
    * events; they do not each receive a copy. Collect in Jetpack Compose via
@@ -266,8 +266,9 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     }
 
     transition.effects.forEach { effect ->
-      // The unlimited channel cannot overflow; failure here means the store is already closed.
-      _effects.trySend(effect)
+      if (_effects.trySend(effect).isFailure) {
+        notifyObservers { it.onEffectDropped(name, effect) }
+      }
     }
 
     transition.commands.forEach { command ->
