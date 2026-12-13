@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -592,6 +593,9 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
                     stopJob?.cancel()
                     stopJob = storeScope.launch {
                       if (mode.stopTimeoutMs > 0L) delay(mode.stopTimeoutMs)
+                      // Let a subscriber arriving exactly at the timeout boundary publish its
+                      // subscription-count update before deciding whether the source should stop.
+                      yield()
                       val collectorToStop = synchronized(lifecycleLock) {
                         // Re-check at the timeout boundary; the subscription callback may lag.
                         if (_state.subscriptionCount.value == 0) activeJob else null
