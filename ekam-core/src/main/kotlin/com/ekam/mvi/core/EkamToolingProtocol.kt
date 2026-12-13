@@ -78,6 +78,21 @@ data class ToolingEventEnvelope(
     require(sequence > 0L) { "sequence must be positive" }
     require(eventId.isNotBlank()) { "eventId must not be blank" }
     require(storeId.isNotBlank()) { "storeId must not be blank" }
+    val payloadMatchesKind = when (kind) {
+      ToolingEventKind.INTENT_RECEIVED -> payload is ToolingEventPayload.IntentReceived
+      ToolingEventKind.TRANSITION_COMMITTED -> payload is ToolingEventPayload.TransitionCommitted
+      ToolingEventKind.COMMAND_SCHEDULED,
+      ToolingEventKind.COMMAND_STARTED,
+      ToolingEventKind.COMMAND_CANCELLED,
+      ToolingEventKind.COMMAND_DROPPED,
+      ToolingEventKind.COMMAND_RETRIED,
+      ToolingEventKind.COMMAND_COMPLETED,
+      ToolingEventKind.COMMAND_FAILED -> payload is ToolingEventPayload.CommandLifecycle
+      ToolingEventKind.EFFECT_DROPPED,
+      ToolingEventKind.EVENT_SOURCE_FAILED,
+      ToolingEventKind.STRICT_MODE_WARNING -> payload is ToolingEventPayload.Diagnostic
+    }
+    require(payloadMatchesKind) { "payload type does not match event kind $kind" }
   }
 }
 
