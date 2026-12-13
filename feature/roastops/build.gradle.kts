@@ -5,3 +5,8 @@ plugins {
 android {
   namespace = "com.ekam.mvi.feature.roastops"
 }
+
+dependencies {
+  implementation(projects.ekamCore)
+  implementation(projects.ekamInspectorRuntime)
+}

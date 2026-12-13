@@ -2,23 +2,27 @@
 
 ## Current implementation slice
 
-The first Studio-facing UI increment extends the existing in-app Inspector:
+The existing in-app Inspector now provides:
 
-- Store selector: uses the existing `EkamInspectorRegistry`.
-- Time Travel: retains the existing historical snapshot scrubber.
-- State: displays the latest recorded state snapshot as inspectable top-level fields.
-- Commands: displays bounded command lifecycle history, including stable command ID, concurrency policy/key, outcome, attempt, duration, and diagnostic detail.
-- Analytics, Logs & Perf, and Crashes & JSON: retain existing telemetry and export views.
+- Store selector backed by `EkamInspectorRegistry`.
+- Time Travel over recorded state snapshots.
+- State tab for latest top-level state fields.
+- Commands tab for command ID, policy/key, outcome, attempt, duration, and detail.
+- State Flow tab showing runtime-observed intent, state-transition, and command nodes.
+- Existing Analytics, Logs & Perf, and Crashes & JSON views.
 
-This is an embedded Inspector improvement, not the standalone desktop application described in the product roadmap.
+The sample RoastOps store opts into a shared process-local tooling session in debug/Inspector mode. The session uses a bounded event buffer and a basic redactor for common sensitive key/value assignments.
+
+This is an embedded Inspector increment, not the standalone desktop application or Android Studio plugin.
 
 ## Design constraints
 
-- Reuse the existing `TimeTravelObserver` and `InspectableStoreHandle`.
-- Do not make the application runtime depend on desktop or IntelliJ SDKs.
-- Keep state inspection shallow and summary-based. A custom snapshot adapter is needed for safe structured expansion and redaction.
-- The command timeline reads the existing bounded `commandEvents` StateFlow.
-- Historical state scrubbing remains read-only; it does not replay commands or re-execute reducers.
+- Reuse the existing `EkamInspectorRegistry` and `TimeTravelObserver`.
+- Do not make runtime depend on desktop or IntelliJ SDKs.
+- Runtime Flow shows only relationships observed in the current event recording.
+- State inspection is shallow and summary-based; structured snapshot adapters and per-field redaction remain future work.
+- Historical scrubbing is read-only and does not re-run commands or reducers.
+- The sample runtime observer is opt-in at store construction; it does not instrument every store automatically.
 
 ## Remaining Studio work
 
@@ -26,5 +30,5 @@ This is an embedded Inspector improvement, not the standalone desktop applicatio
 2. Parent/child store metadata and hierarchy view.
 3. Search and filters for command outcomes and event timeline.
 4. Trace import/export bundles and optional persistence.
-5. Standalone Compose Desktop application and local-only transport.
+5. Local-only transport and standalone Compose Desktop application.
 6. Android Studio plugin after desktop protocol and UX stabilize.
