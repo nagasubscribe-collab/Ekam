@@ -63,6 +63,11 @@ class EkamHardeningRegressionTest {
       override val concurrencyPolicy: ConcurrencyPolicy,
     ) : HardeningCommand
 
+    data object ProgrammingFailure : HardeningCommand {
+      override val concurrencyKey = "programming-failure"
+      override val concurrencyPolicy = ConcurrencyPolicy.Concurrent
+    }
+
     data class NetworkCall(val recoverable: Boolean) : HardeningCommand {
       override val concurrencyPolicy = ConcurrencyPolicy.Concurrent
       override val retryPolicy = RetryPolicy(
