@@ -477,7 +477,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
 
     var attempt = 1
     while (attempt <= maxAttempts) {
-      val attemptStartedAtMs = clock.nowEpochMillis()
+      val attemptStartedAtNanos = System.nanoTime()
       notifyCommandEvent(
         cmdName,
         command.concurrencyPolicy,
@@ -503,7 +503,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
           CommandOutcome.Executed,
           commandId = commandId,
           attempt = attempt,
-          durationMillis = (clock.nowEpochMillis() - attemptStartedAtMs).coerceAtLeast(0L),
+          durationMillis = ((System.nanoTime() - attemptStartedAtNanos).coerceAtLeast(0L) / 1_000_000L),
         )
         return
       } catch (ce: CancellationException) {
@@ -516,7 +516,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
             ce.message.orEmpty(),
             commandId = commandId,
             attempt = attempt,
-            durationMillis = (clock.nowEpochMillis() - attemptStartedAtMs).coerceAtLeast(0L),
+            durationMillis = ((System.nanoTime() - attemptStartedAtNanos).coerceAtLeast(0L) / 1_000_000L),
           )
         }
         throw ce
@@ -530,7 +530,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
           "Result intent processing failed: " + (cause.message ?: cause::class.simpleName.orEmpty()),
           commandId = commandId,
           attempt = attempt,
-          durationMillis = (clock.nowEpochMillis() - attemptStartedAtMs).coerceAtLeast(0L),
+          durationMillis = ((System.nanoTime() - attemptStartedAtNanos).coerceAtLeast(0L) / 1_000_000L),
         )
         notifyObservers { it.onUnhandledError(name, command, cause) }
         return
@@ -546,7 +546,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
             "Attempt $attempt failed (${t.message}); retrying in ${effectiveDelayMs}ms",
             commandId = commandId,
             attempt = attempt,
-            durationMillis = (clock.nowEpochMillis() - attemptStartedAtMs).coerceAtLeast(0L),
+            durationMillis = ((System.nanoTime() - attemptStartedAtNanos).coerceAtLeast(0L) / 1_000_000L),
           )
           if (effectiveDelayMs > 0L) delay(effectiveDelayMs)
           delayMs = (delayMs * retry.backoffMultiplier).toLong().coerceAtMost(retry.maxDelayMs)
@@ -560,7 +560,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
             t.message ?: t::class.simpleName.orEmpty(),
             commandId = commandId,
             attempt = attempt,
-            durationMillis = (clock.nowEpochMillis() - attemptStartedAtMs).coerceAtLeast(0L),
+            durationMillis = ((System.nanoTime() - attemptStartedAtNanos).coerceAtLeast(0L) / 1_000_000L),
           )
           notifyObservers { it.onUnhandledError(name, command, t) }
           val recoveryIntent = effectHandler.onError(command, t)
