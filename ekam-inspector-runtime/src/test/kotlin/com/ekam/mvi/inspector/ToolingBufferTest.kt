@@ -1,6 +1,7 @@
 package com.ekam.mvi.inspector
 
 import com.ekam.mvi.core.EkamExperimentalApi
+import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.ToolingEventKind
 import com.ekam.mvi.core.ToolingEventPayload
 import com.ekam.mvi.core.ToolingEventSequencer
@@ -61,4 +62,22 @@ class ToolingBufferTest {
       BoundedToolingEventBuffer(maxEvents = 0)
     }
   }
+  @Test
+  fun `sample tooling runtime redacts common sensitive assignments`() {
+    EkamToolingRuntime.clear()
+    EkamToolingRuntime.observer.onIntentReceived(
+      "AuthStore",
+      object : EkamIntent {
+        override fun toString() = "Login(token=secret-token, password=hunter2)"
+      },
+    )
+
+    val payload = EkamToolingRuntime.events.value.single().payload as ToolingEventPayload.IntentReceived
+    assertTrue(payload.summary.contains("token=[REDACTED]"))
+    assertTrue(payload.summary.contains("password=[REDACTED]"))
+    assertTrue(!payload.summary.contains("secret-token"))
+    assertTrue(!payload.summary.contains("hunter2"))
+    EkamToolingRuntime.clear()
+  }
+
 }
