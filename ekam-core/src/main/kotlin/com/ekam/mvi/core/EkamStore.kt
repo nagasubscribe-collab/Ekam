@@ -97,10 +97,11 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   private val _effects = Channel<E>(Channel.UNLIMITED)
 
   /**
-   * Buffered one-shot effect [Flow] backed by `Channel(Channel.BUFFERED)`.
+   * Lossless in-process one-shot effect [Flow] backed by an unlimited, single-consumer [Channel].
    *
-   * Collect in Jetpack Compose via `store.CollectEffects { ... }` to guarantee at-most-once
-   * lifecycle-aware delivery.
+   * Effects remain queued until consumed or the store is closed. Multiple collectors compete for
+   * events; they do not each receive a copy. Collect in Jetpack Compose via
+   * `store.CollectEffects { ... }` using one lifecycle-aware collector.
    */
   val effects: Flow<E> = _effects.receiveAsFlow()
 
