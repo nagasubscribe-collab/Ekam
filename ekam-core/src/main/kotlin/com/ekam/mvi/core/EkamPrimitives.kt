@@ -195,7 +195,7 @@ sealed interface SubscriptionMode {
 }
 
 /**
- * Bounded retry configuration for reconnecting an [EventSource] after an upstream failure.
+ * Bounded retry configuration for reconnecting an [EventSource] after an upstream failure or normal completion. Supplying a policy treats normal completion as a disconnect signal.
  *
  * [maxAttempts] includes the initial collection attempt. A policy is opt-in; without one,
  * EventSource retains its existing fail-once behavior. Cancellation is never retried.
