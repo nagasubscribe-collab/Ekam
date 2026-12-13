@@ -1,0 +1,129 @@
+package com.ekam.mvi.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+
+@OptIn(EkamExperimentalApi::class)
+class EkamToolingProtocolTest {
+
+  @Test
+  fun `sequencer creates versioned envelopes with stable session scoped identifiers`() {
+    val session = ToolingSession(
+      sessionId = "session-1",
+      frameworkVersion = "1.0.0",
+      startedAtEpochMs = 100L,
+    )
+    val sequencer = ToolingEventSequencer(session)
+
+    val first = sequencer.next(
+      storeId = "SearchStore",
+      kind = ToolingEventKind.INTENT_RECEIVED,
+      occurredAtEpochMs = 101L,
+      payload = ToolingEventPayload.IntentReceived("QueryChanged", "query changed"),
+    )
+    val second = sequencer.next(
+      storeId = "SearchStore",
+      kind = ToolingEventKind.TRANSITION_COMMITTED,
+      occurredAtEpochMs = 102L,
+      payload = ToolingEventPayload.TransitionCommitted(
+        transitionIndex = 1L,
+        intentSummary = "QueryChanged",
+        changedFields = listOf("query", "loading"),
+        reducerDurationMicros = 42L,
+      ),
+      correlationId = first.eventId,
+    )
+
+    assertEquals(1, first.protocolVersion)
+    assertEquals("session-1", first.sessionId)
+    assertEquals(1L, first.sequence)
+    assertEquals("session-1:1", first.eventId)
+    assertEquals(2L, second.sequence)
+    assertEquals(first.eventId, second.correlationId)
+    assertEquals(2L, sequencer.currentSequence())
+  }
+
+  @Test
+  fun `sequencer allocates unique monotonic identifiers under concurrent producers`() {
+    val sequencer = ToolingEventSequencer(
+      ToolingSession("parallel-session", "1.0.0", 0L),
+    )
+    val workers = 8
+    val eventsPerWorker = 100
+    val ready = CountDownLatch(workers)
+    val start = CountDownLatch(1)
+    val executor = Executors.newFixedThreadPool(workers)
+
+    try {
+      val futures = (0 until workers).map {
+        executor.submit<List<ToolingEventEnvelope>> {
+          ready.countDown()
+          start.await()
+          (0 until eventsPerWorker).map {
+            sequencer.next(
+              storeId = "ConcurrentStore",
+              kind = ToolingEventKind.COMMAND_STARTED,
+              occurredAtEpochMs = 1L,
+              payload = ToolingEventPayload.CommandLifecycle(
+                commandId = "command-$it",
+                commandType = "Fetch",
+                policy = "Concurrent",
+                concurrencyKey = "fetch",
+                outcome = "Started",
+              ),
+            )
+          }
+        }
+      }
+      ready.await()
+      start.countDown()
+      val events = futures.flatMap { it.get() }
+      val sequences = events.map { it.sequence }
+
+      assertEquals(workers * eventsPerWorker, sequences.distinct().size)
+      assertEquals((1L..(workers * eventsPerWorker).toLong()).toSet(), sequences.toSet())
+      assertEquals(workers * eventsPerWorker.toLong(), sequencer.currentSequence())
+      assertEquals(sequences.size, events.map { it.eventId }.distinct().size)
+    } finally {
+      executor.shutdownNow()
+    }
+  }
+
+  @Test
+  fun `protocol models reject invalid identifiers and durations`() {
+    assertThrows(IllegalArgumentException::class.java) {
+      ToolingSession("", "1.0.0", 0L)
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      ToolingSession("session", "1.0.0", 0L, protocolVersion = 0)
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      ToolingEventSequencer(ToolingSession("session", "1.0.0", 0L), initialSequence = -1L)
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      ToolingEventPayload.CommandLifecycle(
+        commandId = "",
+        commandType = "Fetch",
+        policy = "Latest",
+        concurrencyKey = "search",
+        outcome = "Scheduled",
+      )
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      ToolingEventPayload.CommandLifecycle(
+        commandId = "command-1",
+        commandType = "Fetch",
+        policy = "Latest",
+        concurrencyKey = "search",
+        outcome = "Retried",
+        attempt = 0,
+      )
+    }
+    assertTrue(ToolingEventKind.entries.contains(ToolingEventKind.COMMAND_CANCELLED))
+  }
+}
