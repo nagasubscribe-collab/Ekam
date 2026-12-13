@@ -97,7 +97,7 @@ data class CommandTraceEvent(
   val commandId: String = "",
   /** One-based execution attempt, or null for scheduling-only events. */
   val attempt: Int? = null,
-  /** Wall-clock duration of the attempt when known. */
+  /** Monotonic elapsed duration of the attempt when known. */
   val durationMillis: Long? = null,
 )
 
