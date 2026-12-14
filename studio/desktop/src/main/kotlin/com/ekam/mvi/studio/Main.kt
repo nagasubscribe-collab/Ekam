@@ -73,7 +73,8 @@ private fun StudioApp() {
   var selectedStore by remember { mutableStateOf<String?>(null) }
   var selectedPanel by remember { mutableStateOf(StudioPanel.Timeline) }
   var selectedSnapshotId by remember { mutableStateOf<String?>(null) }
-  var eventQuery by remember { mutableStateOf("") }\n  var kindFilter by remember { mutableStateOf("") }
+  var eventQuery by remember { mutableStateOf("") }
+  var kindFilter by remember { mutableStateOf("") }
   val stores = StudioEventProjection.stores(session.events)
 
   DisposableEffect(session) {

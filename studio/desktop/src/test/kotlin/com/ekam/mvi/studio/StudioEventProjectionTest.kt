@@ -63,4 +63,27 @@ class StudioEventProjectionTest {
       StudioEventProjection.visibleEvents(frames, "CartStore", StudioPanel.State),
     )
   }
+  @Test
+  fun `event kind filter is case insensitive and combines with text and store filters`() {
+    val events = listOf(
+      """{"storeId":"CartStore","kind":"COMMAND_STARTED","payload":{"name":"Checkout"}}""",
+      """{"storeId":"CartStore","kind":"COMMAND_COMPLETED","payload":{"name":"Checkout"}}""",
+      """{"storeId":"SearchStore","kind":"COMMAND_STARTED","payload":{"name":"Search"}}""",
+      """{"storeId":"CartStore","kind":"TRANSITION_COMMITTED","payload":{"name":"Checkout"}}""",
+    )
+
+    assertEquals(
+      listOf(events.first()),
+      StudioEventProjection.visibleEvents(events, "CartStore", StudioPanel.Timeline, "checkout", "started"),
+    )
+    assertEquals(
+      listOf(events[0], events[1], events[2]),
+      StudioEventProjection.visibleEvents(events, null, StudioPanel.Commands, "", "command"),
+    )
+    assertEquals(
+      emptyList<String>(),
+      StudioEventProjection.visibleEvents(events, "SearchStore", StudioPanel.Commands, "", "transition"),
+    )
+  }
+
 }

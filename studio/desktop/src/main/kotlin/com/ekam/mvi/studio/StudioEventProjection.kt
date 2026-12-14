@@ -29,7 +29,8 @@ internal object StudioEventProjection {
           StudioPanel.Commands -> kind(event)?.startsWith("COMMAND_") == true
           StudioPanel.State -> frameType(event) == "snapshot"
         } &&
-        (normalizedQuery.isEmpty() || event.contains(normalizedQuery, ignoreCase = true)) &&\n        (normalizedKind.isEmpty() || kind(event)?.contains(normalizedKind, ignoreCase = true) == true)
+        (normalizedQuery.isEmpty() || event.contains(normalizedQuery, ignoreCase = true)) &&
+        (normalizedKind.isEmpty() || kind(event)?.contains(normalizedKind, ignoreCase = true) == true)
     }
   }
 }
