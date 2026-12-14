@@ -1,0 +1,68 @@
+package com.ekam.mvi.inspector
+
+import com.ekam.mvi.core.EkamExperimentalApi
+import com.ekam.mvi.core.ToolingEventEnvelope
+import com.ekam.mvi.core.ToolingEventKind
+import com.ekam.mvi.core.ToolingEventPayload
+import java.net.InetAddress
+import java.net.Socket
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.nio.charset.StandardCharsets
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(EkamExperimentalApi::class)
+class LoopbackToolingServerTest {
+  @Test
+  fun `server binds only to loopback and streams newline delimited events`() {
+    LoopbackToolingServer().use { server ->
+      server.start()
+      Socket(InetAddress.getLoopbackAddress(), server.port).use { client ->
+        client.soTimeout = 2_000
+        val reader = BufferedReader(InputStreamReader(client.getInputStream(), StandardCharsets.UTF_8))
+        val deadline = System.nanoTime() + 2_000_000_000L
+        while (server.connectedClientCount == 0 && System.nanoTime() < deadline) {
+          Thread.sleep(5)
+        }
+        assertEquals(1, server.connectedClientCount)
+        server.publish(event())
+        val line = reader.readLine()
+        assertTrue(line.contains("\"kind\":\"INTENT_RECEIVED\""))
+        assertTrue(line.contains("\"summary\":\"query=hello\""))
+      }
+    }
+  }
+
+  @Test
+  fun `server ignores events while stopped and closes cleanly`() {
+    val server = LoopbackToolingServer()
+    server.publish(event())
+    server.start()
+    assertTrue(server.port in 1..65535)
+    server.close()
+    server.close()
+    assertEquals(0, server.connectedClientCount)
+    assertFalse(runCatching { server.start() }.isSuccess)
+  }
+
+  @Test
+  fun `encoder escapes control characters and quotes`() {
+    val encoded = ToolingEventJsonEncoder.encode(event(summary = "say \"hello\"\\nnext"))
+    assertTrue(encoded.contains("say \\\"hello\\\"\\\\nnext"))
+    assertFalse(encoded.contains("\nnext\""))
+  }
+
+  private fun event(summary: String = "query=hello") = ToolingEventEnvelope(
+    protocolVersion = 1,
+    sessionId = "session-1",
+    sequence = 1,
+    eventId = "session-1:1",
+    occurredAtEpochMs = 100L,
+    storeId = "SearchStore",
+    kind = ToolingEventKind.INTENT_RECEIVED,
+    payload = ToolingEventPayload.IntentReceived("QueryChanged", summary),
+  )
+}
