@@ -376,4 +376,51 @@ class EkamObservabilityAndPrimitivesTest {
     assertThrows(IllegalArgumentException::class.java) { RetryPolicy(maxAttempts = 0) }
     assertThrows(IllegalArgumentException::class.java) { RetryPolicy(initialDelayMs = -1L) }
   }
+  @Test
+  fun `command lifecycle events share a stable id and expose attempt timing`() {
+    val dispatcher = StandardTestDispatcher()
+    runTest(dispatcher) {
+      val events = mutableListOf<CommandTraceEvent>()
+      val observer = object : StoreObserver {
+        override fun onCommandEvent(event: CommandTraceEvent) {
+          events += event
+        }
+      }
+      val store = EkamStore(
+        name = "CommandIdentityStore",
+        initialState = SampleState(),
+        reducer = reducer,
+        effectHandler = object : EffectHandler<SampleCommand, SampleIntent> {
+          override suspend fun handle(command: SampleCommand, emit: suspend (SampleIntent) -> Unit) {
+            delay(25L)
+            emit(SampleIntent.Done("finished"))
+          }
+        },
+        parentScope = this,
+        dispatchers = TestDispatchers(dispatcher),
+        clock = FixedClock(),
+        observers = listOf(observer),
+        enableInspector = false,
+      )
+
+      store.send(SampleIntent.RunParallel("identity"))
+      runCurrent()
+      advanceUntilIdle()
+
+      val commandEvents = events.filter { it.commandName == "ParallelJob" }
+      assertEquals(
+        listOf(CommandOutcome.Scheduled, CommandOutcome.Started, CommandOutcome.Executed),
+        commandEvents.map { it.outcome },
+      )
+      assertEquals(1, commandEvents.map { it.commandId }.distinct().size)
+      assertTrue(commandEvents.first().commandId.isNotBlank())
+      assertEquals(null, commandEvents.first().attempt)
+      assertEquals(1, commandEvents[1].attempt)
+      assertEquals(1, commandEvents.last().attempt)
+      assertTrue(checkNotNull(commandEvents.last().durationMillis) >= 0L)
+
+      store.close()
+    }
+  }
+
 }

@@ -23,7 +23,10 @@ import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Core unidirectional MVI state container powering Ekam MVI 1.0.
@@ -87,6 +90,20 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   private data class QueuedIntent<I : EkamIntent>(
     val intent: I,
     val ack: CompletableDeferred<Unit>? = null,
+  )
+
+  private class ScheduledCommand<C : EkamCommand>(
+    val id: String,
+    val command: C,
+  ) {
+    val terminalReported = AtomicBoolean(false)
+    @Volatile var currentAttempt: Int? = null
+    @Volatile var attemptStartedAtNanos: Long? = null
+  }
+
+  private data class ActiveLatestCommand<C : EkamCommand>(
+    val scheduled: ScheduledCommand<C>,
+    val job: Job,
   )
 
   private val storeScope = CoroutineScope(
@@ -162,10 +179,13 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   }
 
   // Per-key concurrency coordination structures (all auto-evict completed dynamic keys)
-  private val latestJobs = ConcurrentHashMap<String, Job>()
+  private val commandIdCounter = AtomicLong(0L)
+  private val storeInstanceId = UUID.randomUUID().toString()
+  private val activeCommands = ConcurrentHashMap<String, ScheduledCommand<C>>()
+  private val latestJobs = ConcurrentHashMap<String, ActiveLatestCommand<C>>()
   private val activeDropKeys = ConcurrentHashMap.newKeySet<String>()
   private val sequentialLock = Any()
-  private val sequentialQueues = HashMap<String, ArrayDeque<C>>()
+  private val sequentialQueues = HashMap<String, ArrayDeque<ScheduledCommand<C>>>()
   private val childClosablesLock = Any()
   private val childClosables = mutableListOf<() -> Unit>()
   private var closed = false
@@ -342,43 +362,64 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   }
 
   private fun scheduleCommandWhileOpen(command: C) {
-    val key = command.concurrencyKey
-    val cmdName = command::class.simpleName ?: "Command"
-    notifyCommandEvent(cmdName, command.concurrencyPolicy, key, CommandOutcome.Scheduled)
+    val scheduled = ScheduledCommand(
+      id = "$storeInstanceId-${commandIdCounter.incrementAndGet()}",
+      command = command,
+    )
+    activeCommands[scheduled.id] = scheduled
+    notifyCommandEvent(scheduled, CommandOutcome.Scheduled)
     // Observers are synchronous and may re-enter close() on this same thread.
-    if (closed) return
+    if (isClosed) {
+      notifyCommandTerminal(scheduled, CommandOutcome.Cancelled, detail = "Store closed before command started")
+      return
+    }
 
+    val key = command.concurrencyKey
     when (command.concurrencyPolicy) {
       ConcurrencyPolicy.Concurrent -> {
         storeScope.launch(dispatchers.default) {
-          executeWithRetry(command)
+          executeWithRetry(scheduled)
         }
       }
 
       ConcurrencyPolicy.Latest -> {
-        val previousJob = latestJobs[key]
-        if (previousJob != null && previousJob.isActive) {
-          previousJob.cancel(CancellationException("Superseded by newer Latest command ($cmdName)"))
-          notifyCommandEvent(cmdName, ConcurrencyPolicy.Latest, key, CommandOutcome.CancelledByLatest, "Cancelled prior in-flight job")
-          if (closed) return
+        val previous = latestJobs[key]
+        if (previous != null && previous.job.isActive) {
+          notifyCommandTerminal(
+            previous.scheduled,
+            CommandOutcome.CancelledByLatest,
+            detail = "Superseded by newer Latest command",
+          )
+          previous.job.cancel(CancellationException("Superseded by newer Latest command"))
+          if (isClosed) {
+            notifyCommandTerminal(scheduled, CommandOutcome.Cancelled, detail = "Store closed before command started")
+            return
+          }
+        } else if (previous != null) {
+          latestJobs.remove(key, previous)
         }
         val newJob = storeScope.launch(dispatchers.default) {
-          executeWithRetry(command)
+          executeWithRetry(scheduled)
         }
-        latestJobs[key] = newJob
+        val active = ActiveLatestCommand(scheduled, newJob)
+        latestJobs[key] = active
         newJob.invokeOnCompletion {
-          latestJobs.remove(key, newJob)
+          latestJobs.remove(key, active)
         }
       }
 
       ConcurrencyPolicy.Drop -> {
         if (!activeDropKeys.add(key)) {
-          notifyCommandEvent(cmdName, ConcurrencyPolicy.Drop, key, CommandOutcome.DroppedWhileBusy, "Ignored while '$key' is busy")
+          notifyCommandTerminal(
+            scheduled,
+            CommandOutcome.DroppedWhileBusy,
+            detail = "Ignored while '$key' is busy",
+          )
           return
         }
         storeScope.launch(dispatchers.default) {
           try {
-            executeWithRetry(command)
+            executeWithRetry(scheduled)
           } finally {
             activeDropKeys.remove(key)
           }
@@ -387,20 +428,32 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
 
       ConcurrencyPolicy.Sequential -> {
         val workerQueue = synchronized(sequentialLock) {
-          val existing = sequentialQueues[key]
-          if (existing != null) {
-            existing.addLast(command)
+          if (isClosed) {
             null
           } else {
-            ArrayDeque<C>().apply { addLast(command) }.also { sequentialQueues[key] = it }
+            val existing = sequentialQueues[key]
+            if (existing != null) {
+              existing.addLast(scheduled)
+              null
+            } else {
+              ArrayDeque<ScheduledCommand<C>>().apply { addLast(scheduled) }
+                .also { sequentialQueues[key] = it }
+            }
           }
         }
-        if (workerQueue != null) startSequentialWorker(key, workerQueue)
+        if (isClosed) {
+          notifyCommandTerminal(scheduled, CommandOutcome.Cancelled, detail = "Store closed before command started")
+        } else if (workerQueue != null) {
+          startSequentialWorker(key, workerQueue)
+        }
       }
     }
   }
 
-  private fun startSequentialWorker(key: String, workerQueue: ArrayDeque<C>) {
+  private fun startSequentialWorker(
+    key: String,
+    workerQueue: ArrayDeque<ScheduledCommand<C>>,
+  ) {
     storeScope.launch(dispatchers.default) {
       try {
         while (true) {
@@ -440,7 +493,8 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     }
   }
 
-  private suspend fun executeWithRetry(command: C) {
+  private suspend fun executeWithRetry(scheduled: ScheduledCommand<C>) {
+    val command = scheduled.command
     val cmdName = command::class.simpleName ?: "Command"
     val retry = command.retryPolicy
     val maxAttempts = retry?.maxAttempts ?: 1
@@ -448,7 +502,12 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
 
     var attempt = 1
     while (attempt <= maxAttempts) {
+      val attemptStartedAtNanos = System.nanoTime()
+      scheduled.currentAttempt = attempt
+      scheduled.attemptStartedAtNanos = attemptStartedAtNanos
+      notifyCommandEvent(scheduled, CommandOutcome.Started, attempt = attempt)
       try {
+        if (isClosed) throw CancellationException("EkamStore '$name' is closed")
         effectHandler.handle(command) { resultIntent ->
           try {
             sendFromInternal(resultIntent)
@@ -458,42 +517,58 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
             throw ResultIntentProcessingException(t)
           }
         }
-        notifyCommandEvent(cmdName, command.concurrencyPolicy, command.concurrencyKey, CommandOutcome.Executed)
+        notifyCommandTerminal(
+          scheduled,
+          CommandOutcome.Executed,
+          attempt = attempt,
+          durationMillis = elapsedCommandMillis(attemptStartedAtNanos),
+        )
         return
       } catch (ce: CancellationException) {
+        // Latest replacement is reported by the scheduler even if the coroutine had not started.
+        if (ce.message?.contains("Superseded by newer Latest command") != true) {
+          notifyCommandTerminal(
+            scheduled,
+            CommandOutcome.Cancelled,
+            attempt = attempt,
+            durationMillis = elapsedCommandMillis(attemptStartedAtNanos),
+            detail = ce.message ?: "Command cancelled",
+          )
+        }
         throw ce
       } catch (resultFailure: ResultIntentProcessingException) {
         val cause = resultFailure.cause ?: resultFailure
-        notifyCommandEvent(
-          cmdName,
-          command.concurrencyPolicy,
-          command.concurrencyKey,
+        notifyCommandTerminal(
+          scheduled,
           CommandOutcome.Failed,
-          "Result intent processing failed: " + (cause.message ?: cause::class.simpleName.orEmpty()),
+          attempt = attempt,
+          durationMillis = elapsedCommandMillis(attemptStartedAtNanos),
+          detail = "Result intent processing failed: " + (cause.message ?: cause::class.simpleName.orEmpty()),
         )
         notifyObservers { it.onUnhandledError(name, command, cause) }
         return
       } catch (t: Throwable) {
         val canRetry = retry != null && attempt < maxAttempts && retry.shouldRetry(t)
+        val durationMillis = elapsedCommandMillis(attemptStartedAtNanos)
         if (canRetry) {
           val effectiveDelayMs = retry.computeDelayMs(delayMs)
           notifyCommandEvent(
-            cmdName,
-            command.concurrencyPolicy,
-            command.concurrencyKey,
+            scheduled,
             CommandOutcome.Retried,
-            "Attempt $attempt failed (${t.message}); retrying in ${effectiveDelayMs}ms",
+            attempt = attempt,
+            durationMillis = durationMillis,
+            detail = "Attempt $attempt failed (${t.message}); retrying in ${effectiveDelayMs}ms",
           )
           if (effectiveDelayMs > 0L) delay(effectiveDelayMs)
           delayMs = (delayMs * retry.backoffMultiplier).toLong().coerceAtMost(retry.maxDelayMs)
           attempt++
         } else {
-          notifyCommandEvent(
-            cmdName,
-            command.concurrencyPolicy,
-            command.concurrencyKey,
+          notifyCommandTerminal(
+            scheduled,
             CommandOutcome.Failed,
-            t.message ?: t::class.simpleName.orEmpty(),
+            attempt = attempt,
+            durationMillis = durationMillis,
+            detail = t.message ?: t::class.simpleName.orEmpty(),
           )
           notifyObservers { it.onUnhandledError(name, command, t) }
           val recoveryIntent = effectHandler.onError(command, t)
@@ -504,6 +579,45 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
         }
       }
     }
+  }
+
+  private fun elapsedCommandMillis(startedAtNanos: Long): Long =
+    ((System.nanoTime() - startedAtNanos).coerceAtLeast(0L) / 1_000_000L)
+
+  private fun notifyCommandEvent(
+    scheduled: ScheduledCommand<C>,
+    outcome: CommandOutcome,
+    attempt: Int? = scheduled.currentAttempt,
+    durationMillis: Long? = null,
+    detail: String = "",
+  ) {
+    if (allObservers.isEmpty()) return
+    val command = scheduled.command
+    val event = CommandTraceEvent(
+      storeName = name,
+      timestampMs = clock.nowEpochMillis(),
+      commandName = command::class.simpleName ?: "Command",
+      policy = command.concurrencyPolicy,
+      key = command.concurrencyKey,
+      outcome = outcome,
+      detail = detail,
+      commandId = scheduled.id,
+      attempt = attempt,
+      durationMillis = durationMillis,
+    )
+    notifyObservers { it.onCommandEvent(event) }
+  }
+
+  private fun notifyCommandTerminal(
+    scheduled: ScheduledCommand<C>,
+    outcome: CommandOutcome,
+    attempt: Int? = scheduled.currentAttempt,
+    durationMillis: Long? = scheduled.attemptStartedAtNanos?.let(::elapsedCommandMillis),
+    detail: String = "",
+  ) {
+    if (!scheduled.terminalReported.compareAndSet(false, true)) return
+    activeCommands.remove(scheduled.id, scheduled)
+    notifyCommandEvent(scheduled, outcome, attempt, durationMillis, detail)
   }
 
   private class ResultIntentProcessingException(cause: Throwable) :
@@ -523,26 +637,6 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
         // Ordinary observer failures are isolated from the store's core execution path.
       }
     }
-  }
-
-  private fun notifyCommandEvent(
-    commandName: String,
-    policy: ConcurrencyPolicy,
-    key: String,
-    outcome: CommandOutcome,
-    detail: String = "",
-  ) {
-    if (allObservers.isEmpty()) return
-    val event = CommandTraceEvent(
-      storeName = name,
-      timestampMs = clock.nowEpochMillis(),
-      commandName = commandName,
-      policy = policy,
-      key = key,
-      outcome = outcome,
-      detail = detail,
-    )
-    notifyObservers { it.onCommandEvent(event) }
   }
 
   private fun startEventSources() {
@@ -781,6 +875,12 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
       }
     }
     storeScope.cancel()
+    // Include commands that were queued but never entered executeWithRetry; active coroutines
+    // may report cancellation concurrently, so the per-command terminal guard prevents duplicates.
+    activeCommands.values.toList().forEach { scheduled ->
+      notifyCommandTerminal(scheduled, CommandOutcome.Cancelled, detail = "Store closed")
+    }
+    activeCommands.clear()
     intentChannel.close()
     while (true) {
       val pending = intentChannel.tryReceive().getOrNull() ?: break
