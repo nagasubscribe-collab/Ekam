@@ -8,7 +8,7 @@ The standalone Studio client is a local-only Compose Desktop application in `:st
 - Display a bounded live event timeline.
 - Derive a store explorer from observed `storeId` values.
 - Filter the command monitor to command lifecycle event kinds.
-- Search event frames case-insensitively across event kind, store ID, and payload text; combine search with the selected store and panel filters.
+- Search event frames case-insensitively across store ID and payload text; independently filter by event kind (including partial kind matches), combined with selected store and panel filters.
 - Copy visible event frames as newline-delimited JSON, honoring the active store, panel, and search filters.
 - Receive structured snapshot frames and retain decoded scalar values in a bounded in-memory history.
 - Browse historical snapshots with a slider and inspect session/store identity, capture timestamp, schema version, optional transition index, and allowlisted fields.
