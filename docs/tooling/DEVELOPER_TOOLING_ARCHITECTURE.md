@@ -1,6 +1,6 @@
 # Ekam Developer Tooling Architecture
 
-**Status:** Proposed implementation architecture  
+**Status:** Partially implemented; the runtime-to-desktop event and snapshot inspection slice is available. Ekam Flow, Ekam AI, and IDE integration remain proposals.  
 **Scope:** Ekam Studio, Ekam Flow, and Ekam AI  
 **Core compatibility:** Additive; no dependency from `:ekam-core` to desktop, IDE, graph UI, or LLM SDKs.
 
@@ -17,6 +17,12 @@
 The current runtime already records reducer transitions, state diffs, command outcomes (scheduled, executed, cancelled by Latest, dropped by Drop, retried, failed), strict-mode warnings, and time-travel snapshots. The in-app Inspector exposes store selection, history scrubbing, analytics/performance/log views, and JSON export.
 
 The initial implementation must not introduce a second observer hierarchy or a competing time-travel recorder. The new tooling protocol is an adapter-facing, versioned contract over the existing observer data.
+
+## Implemented runtime-to-desktop slice
+
+The repository currently contains `:ekam-inspector-runtime` with bounded event buffering, redaction support, an opt-in snapshot observer/provider/sink, and a loopback-only NDJSON server. The standalone `:studio:desktop` Compose Desktop client provides a live event timeline, store filtering, command monitor, event copying, and a read-only snapshot history inspector. Snapshot fields are host-selected scalar strings behind a required allowlist; desktop history is bounded and in-memory only. The client cannot dispatch commands, invoke reducers, replay events, or restore historical state.
+
+Implementation guides: [Inspector Runtime](INSPECTOR_RUNTIME.md), [Loopback Transport](LOOPBACK_TRANSPORT.md), [Studio Desktop](EKAM_STUDIO_DESKTOP_MVP.md), [State Snapshot Bridge](STATE_SNAPSHOT_BRIDGE.md), and [Read-only Time Travel](READ_ONLY_TIME_TRAVEL.md).
 
 ## Shared data contract
 
@@ -66,19 +72,20 @@ Extract only when a consumer exists; do not create empty modules prematurely.
 
 - Existing `:ekam-core`: observer contracts and runtime event production only.
 - Future `:ekam-inspector-api`: stable protocol and snapshot abstractions if external tooling needs a separately versioned API.
-- Future `:ekam-inspector-runtime`: bounded recording and transport adapters.
+- Implemented `:ekam-inspector-runtime`: bounded event recording, redaction wrapper, opt-in snapshot bridge, and loopback transport.
 - Future `:ekam-flow-model` and `:ekam-flow-analysis`: graph contract and Kotlin source analysis.
 - Future `:ekam-ai-api`, `:ekam-ai-context`, `:ekam-ai-provider`, `:ekam-ai-validation`: AI tooling, outside core.
-- Future `:studio:ekam-studio-desktop` and `:studio:ekam-studio-plugin`: UI and IDE integration.
+- Implemented `:studio:desktop`: standalone Compose Desktop event and snapshot inspector.
+- Future `:studio:ekam-studio-plugin`: Android Studio / IntelliJ integration.
 
 ## Delivery sequence
 
-1. Versioned protocol and event correlation.
-2. Runtime adapter, command IDs, bounded event buffer, redaction, local transport.
-3. Studio desktop MVP using existing time-travel data.
-4. Flow graph model, static analysis, and runtime overlay.
-5. AI knowledge base, provider abstraction, code/test generation, validation.
-6. Android Studio integration after desktop workflows stabilize.
+1. **Implemented:** Versioned protocol and event correlation.
+2. **Implemented:** Runtime adapter, bounded event buffer, redaction support, snapshot bridge, and loopback transport.
+3. **Implemented:** Studio desktop MVP with event/command views and read-only state snapshot time travel.
+4. **Future:** Flow graph model, static analysis, and runtime overlay.
+5. **Future:** AI knowledge base, provider abstraction, code/test generation, and validation.
+6. **Future:** Android Studio integration after desktop workflows stabilize.
 
 ## Non-goals for the first release
 

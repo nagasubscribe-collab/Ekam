@@ -44,3 +44,11 @@
 - [ADR-009](https://nagasubscribe-collab.github.io/Ekam/adr/ADR-009.md): `build-logic` AGP 9 Convention Plugins, `:ekam-bom`, and `:ekam-catalog`.
 - [ADR-010](https://nagasubscribe-collab.github.io/Ekam/adr/ADR-010.md): LLM-First Framework Design & AI Agent Context Pack.
 - [ADR-011](https://nagasubscribe-collab.github.io/Ekam/adr/ADR-011.md): 3-Layer Android Testing Pyramid.
+
+## Developer Tooling
+
+- [Ekam Studio overview](https://nagasubscribe-collab.github.io/Ekam/tooling/EKAM_STUDIO.md): Current runtime-to-desktop tooling architecture and safety boundaries.
+- [Studio Desktop](https://nagasubscribe-collab.github.io/Ekam/tooling/EKAM_STUDIO_DESKTOP_MVP.md): Local Compose Desktop event, command, and snapshot inspector.
+- [Loopback transport](https://nagasubscribe-collab.github.io/Ekam/tooling/LOOPBACK_TRANSPORT.md): Outbound-only local NDJSON event and snapshot frames.
+- [State snapshot bridge](https://nagasubscribe-collab.github.io/Ekam/tooling/STATE_SNAPSHOT_BRIDGE.md): Opt-in allowlisted scalar snapshot capture.
+- [Read-only time travel](https://nagasubscribe-collab.github.io/Ekam/tooling/READ_ONLY_TIME_TRAVEL.md): Bounded historical snapshot browsing without live-state mutation.
