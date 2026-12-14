@@ -11,6 +11,7 @@ dependencies {
   implementation(compose.ui)
   implementation(projects.ekamInspectorRuntime)
   implementation(libs.kotlinx.coroutines.core)
+  implementation(libs.moshi.kotlin)
 
   testImplementation(libs.junit)
 }

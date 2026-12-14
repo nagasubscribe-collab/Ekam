@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -69,6 +70,7 @@ private fun StudioApp() {
   var portText by remember { mutableStateOf("8765") }
   var selectedStore by remember { mutableStateOf<String?>(null) }
   var selectedPanel by remember { mutableStateOf(StudioPanel.Timeline) }
+  var selectedSnapshotId by remember { mutableStateOf<String?>(null) }
   val stores = StudioEventProjection.stores(session.events)
 
   DisposableEffect(session) {
@@ -176,10 +178,14 @@ private fun StudioApp() {
           title = "Command lifecycle",
           events = StudioEventProjection.visibleEvents(session.events, selectedStore, StudioPanel.Commands),
         )
-        StudioPanel.State -> EventList(
-          title = "State snapshots",
-          events = StudioEventProjection.visibleEvents(session.events, selectedStore, StudioPanel.State),
-        )
+        StudioPanel.State -> {
+          session.snapshotRevision
+          SnapshotInspector(
+            snapshots = session.snapshotHistory.visible(selectedStore),
+            selectedSnapshotId = selectedSnapshotId,
+            onSelect = { selectedSnapshotId = it },
+          )
+        }
       }
     }
   }
@@ -227,6 +233,70 @@ private fun EventList(title: String, events: List<String>) {
   }
 }
 
+
+@Composable
+private fun SnapshotInspector(
+  snapshots: List<StudioStateSnapshot>,
+  selectedSnapshotId: String?,
+  onSelect: (String?) -> Unit,
+) {
+  val selectedIndex = snapshots.indexOfFirst { it.snapshotId == selectedSnapshotId }
+    .takeIf { it >= 0 } ?: snapshots.lastIndex
+  val selected = snapshots.getOrNull(selectedIndex)
+  Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Text("Read-only state history", style = MaterialTheme.typography.titleLarge)
+      Spacer(Modifier.weight(1f))
+      Text("${snapshots.size} retained snapshots", style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (selected == null) {
+      Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant) {
+        Text("No snapshots received for this store. Enable the opt-in snapshot observer in the app.",
+          modifier = Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+    } else {
+      Text("Snapshot ${selectedIndex + 1} of ${snapshots.size}  •  ${selected.snapshotId}",
+        style = MaterialTheme.typography.labelMedium)
+      Slider(
+        value = selectedIndex.toFloat(),
+        onValueChange = { index -> snapshots.getOrNull(index.toInt())?.let { onSelect(it.snapshotId) } },
+        valueRange = 0f..snapshots.lastIndex.coerceAtLeast(1).toFloat(),
+        steps = (snapshots.size - 2).coerceAtLeast(0),
+        enabled = snapshots.size > 1,
+      )
+      Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("Captured: ${selected.capturedAtEpochMs}")
+        Text("Schema v${selected.schemaVersion}")
+        selected.transitionIndex?.let { Text("Transition #$it") }
+      }
+      Text("Store: ${selected.storeId}  •  Session: ${selected.sessionId}",
+        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+      Divider()
+      Text("Captured fields", style = MaterialTheme.typography.titleMedium)
+      if (selected.fields.isEmpty()) {
+        Text("This snapshot contains no allowlisted fields.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+      } else {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          items(selected.fields.entries.toList(), key = { it.key }) { (name, value) ->
+            Card(modifier = Modifier.fillMaxWidth(),
+              colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+              Row(modifier = Modifier.fillMaxWidth().padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(name, modifier = Modifier.weight(0.35f), fontWeight = FontWeight.SemiBold)
+                Text(value, modifier = Modifier.weight(0.65f), fontFamily = FontFamily.Monospace)
+              }
+            }
+          }
+        }
+      }
+      Text("Historical snapshots are inspection-only. Studio does not restore or apply them to the live store.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+    }
+  }
+}
+
 @Composable
 private fun StateInspectorPlaceholder() {
   Surface(
@@ -246,6 +316,8 @@ private fun StateInspectorPlaceholder() {
 
 private class StudioSession {
   val events = mutableStateListOf<String>()
+  val snapshotHistory = StudioSnapshotHistory()
+  var snapshotRevision by mutableStateOf(0)
   var status by mutableStateOf("Disconnected")
   var isConnected by mutableStateOf(false)
   @Volatile private var socket: Socket? = null
@@ -258,6 +330,8 @@ private class StudioSession {
     }
     disconnect()
     events.clear()
+    snapshotHistory.clear()
+    snapshotRevision++
     status = "Connecting to 127.0.0.1:$port…"
     val thread = Thread({
       val connection = Socket()
@@ -271,6 +345,9 @@ private class StudioSession {
             val line = reader.readLine() ?: break
             events.add(0, line)
             if (events.size > 500) events.removeAt(events.lastIndex)
+            if (StudioEventProjection.frameType(line) == "snapshot" && snapshotHistory.add(line)) {
+              snapshotRevision++
+            }
           }
         }
         if (socket === connection) status = "Studio stream closed"
