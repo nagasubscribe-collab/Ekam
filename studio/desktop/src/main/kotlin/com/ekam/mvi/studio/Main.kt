@@ -195,8 +195,7 @@ private fun StudioApp() {
             val visible = StudioEventProjection.visibleEvents(session.events, selectedStore, selectedPanel, eventQuery, kindFilter)
             if (visible.isNotEmpty()) {
               Toolkit.getDefaultToolkit().systemClipboard.setContents(
-                StringSelection(visible.joinToString("
-")),
+                StringSelection(visible.joinToString("\n")),
                 null,
               )
               session.status = "Copied ${visible.size} events"
