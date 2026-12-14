@@ -1103,4 +1103,69 @@ class EkamHardeningRegressionTest {
   }
 
 
+
+  @Test
+  fun `connecting an already closed child does not forward its current state`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val parent = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "AlreadyClosedChildParent",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.Append -> state.copy(log = state.log + intent.n).noChange()
+          else -> state.noChange()
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+    )
+    val child = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "AlreadyClosedChild",
+      initialState = HardeningState(status = "closed-child"),
+      reducer = { state, _ -> state.noChange() },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+    )
+    child.close()
+
+    parent.connectChild(child, mapStateToParentIntent = { HardeningIntent.Append(999) })
+    runCurrent()
+
+    assertEquals(emptyList<Int>(), parent.state.value.log)
+    parent.close()
+  }
+
+  @Test
+  fun `closing child independently stops its forwarding lifecycle without affecting parent`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    fun newStore(storeName: String) = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = storeName,
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.Append -> state.copy(log = state.log + intent.n).noChange()
+          else -> state.noChange()
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+    )
+
+    val parent = newStore("IndependentChildCloseParent")
+    val child = newStore("IndependentlyClosedChild")
+    parent.connectChild(child, mapStateToParentIntent = { null })
+
+    child.close()
+    runCurrent()
+
+    val childFailure = runCatching { child.send(HardeningIntent.NoOp) }.exceptionOrNull()
+    assertTrue(childFailure is IllegalStateException)
+
+    // Child shutdown must not cancel the parent or prevent its actor from progressing.
+    parent.send(HardeningIntent.Append(42))
+    assertEquals(listOf(42), parent.state.value.log)
+
+    parent.close()
+  }
+
 }
