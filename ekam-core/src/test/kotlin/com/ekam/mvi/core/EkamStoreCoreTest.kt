@@ -187,6 +187,51 @@ class EkamStoreCoreTest {
   }
 
   @Test
+  fun `closing from a scheduled-command observer leaves no concurrency registrations`() {
+    val dispatcher = StandardTestDispatcher()
+    runTest(dispatcher) {
+      val intents = listOf(
+        TestIntent.RunLatest("latest"),
+        TestIntent.RunSequential("sequential"),
+        TestIntent.RunDrop("drop"),
+        TestIntent.RunRetryable,
+      )
+
+      intents.forEachIndexed { index, intent ->
+        var executions = 0
+        lateinit var store: EkamStore<TestState, TestIntent, TestCommand, TestEffect>
+        val observer = object : StoreObserver {
+          override fun onCommandEvent(event: CommandTraceEvent) {
+            if (event.outcome == CommandOutcome.Scheduled) store.close()
+          }
+        }
+        store = EkamStore(
+          name = "CloseDuringScheduling-$index",
+          initialState = TestState(),
+          reducer = reducer,
+          effectHandler = object : EffectHandler<TestCommand, TestIntent> {
+            override suspend fun handle(command: TestCommand, emit: suspend (TestIntent) -> Unit) {
+              executions++
+            }
+          },
+          parentScope = backgroundScope,
+          dispatchers = TestDispatchers(dispatcher),
+          clock = FixedClock(),
+          observers = listOf(observer),
+          enableInspector = false,
+        )
+
+        store.dispatch(intent)
+        runCurrent()
+
+        assertEquals("Intent=$intent", 0, store.trackedConcurrencyKeyCount)
+        assertEquals("Intent=$intent", 0, executions)
+        store.close()
+      }
+    }
+  }
+
+  @Test
   fun `RetryPolicy retries transient failures and onError shields crashes`() {
     val dispatcher = StandardTestDispatcher()
     runTest(dispatcher) {
