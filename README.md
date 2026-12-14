@@ -539,12 +539,24 @@ Browse the interactive documentation live at **[nagasubscribe-collab.github.io/E
 
 ## Roadmap
 
-- [ ] **Optional `:ekam-hilt` Module** providing zero-boilerplate Hilt `@Singleton` bindings for all 15 `EkamPlatform` ports plus `@IntoSet` multibindings for `StoreObserver` and `EkamNetworkInterceptor`
-- [ ] **Kotlin Multiplatform (`iosMain` / `desktopMain`)** for `:ekam-core` and `:ekam-testing` (already 100% pure Kotlin JVM)
-- [ ] **Android Lint / Detekt Rule Pack** enforcing immutable state and zero direct vendor imports in feature modules at compile time
-- [ ] **Ready-Made Adapter Artifacts** (`ekam-adapter-firebase`, `ekam-adapter-launchdarkly`, `ekam-adapter-sentry`)
+### Delivered in the current development branch
+
+- [x] **Ekam Studio desktop inspector MVP** — standalone Compose Desktop app with live event timeline, store explorer, command monitor, and local NDJSON event transport.
+- [x] **Opt-in runtime snapshot bridge** — host-owned snapshot provider, explicit field allowlisting and masking, bounded payloads, and loopback-only outbound transport.
+- [x] **Read-only state time travel in Studio** — bounded in-memory snapshot history, timeline navigation, schema/capture metadata, and allowlisted scalar-field inspection. Historical state cannot be restored or applied to the running store.
+- [x] **Studio documentation and publishing integration** — README/docs navigation, runtime and desktop guides, transport/snapshot/time-travel references, LLM documentation index, and GitHub Pages pre-deployment checks.
 - [x] **GitHub Packages Publishing** (`com.ekam.mvi:ekam-*` `1.0.0` with BOM, Version Catalog, sources/Javadoc, and GPG signing)
-- [ ] **Maven Central Publishing** for `com.ekam.mvi:ekam-*`
+
+### Planned
+
+- [ ] **Studio hardening and usability** — improve connection lifecycle/reconnect behavior, diagnostics, filtering, and automated desktop integration coverage.
+- [ ] **Optional `:ekam-hilt` Module** providing zero-boilerplate Hilt `@Singleton` bindings for all 15 `EkamPlatform` ports plus `@IntoSet` multibindings for `StoreObserver` and `EkamNetworkInterceptor`.
+- [ ] **Kotlin Multiplatform (`iosMain` / `desktopMain`)** for `:ekam-core` and `:ekam-testing` (currently 100% pure Kotlin JVM).
+- [ ] **Android Lint / Detekt Rule Pack** enforcing immutable state and zero direct vendor imports in feature modules at compile time.
+- [ ] **Ready-Made Adapter Artifacts** (`ekam-adapter-firebase`, `ekam-adapter-launchdarkly`, `ekam-adapter-sentry`).
+- [ ] **Maven Central Publishing** for `com.ekam.mvi:ekam-*`.
+
+> The delivered items above are implemented on this development branch; they become part of the mainline roadmap once the stacked Studio PRs are merged. GitHub Pages publishes from the deployment branch, so the updated site content will appear after merge and deployment.
 
 ---
 
