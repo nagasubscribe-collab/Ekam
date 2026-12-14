@@ -14,6 +14,8 @@ import com.ekam.mvi.core.ToolingEventPayload
 object ToolingEventJsonEncoder {
   fun encode(event: ToolingEventEnvelope): String = buildString {
     append('{')
+    field("frameType", "event")
+    append(',')
     field("protocolVersion", event.protocolVersion)
     append(',')
     field("sessionId", event.sessionId)

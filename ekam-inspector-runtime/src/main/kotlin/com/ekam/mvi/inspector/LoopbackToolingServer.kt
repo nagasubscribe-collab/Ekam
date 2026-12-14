@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicLong
 class LoopbackToolingServer(
   private val requestedPort: Int = 0,
   private val maxQueuedEventsPerClient: Int = 256,
-) : ToolingEventSink, AutoCloseable {
+) : ToolingEventSink, ToolingSnapshotSink, AutoCloseable {
   private val running = AtomicBoolean(false)
   private val closed = AtomicBoolean(false)
   private val clients = ConcurrentHashMap.newKeySet<ClientConnection>()
@@ -68,6 +68,14 @@ class LoopbackToolingServer(
     } catch (failure: Throwable) {
       running.set(false)
       throw failure
+    }
+  }
+
+  override fun publish(snapshot: ToolingStateSnapshot) {
+    if (!running.get() || closed.get()) return
+    val line = ToolingSnapshotJsonEncoder.encode(snapshot)
+    clients.forEach { client ->
+      if (client.enqueue(line)) droppedEvents.incrementAndGet()
     }
   }
 

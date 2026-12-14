@@ -176,7 +176,10 @@ private fun StudioApp() {
           title = "Command lifecycle",
           events = StudioEventProjection.visibleEvents(session.events, selectedStore, StudioPanel.Commands),
         )
-        StudioPanel.State -> StateInspectorPlaceholder()
+        StudioPanel.State -> EventList(
+          title = "State snapshots",
+          events = StudioEventProjection.visibleEvents(session.events, selectedStore, StudioPanel.State),
+        )
       }
     }
   }
