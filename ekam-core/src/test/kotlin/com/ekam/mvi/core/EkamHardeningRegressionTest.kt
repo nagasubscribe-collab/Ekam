@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -43,6 +44,7 @@ class EkamHardeningRegressionTest {
     data object DynamicDone : HardeningIntent
     data class RunRecoverableCall(val recoverable: Boolean) : HardeningIntent
     data class SetStatus(val value: String) : HardeningIntent
+    data object RunProgrammingFailure : HardeningIntent
   }
 
   private sealed interface HardeningCommand : EkamCommand {
@@ -50,6 +52,8 @@ class EkamHardeningRegressionTest {
       override val concurrencyKey: String,
       override val concurrencyPolicy: ConcurrencyPolicy,
     ) : HardeningCommand
+
+    data object ProgrammingFailure : HardeningCommand
 
     data class NetworkCall(val recoverable: Boolean) : HardeningCommand {
       override val concurrencyPolicy = ConcurrencyPolicy.Concurrent
