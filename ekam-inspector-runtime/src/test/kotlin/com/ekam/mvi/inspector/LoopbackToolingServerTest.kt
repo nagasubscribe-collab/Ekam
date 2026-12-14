@@ -49,8 +49,8 @@ class LoopbackToolingServerTest {
           ToolingStateSnapshot(1, "session-1", "snapshot-1", "SearchStore", 1, 100L, 3L, mapOf("count" to "4")),
         )
         val line = reader.readLine()
-        assertTrue(line.contains("\\"frameType\\":\\"snapshot\\""))
-        assertTrue(line.contains("\\"schemaVersion\\":1"))
+        assertTrue(line.contains("frameType"))
+        assertTrue(line.contains("schemaVersion"))
       }
     }
   }

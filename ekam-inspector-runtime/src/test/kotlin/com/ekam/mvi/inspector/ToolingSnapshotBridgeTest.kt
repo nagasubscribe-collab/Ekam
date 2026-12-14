@@ -23,7 +23,7 @@ class ToolingSnapshotBridgeTest {
         state as State
         mapOf("query" to state.query, "token" to state.token, "count" to state.count.toString())
       },
-      sink = ToolingSnapshotSink(received::add),
+      sink = ToolingSnapshotSink { received.add(it) },
       maxValueCharacters = 12,
     )
     observer.onTransition(entry(State("search", "secret", 99)))
