@@ -929,4 +929,43 @@ class EkamHardeningRegressionTest {
     child.close()
   }
 
+
+  @Test
+  fun `command scheduling observer can close store without leaving work registered`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val executions = AtomicInteger(0)
+    lateinit var store: EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>
+    store = EkamStore(
+      name = "ReentrantCloseDuringScheduling",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.RunDynamic ->
+            state.withCommand(HardeningCommand.DynamicJob(intent.key, intent.policy))
+          else -> state.noChange()
+        }
+      },
+      effectHandler = object : EffectHandler<HardeningCommand, HardeningIntent> {
+        override suspend fun handle(command: HardeningCommand, emit: suspend (HardeningIntent) -> Unit) {
+          executions.incrementAndGet()
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+      observers = listOf(
+        object : StoreObserver {
+          override fun onCommandEvent(event: CommandTraceEvent) {
+            if (event.outcome == CommandOutcome.Scheduled) store.close()
+          }
+        },
+      ),
+    )
+
+    store.dispatch(HardeningIntent.RunDynamic("shutdown-race", ConcurrencyPolicy.Sequential))
+    runCurrent()
+
+    assertEquals(0, executions.get())
+    assertEquals(0, store.trackedConcurrencyKeyCount)
+  }
+
 }
