@@ -50,6 +50,7 @@ class ToolingSnapshotObserver(
   redactedFields: Set<String> = emptySet(),
   private val maxFieldCount: Int = 64,
   private val maxValueCharacters: Int = 512,
+  private val maxFieldNameCharacters: Int = 128,
   private val redactor: ToolingTextRedactor = ToolingTextRedactor { it },
 ) : StoreObserver {
   private val allowlist = includedFields.toSet()
@@ -60,14 +61,15 @@ class ToolingSnapshotObserver(
     require(sessionId.isNotBlank())
     require(schemaVersion > 0)
     require(allowlist.isNotEmpty() && allowlist.none(String::isBlank))
-    require(maxFieldCount > 0 && maxValueCharacters > 0)
+    require(maxFieldCount > 0 && maxValueCharacters > 0 && maxFieldNameCharacters > 0)
   }
 
   override fun onTransition(entry: TraceEntry) {
     val values = runCatching { provider.capture(entry.stateSnapshot) }.getOrNull() ?: return
     val safe = linkedMapOf<String, String>()
     values.keys.asSequence().filter { it in allowlist }.sorted().take(maxFieldCount).forEach { key ->
-      safe[key] = if (key in masked) "[REDACTED]" else
+      val safeKey = key.take(maxFieldNameCharacters)
+      safe[safeKey] = if (key in masked) "[REDACTED]".take(maxValueCharacters) else
         runCatching { redactor.redact(values[key].orEmpty()) }.getOrDefault("[REDACTED]").take(maxValueCharacters)
     }
     val id = sequence.incrementAndGet()

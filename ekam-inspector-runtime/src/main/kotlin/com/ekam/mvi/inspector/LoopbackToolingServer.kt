@@ -83,7 +83,7 @@ class LoopbackToolingServer(
     if (!running.get() || closed.get()) return
     val line = ToolingEventJsonEncoder.encode(event)
     clients.forEach { client ->
-      if (!client.enqueue(line)) droppedEvents.incrementAndGet()
+      if (client.enqueue(line)) droppedEvents.incrementAndGet()
     }
   }
 
