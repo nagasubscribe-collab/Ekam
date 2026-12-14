@@ -6,7 +6,7 @@ Ekam Studio is the developer-tooling experience for observing a running Ekam app
 
 - An opt-in runtime observer and bounded tooling event infrastructure in `:ekam-inspector-runtime`.
 - A loopback-only server that streams newline-delimited JSON frames to connected local clients.
-- A Compose Desktop application in `:studio:desktop` with a live event timeline, observed-store selector, command monitor, and copy-events action.
+- A Compose Desktop application in `:studio:desktop` with a live event timeline, observed-store selector, command monitor, case-insensitive event search, and copy-events action that respects active filters.
 - A structured snapshot bridge: hosts map state to scalar fields through `ToolingSnapshotProvider`, require a non-empty allowlist, and can mask selected fields or apply a text redactor.
 - A State Inspector with bounded in-memory snapshot history, store filtering, a timeline slider, and historical field inspection.
 
@@ -14,6 +14,7 @@ Ekam Studio is the developer-tooling experience for observing a running Ekam app
 
 - Runtime tooling is opt-in; hosts decide which stores and fields to expose.
 - The server binds only to loopback and the protocol is outbound-only.
+- Search is a read-only projection over the bounded event buffer; it does not alter capture or retention.
 - The desktop client does not send intents, dispatch commands, invoke reducers, replay events, or apply historical state.
 - Snapshot values are scalar strings, not arbitrary object graphs. Hosts must avoid exposing secrets and should use masking/redaction as defense in depth.
 - The desktop retains at most 200 snapshots and 1,000,000 estimated characters; a single incoming frame is limited to 65,536 characters. History is cleared when a new connection is started.
