@@ -57,7 +57,7 @@ fun main() = application {
   }
 }
 
-private enum class StudioPanel(val label: String) {
+internal enum class StudioPanel(val label: String) {
   Timeline("Event timeline"),
   Commands("Command monitor"),
   State("State inspector"),
