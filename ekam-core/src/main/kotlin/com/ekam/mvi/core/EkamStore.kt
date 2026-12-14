@@ -662,14 +662,19 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     mapStateToParentIntent: (CS) -> I?,
     mapEffectToParentIntent: (CE) -> I? = { null },
   ) {
+    val childJob = child.storeScope.coroutineContext[Job]
+    if (childJob?.isActive != true) {
+      child.close()
+      return
+    }
+
     lateinit var stateJob: Job
     lateinit var effectJob: Job
+    lateinit var cleanup: () -> Unit
     val registered = synchronized(childClosablesLock) {
       if (closed || isClosed) {
         false
       } else {
-        // Lazy jobs ensure ownership/cleanup registration is complete before user code can run,
-        // even when the store uses an unconfined dispatcher.
         stateJob = storeScope.launch(start = CoroutineStart.LAZY) {
           child.state.collect { childState ->
             mapStateToParentIntent(childState)?.let { sendFromInternal(it) }
@@ -680,11 +685,12 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
             mapEffectToParentIntent(childEffect)?.let { sendFromInternal(it) }
           }
         }
-        childClosables += {
+        cleanup = {
           stateJob.cancel()
           effectJob.cancel()
           child.close()
         }
+        childClosables += cleanup
         true
       }
     }
@@ -692,8 +698,24 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
       child.close()
       return
     }
-    stateJob.start()
-    effectJob.start()
+
+    // Register completion before starting either collector. invokeOnCompletion may run
+    // immediately if the child raced with closure after the initial active check.
+    childJob.invokeOnCompletion {
+      cleanup()
+      synchronized(childClosablesLock) {
+        childClosables.remove(cleanup)
+      }
+    }
+    if (childJob.isActive) {
+      stateJob.start()
+      effectJob.start()
+    } else {
+      cleanup()
+      synchronized(childClosablesLock) {
+        childClosables.remove(cleanup)
+      }
+    }
   }
   /**
    * Jumps [state] to a historical recorded snapshot identified by [traceIndex] without re-executing
