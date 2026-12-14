@@ -37,6 +37,25 @@ class LoopbackToolingServerTest {
   }
 
   @Test
+  fun `server streams state snapshots as typed frames`() {
+    LoopbackToolingServer().use { server ->
+      server.start()
+      Socket(InetAddress.getLoopbackAddress(), server.port).use { client ->
+        client.soTimeout = 2_000
+        val reader = BufferedReader(InputStreamReader(client.getInputStream(), StandardCharsets.UTF_8))
+        val deadline = System.nanoTime() + 2_000_000_000L
+        while (server.connectedClientCount == 0 && System.nanoTime() < deadline) Thread.sleep(5)
+        server.publish(
+          ToolingStateSnapshot(1, "session-1", "snapshot-1", "SearchStore", 1, 100L, 3L, mapOf("count" to "4")),
+        )
+        val line = reader.readLine()
+        assertTrue(line.contains("\\"frameType\\":\\"snapshot\\""))
+        assertTrue(line.contains("\\"schemaVersion\\":1"))
+      }
+    }
+  }
+
+  @Test
   fun `server ignores events while stopped and closes cleanly`() {
     val server = LoopbackToolingServer()
     server.publish(event())

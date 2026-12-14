@@ -8,7 +8,6 @@ internal object StudioEventProjection {
 
   fun storeId(event: String): String? = storeIdPattern.find(event)?.groupValues?.get(1)
 
-  private val frameTypePattern = Regex("\"frameType\"\\s*:\\s*\"([^\"]+)\"")
 
   fun kind(event: String): String? = kindPattern.find(event)?.groupValues?.get(1)
 

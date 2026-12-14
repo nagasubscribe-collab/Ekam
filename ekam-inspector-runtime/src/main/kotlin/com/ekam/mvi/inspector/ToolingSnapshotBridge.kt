@@ -65,12 +65,20 @@ class ToolingSnapshotObserver(
   }
 
   override fun onTransition(entry: TraceEntry) {
-    val values = runCatching { provider.capture(entry.stateSnapshot) }.getOrNull() ?: return
+    val values = try {
+      provider.capture(entry.stateSnapshot)
+    } catch (_: Exception) {
+      return
+    }
     val safe = linkedMapOf<String, String>()
     values.keys.asSequence().filter { it in allowlist }.sorted().take(maxFieldCount).forEach { key ->
       val safeKey = key.take(maxFieldNameCharacters)
       safe[safeKey] = if (key in masked) "[REDACTED]".take(maxValueCharacters) else
-        runCatching { redactor.redact(values[key].orEmpty()) }.getOrDefault("[REDACTED]").take(maxValueCharacters)
+        try {
+          redactor.redact(values[key].orEmpty()).take(maxValueCharacters)
+        } catch (_: Exception) {
+          "[REDACTED]".take(maxValueCharacters)
+        }
     }
     val id = sequence.incrementAndGet()
     val snapshot = ToolingStateSnapshot(
@@ -83,7 +91,11 @@ class ToolingSnapshotObserver(
       transitionIndex = entry.index.takeIf { it >= 0 }?.toLong(),
       fields = safe.toMap(),
     )
-    runCatching { sink.publish(snapshot) }
+    try {
+      sink.publish(snapshot)
+    } catch (_: Exception) {
+      // Snapshot tooling must never change reducer behavior.
+    }
   }
 }
 

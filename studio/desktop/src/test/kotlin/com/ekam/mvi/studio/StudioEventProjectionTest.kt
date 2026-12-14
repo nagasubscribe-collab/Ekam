@@ -28,4 +28,17 @@ class StudioEventProjectionTest {
       StudioEventProjection.visibleEvents(events, "CartStore", StudioPanel.Commands),
     )
   }
+
+  @Test
+  fun `state panel selects snapshot frames only`() {
+    val frames = listOf(
+      """{"frameType":"event","storeId":"CartStore","kind":"TRANSITION_COMMITTED"}""",
+      """{"frameType":"snapshot","storeId":"CartStore","schemaVersion":1}""",
+      """{"frameType":"snapshot","storeId":"SearchStore","schemaVersion":1}""",
+    )
+    assertEquals(
+      listOf(frames[1]),
+      StudioEventProjection.visibleEvents(frames, "CartStore", StudioPanel.State),
+    )
+  }
 }

@@ -24,7 +24,7 @@ class ToolingSnapshotBridgeTest {
         mapOf("query" to state.query, "token" to state.token, "count" to state.count.toString())
       },
       sink = ToolingSnapshotSink(received::add),
-      maxValueCharacters = 8,
+      maxValueCharacters = 12,
     )
     observer.onTransition(entry(State("search", "secret", 99)))
     assertEquals(mapOf("query" to "search", "token" to "[REDACTED]"), received.single().fields)
@@ -40,6 +40,13 @@ class ToolingSnapshotBridgeTest {
       sink = ToolingSnapshotSink { error("sink") },
     )
     providerFailure.onTransition(entry(State("q", "t", 0)))
+
+    val sinkFailure = ToolingSnapshotObserver(
+      sessionId = "s2", schemaVersion = 1, includedFields = setOf("value"),
+      provider = ToolingSnapshotProvider { mapOf("value" to "safe") },
+      sink = ToolingSnapshotSink { error("sink") },
+    )
+    sinkFailure.onTransition(entry(State("q", "t", 0)))
   }
 
   @Test
