@@ -46,6 +46,8 @@ import java.io.InputStreamReader
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicLong
 
 fun main() = application {
   Window(
@@ -138,12 +140,26 @@ private fun StudioApp() {
         )
         Button(
           onClick = { session.connect(portText.toIntOrNull() ?: -1) },
-          enabled = !session.isConnected,
+          enabled = !session.isConnected && !session.isConnecting,
         ) { Text("Connect") }
         OutlinedButton(
           onClick = { session.disconnect() },
-          enabled = session.isConnected || session.status.startsWith("Connecting"),
+          enabled = session.isConnected || session.isConnecting,
         ) { Text("Disconnect") }
+      }
+
+      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+          "Connection diagnostics · ${session.status} · attempts ${session.retryCount + 1}/${StudioReconnectPolicy.MAX_RETRIES + 1}",
+          style = MaterialTheme.typography.labelMedium,
+          color = if (session.isConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        session.lastError?.let {
+          Text("Last error: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+        session.lastConnectedAtEpochMs?.let {
+          Text("Last connected: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
       }
 
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -309,49 +325,87 @@ private fun SnapshotInspector(
 }
 
 
-private class StudioSession {
+internal class StudioSession {
   val events = mutableStateListOf<String>()
   val snapshotHistory = StudioSnapshotHistory()
   var snapshotRevision by mutableStateOf(0)
   var status by mutableStateOf("Disconnected")
   var isConnected by mutableStateOf(false)
+  var isConnecting by mutableStateOf(false)
+  var retryCount by mutableStateOf(0)
+  var lastError by mutableStateOf<String?>(null)
+  var lastConnectedAtEpochMs by mutableStateOf<Long?>(null)
+
+  private val generation = AtomicLong(0)
   @Volatile private var socket: Socket? = null
   @Volatile private var readerThread: Thread? = null
 
   fun connect(port: Int) {
     if (port !in 1..65535) {
       status = "Enter a valid port (1–65535)"
+      lastError = "Port must be between 1 and 65535"
       return
     }
-    disconnect()
+    stopCurrentConnection()
     events.clear()
     snapshotHistory.clear()
     snapshotRevision++
-    status = "Connecting to 127.0.0.1:$port…"
+    retryCount = 0
+    lastError = null
+    val connectionGeneration = generation.incrementAndGet()
     val thread = Thread({
-      val connection = Socket()
-      socket = connection
-      try {
-        connection.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 2_000)
-        isConnected = true
-        status = "Connected to loopback:$port"
-        BufferedReader(InputStreamReader(connection.getInputStream(), Charsets.UTF_8)).use { reader ->
-          while (!Thread.currentThread().isInterrupted) {
-            val line = reader.readLine() ?: break
-            events.add(0, line)
-            if (events.size > 500) events.removeAt(events.lastIndex)
-            if (StudioEventProjection.frameType(line) == "snapshot" && snapshotHistory.add(line)) {
-              snapshotRevision++
+      var retries = 0
+      while (generation.get() == connectionGeneration && retries <= StudioReconnectPolicy.MAX_RETRIES) {
+        isConnecting = true
+        status = if (retries == 0) "Connecting to 127.0.0.1:$port…" else "Reconnecting ($retries/${StudioReconnectPolicy.MAX_RETRIES})…"
+        val connection = Socket()
+        socket = connection
+        try {
+          connection.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 2_000)
+          if (generation.get() != connectionGeneration) break
+          isConnected = true
+          isConnecting = false
+          retryCount = retries
+          lastConnectedAtEpochMs = System.currentTimeMillis()
+          status = "Connected to loopback:$port"
+          BufferedReader(InputStreamReader(connection.getInputStream(), Charsets.UTF_8)).use { reader ->
+            while (generation.get() == connectionGeneration) {
+              val line = reader.readLine() ?: throw IOException("Runtime closed the event stream")
+              events.add(0, line)
+              if (events.size > 500) events.removeAt(events.lastIndex)
+              if (StudioEventProjection.frameType(line) == "snapshot" && snapshotHistory.add(line)) {
+                snapshotRevision++
+              }
             }
           }
+          break
+        } catch (failure: Exception) {
+          if (generation.get() != connectionGeneration) break
+          isConnected = false
+          isConnecting = false
+          lastError = failure.message ?: failure::class.simpleName ?: "Unknown connection failure"
+          if (retries >= StudioReconnectPolicy.MAX_RETRIES) {
+            status = "Connection failed after ${retries + 1} attempts"
+            break
+          }
+          retries++
+          retryCount = retries
+          status = "Connection interrupted; retrying ($retries/${StudioReconnectPolicy.MAX_RETRIES})"
+          try {
+            Thread.sleep(StudioReconnectPolicy.delayBeforeRetry(retries))
+          } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            break
+          }
+        } finally {
+          runCatching { connection.close() }
+          if (socket === connection) socket = null
+          if (generation.get() == connectionGeneration) isConnected = false
         }
-        if (socket === connection) status = "Studio stream closed"
-      } catch (failure: Exception) {
-        if (socket === connection) status = "Connection error: ${failure.message ?: failure::class.simpleName}"
-      } finally {
-        runCatching { connection.close() }
-        if (socket === connection) socket = null
-        isConnected = false
+      }
+      if (generation.get() == connectionGeneration) {
+        isConnecting = false
+        if (status.startsWith("Connected")) status = "Stream ended"
       }
     }, "ekam-studio-reader").apply {
       isDaemon = true
@@ -361,11 +415,17 @@ private class StudioSession {
   }
 
   fun disconnect() {
+    generation.incrementAndGet()
+    stopCurrentConnection()
+    status = "Disconnected"
+  }
+
+  private fun stopCurrentConnection() {
     readerThread?.interrupt()
     readerThread = null
     runCatching { socket?.close() }
     socket = null
     isConnected = false
-    status = "Disconnected"
+    isConnecting = false
   }
 }
