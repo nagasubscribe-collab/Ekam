@@ -297,22 +297,6 @@ private fun SnapshotInspector(
   }
 }
 
-@Composable
-private fun StateInspectorPlaceholder() {
-  Surface(
-    modifier = Modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(12.dp),
-    color = MaterialTheme.colorScheme.surfaceVariant,
-  ) {
-    Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      Text("Snapshot bridge not connected", style = MaterialTheme.typography.titleMedium)
-      Text(
-        "The v1 event stream intentionally carries bounded summaries, not arbitrary state objects. Structured snapshots and read-only time-travel queries will be added through an explicit snapshot adapter; this panel does not reconstruct state from event summaries.",
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
-    }
-  }
-}
 
 private class StudioSession {
   val events = mutableStateListOf<String>()

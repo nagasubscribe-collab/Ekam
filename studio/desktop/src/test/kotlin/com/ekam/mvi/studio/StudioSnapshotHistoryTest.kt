@@ -40,7 +40,7 @@ class StudioSnapshotHistoryTest {
   }
 
   @Test fun `enforces retained character budget`() {
-    val history = StudioSnapshotHistory(maxRetainedCharacters = 90)
+    val history = StudioSnapshotHistory(maxRetainedCharacters = 30)
     history.add(frame("one", "Cart", 1))
     history.add(frame("two", "Cart", 2))
     assertTrue(history.visible(null).size <= 1)
