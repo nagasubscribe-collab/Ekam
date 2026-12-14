@@ -1,5 +1,7 @@
 package com.ekam.mvi.core
 
+import com.squareup.moshi.Moshi
+
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -21,6 +23,16 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
 
 @OptIn(ExperimentalCoroutinesApi::class, EkamExperimentalApi::class)
 class EkamHardeningRegressionTest {
@@ -43,8 +55,8 @@ class EkamHardeningRegressionTest {
     data class RunDynamic(val key: String, val policy: ConcurrencyPolicy) : HardeningIntent
     data object DynamicDone : HardeningIntent
     data class RunRecoverableCall(val recoverable: Boolean) : HardeningIntent
-    data class SetStatus(val value: String) : HardeningIntent
     data object RunProgrammingFailure : HardeningIntent
+    data class SetStatus(val value: String) : HardeningIntent
   }
 
   private sealed interface HardeningCommand : EkamCommand {
@@ -53,7 +65,10 @@ class EkamHardeningRegressionTest {
       override val concurrencyPolicy: ConcurrencyPolicy,
     ) : HardeningCommand
 
-    data object ProgrammingFailure : HardeningCommand
+    data object ProgrammingFailure : HardeningCommand {
+      override val concurrencyKey = "programming-failure"
+      override val concurrencyPolicy = ConcurrencyPolicy.Concurrent
+    }
 
     data class NetworkCall(val recoverable: Boolean) : HardeningCommand {
       override val concurrencyPolicy = ConcurrencyPolicy.Concurrent
@@ -899,15 +914,19 @@ class EkamHardeningRegressionTest {
       ),
     )
 
-    val parsed = org.json.JSONObject(observer.exportTraceJson())
-    assertEquals(special, parsed.getString("store"))
-    val transition = parsed.getJSONArray("transitions").getJSONObject(1)
-    assertEquals(special, transition.getString("intent"))
-    assertEquals(special, transition.getJSONArray("commands").getString(0))
-    assertEquals(special, transition.getJSONArray("effects").getString(0))
-    val diff = transition.getJSONArray("diffs").getJSONObject(0)
-    assertEquals(special, diff.getString("before"))
-    assertEquals(special, diff.getString("after"))
+    val parsed = Moshi.Builder()
+      .build()
+      .adapter(Any::class.java)
+      .fromJson(observer.exportTraceJson()) as Map<*, *>
+    assertEquals(special, parsed["store"])
+    val transitions = parsed["transitions"] as List<*>
+    val transition = transitions[1] as Map<*, *>
+    assertEquals(special, transition["intent"])
+    assertEquals(special, (transition["commands"] as List<*>).single())
+    assertEquals(special, (transition["effects"] as List<*>).single())
+    val diff = (transition["diffs"] as List<*>).single() as Map<*, *>
+    assertEquals(special, diff["before"])
+    assertEquals(special, diff["after"])
   }
 
   @Test
@@ -931,6 +950,317 @@ class EkamHardeningRegressionTest {
     val failure = runCatching { child.send(HardeningIntent.NoOp) }.exceptionOrNull()
     assertTrue(failure is IllegalStateException)
     child.close()
+  }
+
+
+  @Test
+  fun `command scheduling observer can close store without leaving work registered`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val executions = AtomicInteger(0)
+    lateinit var store: EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>
+    store = EkamStore(
+      name = "ReentrantCloseDuringScheduling",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.RunDynamic ->
+            state.withCommand(HardeningCommand.DynamicJob(intent.key, intent.policy))
+          else -> state.noChange()
+        }
+      },
+      effectHandler = object : EffectHandler<HardeningCommand, HardeningIntent> {
+        override suspend fun handle(command: HardeningCommand, emit: suspend (HardeningIntent) -> Unit) {
+          executions.incrementAndGet()
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+      observers = listOf(
+        object : StoreObserver {
+          override fun onCommandEvent(event: CommandTraceEvent) {
+            if (event.outcome == CommandOutcome.Scheduled) store.close()
+          }
+        },
+      ),
+    )
+
+    store.dispatch(HardeningIntent.RunDynamic("shutdown-race", ConcurrencyPolicy.Sequential))
+    runCurrent()
+
+    assertEquals(0, executions.get())
+    assertEquals(0, store.trackedConcurrencyKeyCount)
+  }
+
+
+  @Test
+  fun `WhileSubscribed timeout does not stop source when a subscriber returns before the deadline`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val starts = AtomicInteger(0)
+    val stops = AtomicInteger(0)
+    val source = eventSource<HardeningIntent>(
+      name = "LifecycleFeed",
+      mode = SubscriptionMode.WhileSubscribed(stopTimeoutMs = 100L),
+    ) {
+      flow {
+        starts.incrementAndGet()
+        try {
+          awaitCancellation()
+        } finally {
+          stops.incrementAndGet()
+        }
+      }
+    }
+    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "WhileSubscribedRaceStore",
+      initialState = HardeningState(),
+      reducer = { state, _ -> state.noChange() },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+      eventSources = listOf(source),
+    )
+
+    val firstSubscriber = launch { store.state.collect {} }
+    runCurrent()
+    assertEquals(1, starts.get())
+
+    firstSubscriber.cancelAndJoin()
+    // Register the replacement collector immediately before the stop deadline. The
+    // subscription-count update must cancel the pending stop before it can stop the source.
+    advanceTimeBy(99L)
+    val secondSubscriber = launch(start = CoroutineStart.UNDISPATCHED) { store.state.collect {} }
+    advanceTimeBy(1L)
+    runCurrent()
+
+    assertEquals(1, starts.get())
+    assertEquals(0, stops.get())
+
+    secondSubscriber.cancelAndJoin()
+    runCurrent() // Process the subscription-count drop before starting the stop timeout.
+    advanceUntilIdle()
+    assertEquals(1, stops.get())
+
+    val thirdSubscriber = launch { store.state.collect {} }
+    runCurrent()
+    assertEquals(2, starts.get())
+
+    thirdSubscriber.cancelAndJoin()
+    store.close()
+    advanceUntilIdle()
+    assertEquals(2, stops.get())
+  }
+
+
+
+  @Test
+  fun `in flight send completes exceptionally when parent scope is cancelled`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val parentJob = SupervisorJob()
+    val ownedScope = CoroutineScope(coroutineContext + parentJob)
+    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "PendingSendParentCancellation",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.Append -> state.copy(log = state.log + intent.n).noChange()
+          else -> state.noChange()
+        }
+      },
+      parentScope = ownedScope,
+      dispatchers = testDispatchers(dispatcher),
+    )
+
+    val sendFailure = CompletableDeferred<Throwable?>()
+    backgroundScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+      sendFailure.complete(
+        runCatching { store.send(HardeningIntent.Append(77)) }.exceptionOrNull(),
+      )
+    }
+    parentJob.cancel()
+    runCurrent()
+
+    val failure = sendFailure.await()
+    assertNotNull(failure)
+    assertTrue(failure is IllegalStateException || failure is CancellationException)
+    assertEquals(emptyList<Int>(), store.state.value.log)
+    store.close()
+  }
+
+
+  @Test
+  fun `parent scope cancellation closes store channels and rejects later intents`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val parentJob = Job()
+    val parentScope = CoroutineScope(dispatcher + parentJob)
+    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "ParentScopeCancelledStore",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.Append -> state.copy(log = state.log + intent.n).noChange()
+          else -> state.noChange()
+        }
+      },
+      parentScope = parentScope,
+      dispatchers = testDispatchers(dispatcher),
+    )
+
+    parentJob.cancel()
+    runCurrent()
+
+    val failure = runCatching { store.send(HardeningIntent.Append(1)) }.exceptionOrNull()
+    assertTrue(failure is IllegalStateException)
+
+    store.dispatch(HardeningIntent.Append(2))
+    runCurrent()
+    assertEquals(emptyList<Int>(), store.state.value.log)
+
+    store.close()
+  }
+
+
+
+  @Test
+  fun `connecting an already closed child does not forward its current state`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val parent = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "AlreadyClosedChildParent",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.Append -> state.copy(log = state.log + intent.n).noChange()
+          else -> state.noChange()
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+    )
+    val child = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "AlreadyClosedChild",
+      initialState = HardeningState(status = "closed-child"),
+      reducer = { state, _ -> state.noChange() },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+    )
+    child.close()
+
+    parent.connectChild(child, mapStateToParentIntent = { HardeningIntent.Append(999) })
+    runCurrent()
+
+    assertEquals(emptyList<Int>(), parent.state.value.log)
+    parent.close()
+  }
+
+  @Test
+  fun `closing child independently stops its forwarding lifecycle without affecting parent`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    fun newStore(storeName: String) = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = storeName,
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.Append -> state.copy(log = state.log + intent.n).noChange()
+          else -> state.noChange()
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+    )
+
+    val parent = newStore("IndependentChildCloseParent")
+    val child = newStore("IndependentlyClosedChild")
+    parent.connectChild(child, mapStateToParentIntent = { null })
+
+    child.close()
+    runCurrent()
+
+    val childFailure = runCatching { child.send(HardeningIntent.NoOp) }.exceptionOrNull()
+    assertTrue(childFailure is IllegalStateException)
+
+    // Child shutdown must not cancel the parent or prevent its actor from progressing.
+    parent.send(HardeningIntent.Append(42))
+    assertEquals(listOf(42), parent.state.value.log)
+
+    parent.close()
+  }
+
+
+  @Test
+  fun `child effects remain available to child consumer when parent forwarding is not configured`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val child = EkamStore<HardeningState, HardeningIntent, HardeningCommand, HardeningEffect>(
+      name = "ChildEffectOwner",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.Append -> Transition(
+            state = state.copy(log = state.log + intent.n),
+            effects = listOf(HardeningEffect(intent.n)),
+          )
+          else -> Transition(state = state)
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+    )
+    val parent = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "ParentWithoutEffectForwarding",
+      initialState = HardeningState(),
+      reducer = { state, _ -> state.noChange() },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+    )
+
+    // Omitting the optional mapper must not create a competing child.effects collector.
+    parent.connectChild(child, mapStateToParentIntent = { null })
+    child.send(HardeningIntent.Append(7))
+
+    val delivered = child.effects.take(1).toList()
+    assertEquals(listOf(HardeningEffect(7)), delivered)
+
+    parent.close()
+  }
+
+  @Test
+  fun `child effects are forwarded when mapper is explicitly provided`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val child = EkamStore<HardeningState, HardeningIntent, HardeningCommand, HardeningEffect>(
+      name = "ForwardingChild",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.Append -> Transition(
+            state = state.copy(log = state.log + intent.n),
+            effects = listOf(HardeningEffect(intent.n)),
+          )
+          else -> Transition(state = state)
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+    )
+    val parent = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "ForwardingParent",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.SetStatus -> state.copy(status = intent.value).noChange()
+          else -> state.noChange()
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+    )
+
+    parent.connectChild(
+      child = child,
+      mapStateToParentIntent = { null },
+      mapEffectToParentIntent = { effect -> HardeningIntent.SetStatus("forwarded:${effect.sequence}") },
+    )
+    child.send(HardeningIntent.Append(9))
+    runCurrent()
+
+    assertEquals("forwarded:9", parent.state.value.status)
+    parent.close()
   }
 
 }
