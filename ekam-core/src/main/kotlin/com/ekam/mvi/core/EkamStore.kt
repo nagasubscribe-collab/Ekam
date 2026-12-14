@@ -175,6 +175,15 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   init {
     inspectorHandle?.let { EkamInspectorRegistry.register(it) }
 
+    // The parent scope may be cancelled without an explicit close() call. Close both
+    // channels when the derived store scope completes so producers cannot enqueue work
+    // after its actor has stopped and effect collectors are not left waiting indefinitely.
+    storeScope.coroutineContext[Job]?.invokeOnCompletion {
+      // Route parent cancellation through the same idempotent lifecycle transition as close().
+      // This marks the store closed, closes channels normally, and cleans up connected children.
+      close()
+    }
+
     startIntentActor()
     startEventSources()
 
@@ -219,7 +228,10 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
    * @param intent Action or event to reduce.
    */
   fun dispatch(intent: I) {
-    intentChannel.trySend(QueuedIntent(intent))
+    synchronized(childClosablesLock) {
+      if (closed || storeScope.coroutineContext[Job]?.isActive != true) return
+      intentChannel.trySend(QueuedIntent(intent))
+    }
   }
 
   /**
@@ -234,7 +246,12 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
       throw IllegalStateException("EkamStore '$name' is closed; intent was not accepted.")
     }
     val ack = CompletableDeferred<Unit>()
-    val queued = intentChannel.trySend(QueuedIntent(intent, ack))
+    val queued = synchronized(childClosablesLock) {
+      if (closed || storeScope.coroutineContext[Job]?.isActive != true) {
+        throw IllegalStateException("EkamStore '$name' is closed; intent was not accepted.")
+      }
+      intentChannel.trySend(QueuedIntent(intent, ack))
+    }
     if (queued.isFailure) {
       throw IllegalStateException("EkamStore '$name' is closed; intent was not accepted.")
     }
