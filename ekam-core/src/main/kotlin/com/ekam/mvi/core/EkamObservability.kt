@@ -221,7 +221,8 @@ class StrictModeValidator(
   val warnings: StateFlow<List<StrictModeWarning>> = _warnings.asStateFlow()
 
   /**
-   * Inspects [state] fields for exposed mutable Java/Kotlin collection types.
+   * Performs a conservative, shallow heuristic check of public state properties for collection values
+   * that may be mutable. JVM collection interfaces cannot prove deep immutability.
    *
    * @param storeName Name of the owning store.
    * @param state State instance to inspect.
@@ -232,15 +233,16 @@ class StrictModeValidator(
     val found = mutableListOf<StrictModeWarning>()
     val fields = runCatching { state::class.java.declaredFields }.getOrDefault(emptyArray())
     for (field in fields) {
+      if (field.isSynthetic || java.lang.reflect.Modifier.isStatic(field.modifiers)) continue
       runCatching {
         field.isAccessible = true
         val value = field.get(state) ?: return@runCatching
-        val cls = value::class.java.name
-        val isSuspiciousMutable =
-          cls.startsWith("java.util.ArrayList") && field.type.name.contains("Mutable") ||
-            value is MutableCollection<*> && isMutableArrayOrSetExposed(field.type) ||
-            value is MutableMap<*, *> && isMutableMapExposed(field.type)
+        val isSuspiciousMutable = isKnownMutableCollection(value) ||
+          value.javaClass.isArray ||
+          value is MutableCollection<*> && isMutableArrayOrSetExposed(field.type) ||
+          value is MutableMap<*, *> && isMutableMapExposed(field.type)
         if (isSuspiciousMutable) {
+          val cls = value::class.java.name
           found += StrictModeWarning(
             storeName = storeName,
             timestampMs = clock.nowEpochMillis(),
@@ -254,6 +256,28 @@ class StrictModeValidator(
     return found
   }
 
+  /**
+   * Detects common mutable collection implementations even when the state property is declared
+   * using a read-only Kotlin interface such as [List] or [Map].
+   *
+   * Kotlin's read-only collection interfaces do not guarantee an immutable runtime object, so
+   * checking only the declared field type misses values such as `val items: List<T> = mutableListOf()`.
+   */
+  private fun isKnownMutableCollection(value: Any): Boolean {
+    val type = value.javaClass
+    val name = type.name
+    if (type.isArray) return true
+    if (value !is Collection<*> && value !is Map<*, *>) return false
+
+    // Kotlin/JDK immutable collection implementations are safe to ignore. For other collection
+    // implementations, including custom wrappers, conservatively warn: the JVM interfaces do
+    // not expose whether mutation is supported or whether a wrapper is backed by mutable data.
+    val knownImmutable = name.startsWith("java.util.ImmutableCollections\$") ||
+      name.startsWith("kotlin.collections.Empty") ||
+      name.startsWith("kotlin.collections.Singleton") ||
+      name.startsWith("kotlin.collections.builders.")
+    return !knownImmutable
+  }
   private fun isMutableArrayOrSetExposed(declaredType: Class<*>): Boolean =
     declaredType.name.contains("ArrayList") ||
       declaredType.name.contains("HashSet") ||

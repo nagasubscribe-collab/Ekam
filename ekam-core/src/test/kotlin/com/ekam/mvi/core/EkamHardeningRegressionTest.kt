@@ -851,4 +851,37 @@ class EkamHardeningRegressionTest {
     )
   }
 
+
+  @Test
+  fun `strict mode detects mutable collections exposed through read only interfaces`() {
+    val warnings = mutableListOf<StrictModeWarning>()
+    val validator = StrictModeValidator(onWarning = warnings::add)
+    val state = HardeningState(log = mutableListOf(1, 2, 3))
+
+    val detected = validator.inspectState("MutableListStore", state)
+
+    assertTrue(detected.any { it.message.contains("log") })
+    assertEquals(detected, warnings)
+  }
+
+  @Test
+  fun `strict mode detects mutable maps and arrays`() {
+    data class MutableContainerState(
+      val attributes: Map<String, String>,
+      val counters: IntArray,
+    ) : EkamState
+
+    val validator = StrictModeValidator()
+    val state = MutableContainerState(
+      attributes = linkedMapOf("mode" to "debug"),
+      counters = intArrayOf(1, 2),
+    )
+
+    val detected = validator.inspectState("MutableContainerStore", state)
+
+    assertEquals(2, detected.size)
+    assertTrue(detected.any { it.message.contains("attributes") })
+    assertTrue(detected.any { it.message.contains("counters") })
+  }
+
 }
