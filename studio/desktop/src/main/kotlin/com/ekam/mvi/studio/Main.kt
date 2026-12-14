@@ -71,6 +71,7 @@ private fun StudioApp() {
   var selectedStore by remember { mutableStateOf<String?>(null) }
   var selectedPanel by remember { mutableStateOf(StudioPanel.Timeline) }
   var selectedSnapshotId by remember { mutableStateOf<String?>(null) }
+  var eventQuery by remember { mutableStateOf("") }
   val stores = StudioEventProjection.stores(session.events)
 
   DisposableEffect(session) {
@@ -153,10 +154,20 @@ private fun StudioApp() {
             OutlinedButton(onClick = { selectedPanel = panel }) { Text(panel.label) }
           }
         }
+        if (selectedPanel != StudioPanel.State) {
+          OutlinedTextField(
+            value = eventQuery,
+            onValueChange = { eventQuery = it },
+            label = { Text("Search events") },
+            placeholder = { Text("Kind, store, or payload") },
+            singleLine = true,
+            modifier = Modifier.width(260.dp),
+          )
+        }
         Spacer(Modifier.weight(1f))
         OutlinedButton(
           onClick = {
-            val visible = StudioEventProjection.visibleEvents(session.events, selectedStore, selectedPanel)
+            val visible = StudioEventProjection.visibleEvents(session.events, selectedStore, selectedPanel, eventQuery)
             if (visible.isNotEmpty()) {
               Toolkit.getDefaultToolkit().systemClipboard.setContents(
                 StringSelection(visible.joinToString("\n")),
@@ -172,11 +183,11 @@ private fun StudioApp() {
       when (selectedPanel) {
         StudioPanel.Timeline -> EventList(
           title = "Event timeline",
-          events = StudioEventProjection.visibleEvents(session.events, selectedStore, StudioPanel.Timeline),
+          events = StudioEventProjection.visibleEvents(session.events, selectedStore, StudioPanel.Timeline, eventQuery),
         )
         StudioPanel.Commands -> EventList(
           title = "Command lifecycle",
-          events = StudioEventProjection.visibleEvents(session.events, selectedStore, StudioPanel.Commands),
+          events = StudioEventProjection.visibleEvents(session.events, selectedStore, StudioPanel.Commands, eventQuery),
         )
         StudioPanel.State -> {
           session.snapshotRevision

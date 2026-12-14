@@ -30,6 +30,28 @@ class StudioEventProjectionTest {
   }
 
   @Test
+  fun `timeline search is case insensitive and combines with store and panel filters`() {
+    val events = listOf(
+      """{"storeId":"CartStore","kind":"COMMAND_STARTED","payload":{"name":"Checkout"}}""",
+      """{"storeId":"CartStore","kind":"TRANSITION_COMMITTED","payload":{"name":"CartUpdated"}}""",
+      """{"storeId":"SearchStore","kind":"COMMAND_STARTED","payload":{"name":"Search"}}""",
+    )
+
+    assertEquals(
+      listOf(events.first()),
+      StudioEventProjection.visibleEvents(events, "CartStore", StudioPanel.Commands, "checkout"),
+    )
+    assertEquals(
+      listOf(events[2]),
+      StudioEventProjection.visibleEvents(events, null, StudioPanel.Commands, "SEARCHSTORE"),
+    )
+    assertEquals(
+      events,
+      StudioEventProjection.visibleEvents(events, null, StudioPanel.Timeline, "  "),
+    )
+  }
+
+  @Test
   fun `state panel selects snapshot frames only`() {
     val frames = listOf(
       """{"frameType":"event","storeId":"CartStore","kind":"TRANSITION_COMMITTED"}""",

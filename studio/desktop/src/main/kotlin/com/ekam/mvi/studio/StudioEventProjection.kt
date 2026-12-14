@@ -19,12 +19,17 @@ internal object StudioEventProjection {
     events: List<String>,
     selectedStore: String?,
     panel: StudioPanel,
-  ): List<String> = events.filter { event ->
-    (selectedStore == null || storeId(event) == selectedStore) &&
-      when (panel) {
-        StudioPanel.Timeline -> true
-        StudioPanel.Commands -> kind(event)?.startsWith("COMMAND_") == true
-        StudioPanel.State -> frameType(event) == "snapshot"
-      }
+    query: String = "",
+  ): List<String> {
+    val normalizedQuery = query.trim()
+    return events.filter { event ->
+      (selectedStore == null || storeId(event) == selectedStore) &&
+        when (panel) {
+          StudioPanel.Timeline -> true
+          StudioPanel.Commands -> kind(event)?.startsWith("COMMAND_") == true
+          StudioPanel.State -> frameType(event) == "snapshot"
+        } &&
+        (normalizedQuery.isEmpty() || event.contains(normalizedQuery, ignoreCase = true))
+    }
   }
 }
