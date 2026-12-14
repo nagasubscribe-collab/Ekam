@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -42,6 +43,7 @@ class EkamHardeningRegressionTest {
     data class RunDynamic(val key: String, val policy: ConcurrencyPolicy) : HardeningIntent
     data object DynamicDone : HardeningIntent
     data class RunRecoverableCall(val recoverable: Boolean) : HardeningIntent
+    data object RunProgrammingFailure : HardeningIntent
     data class SetStatus(val value: String) : HardeningIntent
   }
 
@@ -58,6 +60,14 @@ class EkamHardeningRegressionTest {
         initialDelayMs = 50L,
         backoffMultiplier = 2.0,
         maxDelayMs = 150L,
+      )
+    }
+
+    data object ProgrammingFailure : HardeningCommand {
+      override val concurrencyPolicy = ConcurrencyPolicy.Concurrent
+      override val retryPolicy = RetryPolicy(
+        maxAttempts = 3,
+        initialDelayMs = 10L,
       )
     }
   }
