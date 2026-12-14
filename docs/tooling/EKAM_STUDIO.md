@@ -1,34 +1,40 @@
 # Ekam Studio
 
-## Current implementation slice
+Ekam Studio is the developer-tooling experience for observing a running Ekam application. It consists of opt-in runtime instrumentation, a loopback-only transport, and a standalone Compose Desktop client. The tooling is additive and does not add desktop or IDE dependencies to `:ekam-core`.
 
-The existing in-app Inspector now provides:
+## Current implementation
 
-- Store selector backed by `EkamInspectorRegistry`.
-- Time Travel over recorded state snapshots.
-- State tab for latest top-level state fields.
-- Commands tab for command ID, policy/key, outcome, attempt, duration, and detail.
-- State Flow tab showing runtime-observed intent, state-transition, and command nodes.
-- Existing Analytics, Logs & Perf, and Crashes & JSON views.
+- An opt-in runtime observer and bounded tooling event infrastructure in `:ekam-inspector-runtime`.
+- A loopback-only server that streams newline-delimited JSON frames to connected local clients.
+- A Compose Desktop application in `:studio:desktop` with a live event timeline, observed-store selector, command monitor, and copy-events action.
+- A structured snapshot bridge: hosts map state to scalar fields through `ToolingSnapshotProvider`, require a non-empty allowlist, and can mask selected fields or apply a text redactor.
+- A State Inspector with bounded in-memory snapshot history, store filtering, a timeline slider, and historical field inspection.
 
-The sample RoastOps store opts into a shared process-local tooling session in debug/Inspector mode. The session uses a bounded event buffer and a basic redactor for common sensitive key/value assignments.
+## Read-only and privacy boundaries
 
-This is an embedded Inspector increment, not the standalone desktop application or Android Studio plugin.
+- Runtime tooling is opt-in; hosts decide which stores and fields to expose.
+- The server binds only to loopback and the protocol is outbound-only.
+- The desktop client does not send intents, dispatch commands, invoke reducers, replay events, or apply historical state.
+- Snapshot values are scalar strings, not arbitrary object graphs. Hosts must avoid exposing secrets and should use masking/redaction as defense in depth.
+- The desktop retains at most 200 snapshots and 1,000,000 estimated characters; a single incoming frame is limited to 65,536 characters. History is cleared when a new connection is started.
 
-## Design constraints
+## Run
 
-- Reuse the existing `EkamInspectorRegistry` and `TimeTravelObserver`.
-- Do not make runtime depend on desktop or IntelliJ SDKs.
-- Runtime Flow shows only relationships observed in the current event recording.
-- State inspection is shallow and summary-based; structured snapshot adapters and per-field redaction remain future work.
-- Historical scrubbing is read-only and does not re-run commands or reducers.
-- The sample runtime observer is opt-in at store construction; it does not instrument every store automatically.
+```bash
+./gradlew :studio:desktop:run
+```
 
-## Remaining Studio work
+Start the host application's `LoopbackToolingServer` in a debug/tooling configuration and connect to its configured port. To display state history, register a `ToolingSnapshotObserver` with an explicit field allowlist and a host-owned provider.
 
-1. Structured snapshot serialization with per-field redaction.
-2. Parent/child store metadata and hierarchy view.
-3. Search and filters for command outcomes and event timeline.
-4. Trace import/export bundles and optional persistence.
-5. Local-only transport and standalone Compose Desktop application.
-6. Android Studio plugin after desktop protocol and UX stabilize.
+## Detailed guides
+
+- [Desktop application](EKAM_STUDIO_DESKTOP_MVP.md)
+- [Runtime architecture](DEVELOPER_TOOLING_ARCHITECTURE.md)
+- [Inspector runtime](INSPECTOR_RUNTIME.md)
+- [Loopback transport](LOOPBACK_TRANSPORT.md)
+- [State snapshot bridge](STATE_SNAPSHOT_BRIDGE.md)
+- [Read-only time travel](READ_ONLY_TIME_TRAVEL.md)
+
+## Planned extensions
+
+Trace import/export bundles, richer source navigation, Flow graph rendering, and an IDE integration remain separate future work. They are not implied by the current desktop feature set.

@@ -20,6 +20,15 @@
   - [LLM 3-File Feature Playbook](llm/FEATURE_PLAYBOOK.md)
   - [Top 10 MVI Anti-Patterns](llm/ANTI_PATTERNS.md)
 
+- **Ekam Studio & Runtime Tooling**
+  - [Studio Overview](tooling/EKAM_STUDIO.md)
+  - [Desktop Application](tooling/EKAM_STUDIO_DESKTOP_MVP.md)
+  - [Tooling Architecture](tooling/DEVELOPER_TOOLING_ARCHITECTURE.md)
+  - [Inspector Runtime](tooling/INSPECTOR_RUNTIME.md)
+  - [Loopback Transport & Security](tooling/LOOPBACK_TRANSPORT.md)
+  - [State Snapshot Bridge](tooling/STATE_SNAPSHOT_BRIDGE.md)
+  - [Read-only Time Travel](tooling/READ_ONLY_TIME_TRAVEL.md)
+
 - **Architecture & ADRs**
   - [Framework Specification](MVI_FRAMEWORK_SPEC.md)
   - [ADR-001: Pure Reducer & EffectHandler](adr/ADR-001.md)

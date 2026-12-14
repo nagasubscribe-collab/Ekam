@@ -1,46 +1,37 @@
 # Inspector Runtime
 
-## Current implementation
+The `:ekam-inspector-runtime` module provides bounded, opt-in tooling primitives for the in-app inspector and local Studio integration.
 
-The `:ekam-inspector-runtime` module provides two small primitives over the shared tooling protocol.
+## Event infrastructure
 
-### BoundedToolingEventBuffer
+### `BoundedToolingEventBuffer`
 
 - Implements `ToolingEventSink`.
 - Retains the newest events in a thread-safe in-memory ring buffer.
 - Exposes immutable snapshots through a StateFlow.
-- Counts evicted events.
-- Supports clear/reset.
+- Counts evicted events and supports clear/reset.
 - Does not perform disk or network I/O.
 
 The default capacity is 2,000 events. Hosts can choose a smaller capacity for memory-constrained processes.
 
-### RedactingToolingEventSink
+### `RedactingToolingEventSink`
 
-- Wraps another sink.
-- Applies a host-supplied `ToolingTextRedactor` to intent summaries, transition summaries, command details, and diagnostic messages.
+- Wraps another sink and applies a host-supplied `ToolingTextRedactor` to event summaries and diagnostic text.
 - Preserves event identity, ordering, IDs, and non-text metadata.
+- Is defense in depth, not a guarantee that arbitrary secrets are detected.
 
-The host is responsible for supplying appropriate redaction rules. This adapter is not a secret detector and does not replace structured state-field redaction.
+## State snapshot bridge
 
-## Usage
+`ToolingSnapshotObserver` is a separate opt-in observer that sends structured snapshots to a `ToolingSnapshotSink`. A host-supplied provider maps `EkamState` to scalar strings; a non-empty allowlist is required, selected fields can be masked, and values are bounded/redacted before publication. See [State Snapshot Bridge](STATE_SNAPSHOT_BRIDGE.md).
 
-Construct one session and one observer for the application recording session. Pass a redacting buffer as the observer sink:
+## Loopback transport
 
-```kotlin
-val buffer = BoundedToolingEventBuffer(maxEvents = 1_000)
-val safeSink = RedactingToolingEventSink(buffer, appRedactor)
-val observer = EkamToolingObserver(
-  session = session,
-  sink = safeSink,
-)
-```
+`LoopbackToolingServer` streams both event and snapshot frames as NDJSON to local clients using bounded per-client queues. It binds to loopback only and exposes no command input path. See [Loopback Transport](LOOPBACK_TRANSPORT.md).
 
-Register the same observer with stores that should share a session sequence. Consumers can collect `buffer.events` and feed events to Studio, Flow, or an approved trace export.
+## Studio desktop consumer
+
+The `:studio:desktop` client renders the event stream, command lifecycle, and a bounded read-only state snapshot timeline. It retains decoded scalar values only, filters by store, and clears history on reconnect. See [Desktop Application](EKAM_STUDIO_DESKTOP_MVP.md) and [Read-only Time Travel](READ_ONLY_TIME_TRAVEL.md).
 
 ## Remaining work
 
-- Local-only transport for a separate desktop process.
-- Persistent trace bundle codec and schema migration.
-- Structured snapshot serialization and per-field redaction.
-- Backpressure/drop policies for live transport.
+Persistent trace bundle import/export, schema migration policy, richer source navigation, and IDE integration remain future work. They are intentionally not part of the current snapshot inspector.

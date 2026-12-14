@@ -75,6 +75,20 @@ flowchart LR
 9. **[Tutorial 7: Dependency Injection (Hilt, Koin & Manual DI)](tutorials/07-dependency-injection.md)** — Wire `EkamPlatform` and `EkamViewModel` cleanly into Hilt, Koin, or zero-framework Manual DI.
 10. **[AI Coding Tools Guide](ai-tools/AI_CODING_TOOLS_GUIDE.md)** — Supercharge Claude Code, Antigravity, OpenCode, VS Code, and Cursor with Ekam's built-in LLM pack.
 
+## Ekam Studio and Runtime Tooling
+
+The repository now includes an opt-in runtime-to-desktop tooling path. The standalone Compose Desktop application can observe live event frames, inspect command lifecycle events, and browse structured allowlisted state snapshots in a read-only historical timeline.
+
+- [Ekam Studio overview](tooling/EKAM_STUDIO.md)
+- [Desktop application setup and usage](tooling/EKAM_STUDIO_DESKTOP_MVP.md)
+- [Runtime tooling architecture](tooling/DEVELOPER_TOOLING_ARCHITECTURE.md)
+- [Inspector runtime and event buffering](tooling/INSPECTOR_RUNTIME.md)
+- [Loopback transport and security boundary](tooling/LOOPBACK_TRANSPORT.md)
+- [Structured state snapshot bridge](tooling/STATE_SNAPSHOT_BRIDGE.md)
+- [Read-only snapshot time travel](tooling/READ_ONLY_TIME_TRAVEL.md)
+
+Start the desktop client with `./gradlew :studio:desktop:run`. The host app must explicitly enable and start its loopback tooling server and register the snapshot observer if state history is required. Studio never sends commands or restores historical state.
+
 ## Enabling GitHub Pages on Your Fork / Repo
 
 This documentation site is pre-configured for **zero-build GitHub Pages**:

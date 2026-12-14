@@ -382,6 +382,39 @@ Launch `:app` to explore **Ekam MVI 1.0** live across 4 tabs plus a persistent f
 
 ---
 
+---
+
+## Ekam Studio — Runtime Developer Tooling
+
+Ekam includes an opt-in runtime tooling bridge and a standalone Compose Desktop inspector. The tooling is additive: `:ekam-core` does not depend on desktop UI or IDE SDKs, and the host application explicitly opts into recording and snapshot capture.
+
+### Current desktop capabilities
+
+- **Live event timeline** for runtime tooling events received over a local loopback connection.
+- **Store explorer** and store-scoped views derived from observed store identifiers.
+- **Command monitor** for command lifecycle events.
+- **Structured state snapshots** through the opt-in `ToolingSnapshotObserver` and host-owned `ToolingSnapshotProvider`.
+- **Read-only time travel** in the State Inspector: browse retained snapshots with a timeline slider and inspect schema version, capture time, transition index, session/store identity, and allowlisted scalar fields.
+- **Copy events** as newline-delimited JSON for local debugging and issue reports.
+
+### Runtime safety and retention
+
+- The host explicitly starts the tooling server; it binds to loopback only and streams outbound observations.
+- Snapshot capture requires a non-empty field allowlist. Hosts choose which state fields to expose and which to mask; optional text redaction is defense in depth.
+- The desktop retains decoded scalar snapshots in memory only (up to 200 snapshots / 1,000,000 retained characters; each incoming frame is capped at 65,536 characters) and clears history on reconnect.
+- Studio is passive and read-only: it cannot dispatch intents, execute commands, invoke reducers, replay history, or restore historical state into the running app.
+- The tooling stream is for debug/developer use. Do not enable it by default in production or include sensitive fields in the provider.
+
+### Run the desktop inspector
+
+From the repository root:
+
+```bash
+./gradlew :studio:desktop:run
+```
+
+Start the host application's opt-in `LoopbackToolingServer`, then connect Studio to the configured local port. See the [Ekam Studio overview](docs/tooling/EKAM_STUDIO.md), [desktop app guide](docs/tooling/EKAM_STUDIO_DESKTOP_MVP.md), [loopback transport](docs/tooling/LOOPBACK_TRANSPORT.md), [snapshot bridge](docs/tooling/STATE_SNAPSHOT_BRIDGE.md), and [read-only time-travel guide](docs/tooling/READ_ONLY_TIME_TRAVEL.md).
+
 ## LLM-First Workflow (Claude Code, Antigravity, OpenCode, VS Code & Cursor)
 
 Ekam ships auto-discovered AI instruction files and prompt templates so your favorite AI coding tool produces clean, compile-safe PRs on the first attempt:
