@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -537,6 +538,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
 
         is SubscriptionMode.WhileSubscribed -> {
           storeScope.launch {
+            val lifecycleLock = Any()
             var activeJob: Job? = null
             var stopJob: Job? = null
             _state.subscriptionCount
@@ -544,18 +546,51 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
               .distinctUntilChanged()
               .collect { hasSubscribers ->
                 if (hasSubscribers) {
-                  stopJob?.cancel()
-                  if (activeJob == null || activeJob?.isActive != true) {
-                    activeJob = storeScope.launch {
-                      collectEventSourceSafely(source)
+                  val pendingStop = synchronized(lifecycleLock) {
+                    stopJob.also {
+                      stopJob = null
+                      it?.cancel()
+                    }
+                  }
+                  pendingStop?.join()
+
+                  // A timeout may already have cancelled the old collector. Wait for its
+                  // upstream finally block to finish before starting a replacement collector.
+                  val previousCollector = synchronized(lifecycleLock) {
+                    activeJob?.takeIf { !it.isCompleted }
+                  }
+                  previousCollector?.join()
+
+                  synchronized(lifecycleLock) {
+                    if (_state.subscriptionCount.value > 0 &&
+                      (activeJob == null || activeJob?.isCompleted == true)
+                    ) {
+                      activeJob = storeScope.launch {
+                        collectEventSourceSafely(source)
+                      }
                     }
                   }
                 } else {
-                  stopJob?.cancel()
-                  stopJob = storeScope.launch {
-                    if (mode.stopTimeoutMs > 0L) delay(mode.stopTimeoutMs)
-                    activeJob?.cancel()
-                    activeJob = null
+                  synchronized(lifecycleLock) {
+                    stopJob?.cancel()
+                    stopJob = storeScope.launch {
+                      if (mode.stopTimeoutMs > 0L) delay(mode.stopTimeoutMs)
+                      val collectorToStop = synchronized(lifecycleLock) {
+                        // Re-check at the timeout boundary; the subscription callback may lag.
+                        if (_state.subscriptionCount.value == 0) activeJob else null
+                      }
+                      if (collectorToStop != null) {
+                        collectorToStop.cancelAndJoin()
+                        synchronized(lifecycleLock) {
+                          if (activeJob === collectorToStop &&
+                            collectorToStop.isCompleted &&
+                            _state.subscriptionCount.value == 0
+                          ) {
+                            activeJob = null
+                          }
+                        }
+                      }
+                    }
                   }
                 }
               }
