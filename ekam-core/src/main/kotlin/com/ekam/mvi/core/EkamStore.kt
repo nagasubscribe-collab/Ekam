@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -571,13 +572,9 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
                   }
                   pendingStop?.join()
 
-                  // A timeout may already have cancelled the old collector. Wait for its
-                  // upstream finally block to finish before starting a replacement collector.
-                  val previousCollector = synchronized(lifecycleLock) {
-                    activeJob?.takeIf { !it.isCompleted }
-                  }
-                  previousCollector?.join()
-
+                  // Keep this subscription-count collector responsive while the source remains
+                  // active. Joining an active source here would prevent observing the next
+                  // transition to zero subscribers.
                   synchronized(lifecycleLock) {
                     if (_state.subscriptionCount.value > 0 &&
                       (activeJob == null || activeJob?.isCompleted == true)
@@ -590,20 +587,31 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
                 } else {
                   synchronized(lifecycleLock) {
                     stopJob?.cancel()
-                    stopJob = storeScope.launch {
+                    stopJob = storeScope.launch(start = CoroutineStart.UNDISPATCHED) {
                       if (mode.stopTimeoutMs > 0L) delay(mode.stopTimeoutMs)
+                      // Let a subscriber arriving exactly at the timeout boundary publish its
+                      // subscription-count update before deciding whether the source should stop.
+                      yield()
                       val collectorToStop = synchronized(lifecycleLock) {
                         // Re-check at the timeout boundary; the subscription callback may lag.
                         if (_state.subscriptionCount.value == 0) activeJob else null
                       }
                       if (collectorToStop != null) {
-                        collectorToStop.cancelAndJoin()
-                        synchronized(lifecycleLock) {
-                          if (activeJob === collectorToStop &&
-                            collectorToStop.isCompleted &&
-                            _state.subscriptionCount.value == 0
-                          ) {
-                            activeJob = null
+                        // Re-check after yielding as a second subscriber may arrive between the
+                        // first count read and cancellation of the upstream collector.
+                        yield()
+                        val stillUnsubscribed = synchronized(lifecycleLock) {
+                          activeJob === collectorToStop && _state.subscriptionCount.value == 0
+                        }
+                        if (stillUnsubscribed) {
+                          collectorToStop.cancelAndJoin()
+                          synchronized(lifecycleLock) {
+                            if (activeJob === collectorToStop &&
+                              collectorToStop.isCompleted &&
+                              _state.subscriptionCount.value == 0
+                            ) {
+                              activeJob = null
+                            }
                           }
                         }
                       }
@@ -660,7 +668,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   fun <CS : EkamState, CI : EkamIntent, CC : EkamCommand, CE : EkamEffect> connectChild(
     child: EkamStore<CS, CI, CC, CE>,
     mapStateToParentIntent: (CS) -> I?,
-    mapEffectToParentIntent: (CE) -> I? = { null },
+    mapEffectToParentIntent: ((CE) -> I?)? = null,
   ) {
     val childJob = child.storeScope.coroutineContext[Job]
     if (childJob?.isActive != true) {
@@ -669,7 +677,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     }
 
     lateinit var stateJob: Job
-    lateinit var effectJob: Job
+    var effectJob: Job? = null
     lateinit var cleanup: () -> Unit
     val registered = synchronized(childClosablesLock) {
       if (closed || isClosed) {
@@ -680,14 +688,16 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
             mapStateToParentIntent(childState)?.let { sendFromInternal(it) }
           }
         }
-        effectJob = storeScope.launch(start = CoroutineStart.LAZY) {
-          child.effects.collect { childEffect ->
-            mapEffectToParentIntent(childEffect)?.let { sendFromInternal(it) }
+        if (mapEffectToParentIntent != null) {
+          effectJob = storeScope.launch(start = CoroutineStart.LAZY) {
+            child.effects.collect { childEffect ->
+              mapEffectToParentIntent(childEffect)?.let { sendFromInternal(it) }
+            }
           }
         }
         cleanup = {
           stateJob.cancel()
-          effectJob.cancel()
+          effectJob?.cancel()
           child.close()
         }
         childClosables += cleanup
@@ -709,7 +719,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     }
     if (childJob.isActive) {
       stateJob.start()
-      effectJob.start()
+      effectJob?.start()
     } else {
       cleanup()
       synchronized(childClosablesLock) {
