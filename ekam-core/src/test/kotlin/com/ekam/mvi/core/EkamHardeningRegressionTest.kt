@@ -27,6 +27,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.Job
 
 @OptIn(ExperimentalCoroutinesApi::class, EkamExperimentalApi::class)
 class EkamHardeningRegressionTest {
@@ -1030,6 +1035,71 @@ class EkamHardeningRegressionTest {
     store.close()
     advanceUntilIdle()
     assertEquals(2, stops.get())
+  }
+
+
+
+  @Test
+  fun `in flight send completes exceptionally when parent scope is cancelled`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val parentJob = SupervisorJob()
+    val ownedScope = CoroutineScope(coroutineContext + parentJob)
+    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "PendingSendParentCancellation",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.Append -> state.copy(log = state.log + intent.n).noChange()
+          else -> state.noChange()
+        }
+      },
+      parentScope = ownedScope,
+      dispatchers = testDispatchers(dispatcher),
+    )
+
+    val pending = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+      store.send(HardeningIntent.Append(77))
+    }
+    parentJob.cancel()
+    runCurrent()
+
+    val failure = runCatching { pending.await() }.exceptionOrNull()
+    assertNotNull(failure)
+    assertTrue(failure is IllegalStateException || failure is CancellationException)
+    assertEquals(emptyList<Int>(), store.state.value.log)
+    store.close()
+  }
+
+
+  @Test
+  fun `parent scope cancellation closes store channels and rejects later intents`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val parentJob = Job()
+    val parentScope = CoroutineScope(dispatcher + parentJob)
+    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "ParentScopeCancelledStore",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.Append -> state.copy(log = state.log + intent.n).noChange()
+          else -> state.noChange()
+        }
+      },
+      parentScope = parentScope,
+      dispatchers = testDispatchers(dispatcher),
+    )
+
+    parentJob.cancel()
+    runCurrent()
+
+    val failure = runCatching { store.send(HardeningIntent.Append(1)) }.exceptionOrNull()
+    assertTrue(failure is IllegalStateException)
+
+    store.dispatch(HardeningIntent.Append(2))
+    runCurrent()
+    assertEquals(emptyList<Int>(), store.state.value.log)
+
+    store.close()
   }
 
 
