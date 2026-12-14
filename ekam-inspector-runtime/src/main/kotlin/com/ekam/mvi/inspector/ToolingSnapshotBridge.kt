@@ -66,14 +66,17 @@ class ToolingSnapshotObserver(
 
   override fun onTransition(entry: TraceEntry) {
     val values = try {
-      provider.capture(entry.stateSnapshot)
+      provider.capture(entry.stateSnapshot).toMap()
     } catch (_: Exception) {
       return
     }
     val safe = linkedMapOf<String, String>()
-    values.keys.asSequence().filter { it in allowlist }.sorted().take(maxFieldCount).forEach { key ->
-      val safeKey = key.take(maxFieldNameCharacters)
-      safe[safeKey] = if (key in masked) "[REDACTED]".take(maxValueCharacters) else
+    values.keys.asSequence()
+      .filter { it in allowlist && it.length <= maxFieldNameCharacters }
+      .sorted()
+      .take(maxFieldCount)
+      .forEach { key ->
+      safe[key] = if (key in masked) "[REDACTED]".take(maxValueCharacters) else
         try {
           redactor.redact(values[key].orEmpty()).take(maxValueCharacters)
         } catch (_: Exception) {
