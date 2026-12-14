@@ -141,11 +141,13 @@ class LoopbackToolingServer(
       }
     }
 
+    /** Returns true only when an older queued event had to be discarded. */
     fun enqueue(line: String): Boolean {
-      if (!active.get()) return true
-      if (queue.offer(line)) return true
-      queue.poll()
-      return queue.offer(line)
+      if (!active.get()) return false
+      if (queue.offer(line)) return false
+      val discarded = queue.poll() != null
+      val accepted = queue.offer(line)
+      return discarded || !accepted
     }
 
     fun close() {
