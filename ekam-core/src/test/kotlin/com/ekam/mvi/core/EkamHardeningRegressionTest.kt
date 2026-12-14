@@ -43,8 +43,8 @@ class EkamHardeningRegressionTest {
     data class RunDynamic(val key: String, val policy: ConcurrencyPolicy) : HardeningIntent
     data object DynamicDone : HardeningIntent
     data class RunRecoverableCall(val recoverable: Boolean) : HardeningIntent
-    data object RunProgrammingFailure : HardeningIntent
     data class SetStatus(val value: String) : HardeningIntent
+    data object RunProgrammingFailure : HardeningIntent
   }
 
   private sealed interface HardeningCommand : EkamCommand {
@@ -53,6 +53,8 @@ class EkamHardeningRegressionTest {
       override val concurrencyPolicy: ConcurrencyPolicy,
     ) : HardeningCommand
 
+    data object ProgrammingFailure : HardeningCommand
+
     data class NetworkCall(val recoverable: Boolean) : HardeningCommand {
       override val concurrencyPolicy = ConcurrencyPolicy.Concurrent
       override val retryPolicy = RetryPolicy(
@@ -60,14 +62,6 @@ class EkamHardeningRegressionTest {
         initialDelayMs = 50L,
         backoffMultiplier = 2.0,
         maxDelayMs = 150L,
-      )
-    }
-
-    data object ProgrammingFailure : HardeningCommand {
-      override val concurrencyPolicy = ConcurrencyPolicy.Concurrent
-      override val retryPolicy = RetryPolicy(
-        maxAttempts = 3,
-        initialDelayMs = 10L,
       )
     }
   }
@@ -915,4 +909,28 @@ class EkamHardeningRegressionTest {
     assertEquals(special, diff.getString("before"))
     assertEquals(special, diff.getString("after"))
   }
+
+  @Test
+  fun `connecting child after parent close immediately closes child`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    fun newStore(storeName: String) = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = storeName,
+      initialState = HardeningState(),
+      reducer = { state, _ -> state.noChange() },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+    )
+
+    val parent = newStore("ClosedParent")
+    val child = newStore("LateChild")
+    parent.close()
+    parent.close()
+
+    parent.connectChild(child, mapStateToParentIntent = { null })
+
+    val failure = runCatching { child.send(HardeningIntent.NoOp) }.exceptionOrNull()
+    assertTrue(failure is IllegalStateException)
+    child.close()
+  }
+
 }

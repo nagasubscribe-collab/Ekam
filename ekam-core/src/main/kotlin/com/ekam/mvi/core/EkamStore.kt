@@ -3,6 +3,7 @@ package com.ekam.mvi.core
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -163,7 +164,9 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   private val activeDropKeys = ConcurrentHashMap.newKeySet<String>()
   private val sequentialLock = Any()
   private val sequentialQueues = HashMap<String, ArrayDeque<C>>()
+  private val childClosablesLock = Any()
   private val childClosables = mutableListOf<() -> Unit>()
+  private var closed = false
 
   internal val trackedConcurrencyKeyCount: Int
     get() = latestJobs.size + activeDropKeys.size + synchronized(sequentialLock) { sequentialQueues.size }
@@ -595,23 +598,39 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     mapStateToParentIntent: (CS) -> I?,
     mapEffectToParentIntent: (CE) -> I? = { null },
   ) {
-    val stateJob = storeScope.launch {
-      child.state.collect { childState ->
-        mapStateToParentIntent(childState)?.let { sendFromInternal(it) }
+    lateinit var stateJob: Job
+    lateinit var effectJob: Job
+    val registered = synchronized(childClosablesLock) {
+      if (closed || isClosed) {
+        false
+      } else {
+        // Lazy jobs ensure ownership/cleanup registration is complete before user code can run,
+        // even when the store uses an unconfined dispatcher.
+        stateJob = storeScope.launch(start = CoroutineStart.LAZY) {
+          child.state.collect { childState ->
+            mapStateToParentIntent(childState)?.let { sendFromInternal(it) }
+          }
+        }
+        effectJob = storeScope.launch(start = CoroutineStart.LAZY) {
+          child.effects.collect { childEffect ->
+            mapEffectToParentIntent(childEffect)?.let { sendFromInternal(it) }
+          }
+        }
+        childClosables += {
+          stateJob.cancel()
+          effectJob.cancel()
+          child.close()
+        }
+        true
       }
     }
-    val effectJob = storeScope.launch {
-      child.effects.collect { childEffect ->
-        mapEffectToParentIntent(childEffect)?.let { sendFromInternal(it) }
-      }
-    }
-    childClosables += {
-      stateJob.cancel()
-      effectJob.cancel()
+    if (!registered) {
       child.close()
+      return
     }
+    stateJob.start()
+    effectJob.start()
   }
-
   /**
    * Jumps [state] to a historical recorded snapshot identified by [traceIndex] without re-executing
    * commands or side effects. Dispatching any new live intent automatically invokes [resumeLive].
@@ -651,8 +670,20 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
    */
   open fun close() {
     isClosed = true
-    childClosables.forEach { it() }
-    childClosables.clear()
+    val childrenToClose = synchronized(childClosablesLock) {
+      if (closed) return
+      closed = true
+      childClosables.toList().also { childClosables.clear() }
+    }
+    var cleanupFailure: Throwable? = null
+    childrenToClose.forEach { cleanup ->
+      try {
+        cleanup()
+      } catch (failure: Throwable) {
+        if (cleanupFailure == null) cleanupFailure = failure
+        else cleanupFailure!!.addSuppressed(failure)
+      }
+    }
     storeScope.cancel()
     intentChannel.close()
     while (true) {
@@ -668,5 +699,6 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     latestJobs.clear()
     activeDropKeys.clear()
     inspectorHandle?.let { EkamInspectorRegistry.unregister(it) }
+    cleanupFailure?.let { throw it }
   }
 }
