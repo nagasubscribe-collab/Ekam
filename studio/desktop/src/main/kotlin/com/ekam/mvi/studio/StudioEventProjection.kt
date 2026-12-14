@@ -20,8 +20,10 @@ internal object StudioEventProjection {
     selectedStore: String?,
     panel: StudioPanel,
     query: String = "",
+    kindFilter: String = "",
   ): List<String> {
     val normalizedQuery = query.trim()
+    val normalizedKind = kindFilter.trim()
     return events.filter { event ->
       (selectedStore == null || storeId(event) == selectedStore) &&
         when (panel) {
