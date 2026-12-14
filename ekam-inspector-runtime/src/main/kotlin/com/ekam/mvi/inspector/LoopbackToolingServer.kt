@@ -117,9 +117,10 @@ class LoopbackToolingServer(
   ) {
     private val active = AtomicBoolean(true)
     private val queue = ArrayBlockingQueue<String>(capacity)
+    @Volatile private var writerThread: Thread? = null
 
     fun start() {
-      Thread({
+      writerThread = Thread({
         try {
           BufferedWriter(OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8)).use { writer ->
             while (active.get()) {
@@ -149,6 +150,7 @@ class LoopbackToolingServer(
 
     fun close() {
       if (!active.compareAndSet(true, false)) return
+      writerThread?.interrupt()
       runCatching { socket.close() }
       onClosed(this)
     }
