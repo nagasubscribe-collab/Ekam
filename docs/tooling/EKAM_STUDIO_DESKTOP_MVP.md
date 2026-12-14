@@ -4,7 +4,7 @@ The standalone Studio client is a local-only Compose Desktop application in `:st
 
 ## Included
 
-- Connect to an explicitly started Ekam loopback tooling server by port.
+- Connect to an explicitly started Ekam loopback tooling server by port.\n- Retry transient connection failures and unexpected stream closures up to five times with bounded exponential backoff (500 ms to 8 seconds); manual disconnect cancels retries.\n- Display connection status, retry attempts, the latest failure reason, and the last successful connection timestamp.
 - Display a bounded live event timeline.
 - Derive a store explorer from observed `storeId` values.
 - Filter the command monitor to command lifecycle event kinds.

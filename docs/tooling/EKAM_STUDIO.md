@@ -8,7 +8,7 @@ Ekam Studio is the developer-tooling experience for observing a running Ekam app
 - A loopback-only server that streams newline-delimited JSON frames to connected local clients.
 - A Compose Desktop application in `:studio:desktop` with a live event timeline, observed-store selector, command monitor, case-insensitive event search, and copy-events action that respects active filters.
 - A structured snapshot bridge: hosts map state to scalar fields through `ToolingSnapshotProvider`, require a non-empty allowlist, and can mask selected fields or apply a text redactor.
-- A State Inspector with bounded in-memory snapshot history, store filtering, a timeline slider, and historical field inspection.
+- A State Inspector with bounded in-memory snapshot history, store filtering, a timeline slider, and historical field inspection.\n- Connection lifecycle handling with up to five automatic retries, bounded exponential backoff, manual cancellation, and visible diagnostics (status, retry count, last error, and last successful connection time).
 
 ## Read-only and privacy boundaries
 
