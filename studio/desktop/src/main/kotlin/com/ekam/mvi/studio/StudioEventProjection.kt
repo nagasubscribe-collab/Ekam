@@ -8,6 +8,7 @@ internal object StudioEventProjection {
 
   fun storeId(event: String): String? = storeIdPattern.find(event)?.groupValues?.get(1)
 
+  fun frameType(frame: String): String? = frameTypePattern.find(frame)?.groupValues?.get(1)
 
   fun kind(event: String): String? = kindPattern.find(event)?.groupValues?.get(1)
 
