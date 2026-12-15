@@ -74,6 +74,7 @@ private fun StudioApp() {
   var selectedPanel by remember { mutableStateOf(StudioPanel.Timeline) }
   var selectedSnapshotId by remember { mutableStateOf<String?>(null) }
   var eventQuery by remember { mutableStateOf("") }
+  var kindFilter by remember { mutableStateOf("") }
   val stores = StudioEventProjection.stores(session.events)
 
   DisposableEffect(session) {
@@ -175,15 +176,23 @@ private fun StudioApp() {
             value = eventQuery,
             onValueChange = { eventQuery = it },
             label = { Text("Search events") },
-            placeholder = { Text("Kind, store, or payload") },
+            placeholder = { Text("Store or payload") },
             singleLine = true,
-            modifier = Modifier.width(260.dp),
+            modifier = Modifier.width(220.dp),
+          )
+          OutlinedTextField(
+            value = kindFilter,
+            onValueChange = { kindFilter = it },
+            label = { Text("Event kind") },
+            placeholder = { Text("e.g. COMMAND") },
+            singleLine = true,
+            modifier = Modifier.width(180.dp),
           )
         }
         Spacer(Modifier.weight(1f))
         OutlinedButton(
           onClick = {
-            val visible = StudioEventProjection.visibleEvents(session.events, selectedStore, selectedPanel, eventQuery)
+            val visible = StudioEventProjection.visibleEvents(session.events, selectedStore, selectedPanel, eventQuery, kindFilter)
             if (visible.isNotEmpty()) {
               Toolkit.getDefaultToolkit().systemClipboard.setContents(
                 StringSelection(visible.joinToString("\n")),
@@ -199,11 +208,11 @@ private fun StudioApp() {
       when (selectedPanel) {
         StudioPanel.Timeline -> EventList(
           title = "Event timeline",
-          events = StudioEventProjection.visibleEvents(session.events, selectedStore, StudioPanel.Timeline, eventQuery),
+          events = StudioEventProjection.visibleEvents(session.events, selectedStore, StudioPanel.Timeline, eventQuery, kindFilter),
         )
         StudioPanel.Commands -> EventList(
           title = "Command lifecycle",
-          events = StudioEventProjection.visibleEvents(session.events, selectedStore, StudioPanel.Commands, eventQuery),
+          events = StudioEventProjection.visibleEvents(session.events, selectedStore, StudioPanel.Commands, eventQuery, kindFilter),
         )
         StudioPanel.State -> {
           session.snapshotRevision

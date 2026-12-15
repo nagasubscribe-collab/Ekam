@@ -20,8 +20,10 @@ internal object StudioEventProjection {
     selectedStore: String?,
     panel: StudioPanel,
     query: String = "",
+    kindFilter: String = "",
   ): List<String> {
     val normalizedQuery = query.trim()
+    val normalizedKind = kindFilter.trim()
     return events.filter { event ->
       (selectedStore == null || storeId(event) == selectedStore) &&
         when (panel) {
@@ -29,7 +31,8 @@ internal object StudioEventProjection {
           StudioPanel.Commands -> kind(event)?.startsWith("COMMAND_") == true
           StudioPanel.State -> frameType(event) == "snapshot"
         } &&
-        (normalizedQuery.isEmpty() || event.contains(normalizedQuery, ignoreCase = true))
+        (normalizedQuery.isEmpty() || event.contains(normalizedQuery, ignoreCase = true)) &&
+        (normalizedKind.isEmpty() || kind(event)?.contains(normalizedKind, ignoreCase = true) == true)
     }
   }
 }

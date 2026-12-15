@@ -544,7 +544,7 @@ Browse the interactive documentation live at **[nagasubscribe-collab.github.io/E
 - [x] **Ekam Studio desktop inspector MVP** — standalone Compose Desktop app with live event timeline, store explorer, command monitor, and local NDJSON event transport.
 - [x] **Opt-in runtime snapshot bridge** — host-owned snapshot provider, explicit field allowlisting and masking, bounded payloads, and loopback-only outbound transport.
 - [x] **Read-only state time travel in Studio** — bounded in-memory snapshot history, timeline navigation, schema/capture metadata, and allowlisted scalar-field inspection. Historical state cannot be restored or applied to the running store.
-- [x] **Searchable, filterable Studio event timeline** — case-insensitive event/payload search combines with the existing store and panel filters; copy exports the currently filtered result set.
+- [x] **Searchable, filterable Studio event timeline** — case-insensitive event/payload search and an independent event-kind filter combine with store and panel filters; copy exports the currently filtered result set.
 - [x] **Studio documentation and publishing integration** — README/docs navigation, runtime and desktop guides, transport/snapshot/time-travel references, LLM documentation index, and GitHub Pages pre-deployment checks.
 - [x] **GitHub Packages Publishing** (`com.ekam.mvi:ekam-*` `1.0.0` with BOM, Version Catalog, sources/Javadoc, and GPG signing)
 
