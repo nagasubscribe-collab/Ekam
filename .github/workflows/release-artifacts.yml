@@ -79,9 +79,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p studio-installers
-          find studio/desktop/build/compose/binaries/main -type f \\
-            \( -name "*.deb" -o -name "*.msi" -o -name "*.dmg" \) \\
-            -exec cp {} studio-installers/ \;
+          find studio/desktop/build/compose/binaries/main -type f \( -name "*.deb" -o -name "*.msi" -o -name "*.dmg" \) -exec cp {} studio-installers/ \;
           test -n "$(find studio-installers -type f -print -quit)"
       - uses: actions/upload-artifact@v4
         with:
