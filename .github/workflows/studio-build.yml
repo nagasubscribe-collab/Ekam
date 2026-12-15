@@ -118,8 +118,7 @@ jobs:
           echo "Studio package version: ${version:-from Gradle version catalog}"
           echo "value=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Run Studio tests
-        run: gradle --no-daemon --stacktrace :studio:desktop:test
+      # Studio tests run once in ci.yml; this workflow focuses on native packaging.
 
       - name: Build native Studio distribution
         env:
@@ -140,8 +139,3 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Print Studio test reports on failure
-        if: failure()
-        shell: bash
-        run: |
-          find studio/desktop/build/test-results -type f -name 'TEST-*.xml' -print -exec cat {} + 2>/dev/null || true
