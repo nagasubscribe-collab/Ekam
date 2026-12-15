@@ -1348,6 +1348,7 @@ class EkamHardeningRegressionTest {
     )
 
     store.dispatch(HardeningIntent.RunDynamic("search", ConcurrencyPolicy.Latest))
+    runCurrent()
     started.await()
     store.dispatch(HardeningIntent.RunDynamic("search", ConcurrencyPolicy.Latest))
     advanceUntilIdle()
