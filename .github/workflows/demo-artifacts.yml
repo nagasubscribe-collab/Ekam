@@ -56,6 +56,20 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.3.1"
+      # The showcase app intentionally uses a repository-root debug.keystore
+      # for its debug build. Generate the standard Android debug key on the
+      # ephemeral runner instead of committing a private signing key.
+      - name: Generate Android debug keystore
+        run: |
+          keytool -genkeypair -v \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
       - name: Build showcase APK
         env:
           GITHUB_ACTOR: ${{ github.actor }}
