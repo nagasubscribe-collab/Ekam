@@ -61,7 +61,8 @@ jobs:
             :ekam-testing:testDebugUnitTest \
             :feature:inspector:testDebugUnitTest \
             :feature:roastops:testDebugUnitTest \
-            :app:testDebugUnitTest
+            :app:testDebugUnitTest \
+            verifyStudioOptionalDependencies
 
       - name: Print test reports on failure
         if: failure()
