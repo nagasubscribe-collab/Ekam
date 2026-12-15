@@ -1,33 +1,7 @@
 name: Build Demo Artifacts
 
 on:
-  pull_request:
-    paths:
-      - "app/**"
-      - "samples/**"
-      - "studio/**"
-      - "ekam-*/**"
-      - "feature/**"
-      - "build-logic/**"
-      - "gradle/**"
-      - "settings.gradle.kts"
-      - "build.gradle.kts"
-      - "gradle.properties"
-      - ".github/workflows/demo-artifacts.yml"
-  push:
-    branches: [main]
-    paths:
-      - "app/**"
-      - "samples/**"
-      - "studio/**"
-      - "ekam-*/**"
-      - "feature/**"
-      - "build-logic/**"
-      - "gradle/**"
-      - "settings.gradle.kts"
-      - "build.gradle.kts"
-      - "gradle.properties"
-      - ".github/workflows/demo-artifacts.yml"
+  # Demo APKs are on-demand; release-artifacts.yml builds the release copies.
   workflow_dispatch:
 
 permissions:
@@ -60,16 +34,7 @@ jobs:
       # for its debug build. Generate the standard Android debug key on the
       # ephemeral runner instead of committing a private signing key.
       - name: Generate Android debug keystore
-        run: |
-          keytool -genkeypair -v \
-            -keystore debug.keystore \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+        run: keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
       - name: Build showcase APK
         env:
           GITHUB_ACTOR: ${{ github.actor }}
