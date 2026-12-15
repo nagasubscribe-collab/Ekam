@@ -1263,4 +1263,56 @@ class EkamHardeningRegressionTest {
     parent.close()
   }
 
+  @Test
+  fun `state persistence failure is reported without interrupting committed transition processing`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val persistenceErrors = mutableListOf<Throwable>()
+    val observedTransitions = AtomicInteger(0)
+    val handledCommands = AtomicInteger(0)
+    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, HardeningEffect>(
+      name = "PersistenceFailureStore",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.Append -> Transition(
+            state = state.copy(log = state.log + intent.n),
+            commands = listOf(HardeningCommand.DynamicJob("after-persist", ConcurrencyPolicy.Concurrent)),
+            effects = listOf(HardeningEffect(intent.n)),
+          )
+          else -> state.noChange()
+        }
+      },
+      effectHandler = object : EffectHandler<HardeningCommand, HardeningIntent> {
+        override suspend fun handle(command: HardeningCommand, emit: suspend (HardeningIntent) -> Unit) {
+          handledCommands.incrementAndGet()
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+      observers = listOf(
+        object : StoreObserver {
+          override fun onStatePersistenceError(storeName: String, throwable: Throwable) {
+            persistenceErrors += throwable
+          }
+          override fun onTransition(entry: TraceEntry) {
+            observedTransitions.incrementAndGet()
+          }
+        },
+      ),
+      onStatePersisted = { throw IllegalStateException("saved-state backend unavailable") },
+    )
+
+    store.send(HardeningIntent.Append(7))
+    advanceUntilIdle()
+
+    assertEquals(listOf(7), store.state.value.log)
+    assertEquals(1, persistenceErrors.size)
+    assertEquals("saved-state backend unavailable", persistenceErrors.single().message)
+    assertEquals(1, observedTransitions.get())
+    assertEquals(1, handledCommands.get())
+    val effect = store.effects.take(1).toList().single()
+    assertEquals(HardeningEffect(7), effect)
+    store.close()
+  }
+
 }

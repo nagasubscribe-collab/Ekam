@@ -317,7 +317,15 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     _state.value = transition.state
 
     if (transition.state != previous) {
-      onStatePersisted?.invoke(transition.state)
+      try {
+        onStatePersisted?.invoke(transition.state)
+      } catch (cancellation: CancellationException) {
+        throw cancellation
+      } catch (failure: Exception) {
+        // Persistence is an external side effect. A failed save must not leave the committed
+        // state half-processed (without its observers, effects, or commands being delivered).
+        notifyObservers { it.onStatePersistenceError(name, failure) }
+      }
     }
 
     if (allObservers.isNotEmpty()) {
