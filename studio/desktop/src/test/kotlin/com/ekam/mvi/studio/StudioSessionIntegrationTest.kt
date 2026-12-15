@@ -20,10 +20,10 @@ class StudioSessionIntegrationTest {
     val serverThread = thread(name = "studio-test-server", isDaemon = true) {
       server.accept().use { peer ->
         accepted.countDown()
-        peer.getOutputStream().bufferedWriter(Charsets.UTF_8).use { writer ->
-          writer.appendLine(frame)
-          writer.flush()
-        }
+        // Keep the output side open: closing it would correctly signal EOF and trigger reconnect.
+        val writer = peer.getOutputStream().bufferedWriter(Charsets.UTF_8)
+        writer.appendLine(frame)
+        writer.flush()
         assertEquals("Client socket should close on disconnect", -1, peer.getInputStream().read())
         clientClosed.countDown()
       }
@@ -34,8 +34,7 @@ class StudioSessionIntegrationTest {
       session.connect(server.localPort)
 
       assertTrue("Studio should connect to the loopback test server", accepted.await(2, TimeUnit.SECONDS))
-      awaitCondition { session.events.contains(frame) }
-      assertTrue("Session should report a connected socket", session.isConnected)
+      awaitCondition { session.events.contains(frame) && session.isConnected }
 
       session.disconnect()
 
@@ -59,14 +58,14 @@ class StudioSessionIntegrationTest {
     val serverThread = thread(name = "studio-reconnect-test-server", isDaemon = true) {
       server.accept().use {
         firstAccepted.countDown()
-        // Closing the first stream simulates a runtime process or transport interruption.
+        // Closing the first socket simulates a runtime process or transport interruption.
       }
       server.accept().use { peer ->
         secondAccepted.countDown()
-        peer.getOutputStream().bufferedWriter(Charsets.UTF_8).use { writer ->
-          writer.appendLine(frame)
-          writer.flush()
-        }
+        // Keep the reconnected stream open until the client explicitly disconnects.
+        val writer = peer.getOutputStream().bufferedWriter(Charsets.UTF_8)
+        writer.appendLine(frame)
+        writer.flush()
         assertEquals("Manual disconnect should close the reconnected socket", -1, peer.getInputStream().read())
         secondClientClosed.countDown()
       }
@@ -78,9 +77,8 @@ class StudioSessionIntegrationTest {
 
       assertTrue("Initial connection should be accepted", firstAccepted.await(2, TimeUnit.SECONDS))
       assertTrue("Session should reconnect after the first stream closes", secondAccepted.await(4, TimeUnit.SECONDS))
-      awaitCondition { session.events.contains(frame) }
+      awaitCondition { session.events.contains(frame) && session.isConnected }
       assertTrue("Retry count should record the reconnect", session.retryCount >= 1)
-      assertTrue("Reconnected session should be active", session.isConnected)
 
       session.disconnect()
 
