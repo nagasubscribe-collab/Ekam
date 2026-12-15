@@ -33,9 +33,25 @@ concurrency:
 
 jobs:
   studio:
-    name: Test and package Ekam Studio (Linux)
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    name: Test and package Ekam Studio (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: Linux
+            artifact_name: ekam-studio-linux-deb
+            artifact_path: studio/desktop/build/compose/binaries/main/deb/*.deb
+          - os: macos-latest
+            platform: macOS
+            artifact_name: ekam-studio-macos-dmg
+            artifact_path: studio/desktop/build/compose/binaries/main/dmg/*.dmg
+          - os: windows-latest
+            platform: Windows
+            artifact_name: ekam-studio-windows-msi
+            artifact_path: studio/desktop/build/compose/binaries/main/msi/*.msi
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
 
     steps:
       - name: Check out source
@@ -55,14 +71,14 @@ jobs:
       - name: Run Studio tests
         run: gradle --no-daemon --stacktrace :studio:desktop:test
 
-      - name: Build Studio Linux distribution
+      - name: Build native Studio distribution
         run: gradle --no-daemon --stacktrace :studio:desktop:packageDistributionForCurrentOS
 
-      - name: Upload Studio Debian package
+      - name: Upload native Studio package
         uses: actions/upload-artifact@v4
         with:
-          name: ekam-studio-linux-deb
-          path: studio/desktop/build/compose/binaries/main/deb/*.deb
+          name: ${{ matrix.artifact_name }}
+          path: ${{ matrix.artifact_path }}
           if-no-files-found: error
           retention-days: 14
 
