@@ -55,7 +55,7 @@ fun main() = application {
     onCloseRequest = ::exitApplication,
     title = "Ekam Studio",
   ) {
-    MaterialTheme(colorScheme = darkColorScheme()) {
+    MaterialTheme(colorScheme = studioColorScheme()) {
       StudioApp()
     }
   }
@@ -70,169 +70,10 @@ internal enum class StudioPanel(val label: String) {
 @Composable
 private fun StudioApp() {
   val session = remember { StudioSession() }
-  var portText by remember { mutableStateOf("8765") }
-  var selectedStore by remember { mutableStateOf<String?>(null) }
-  var selectedPanel by remember { mutableStateOf(StudioPanel.Timeline) }
-  var selectedSnapshotId by remember { mutableStateOf<String?>(null) }
-  var eventQuery by remember { mutableStateOf("") }
-  var kindFilter by remember { mutableStateOf("") }
-  var selectedEvent by remember { mutableStateOf<String?>(null) }
-  val stores = StudioEventProjection.stores(session.events)
-
   DisposableEffect(session) {
     onDispose { session.disconnect() }
   }
-
-  Row(
-    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-  ) {
-    Column(
-      modifier = Modifier.width(248.dp).fillMaxHeight().padding(16.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      Text("EKAM", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-      Text("Studio", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-      Text("Store explorer", style = MaterialTheme.typography.titleMedium)
-      if (stores.isEmpty()) {
-        Text("No stores observed yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-      } else {
-        OutlinedButton(
-          onClick = { selectedStore = null },
-          modifier = Modifier.fillMaxWidth(),
-        ) { Text("All stores") }
-        stores.forEach { store ->
-          OutlinedButton(
-            onClick = { selectedStore = store },
-            modifier = Modifier.fillMaxWidth(),
-          ) {
-            Text(
-              text = if (selectedStore == store) "• $store" else store,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-          }
-        }
-      }
-      Spacer(Modifier.weight(1f))
-      Divider()
-      Text("Local session", style = MaterialTheme.typography.labelLarge)
-      Text(session.status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-
-    Divider(modifier = Modifier.fillMaxHeight().width(1.dp))
-
-    Column(
-      modifier = Modifier.weight(1f).fillMaxHeight().padding(20.dp),
-      verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        Column(modifier = Modifier.weight(1f)) {
-          Text("Developer tooling", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-          Text("Live runtime session", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        }
-        OutlinedTextField(
-          value = portText,
-          onValueChange = { portText = it.filter(Char::isDigit).take(5) },
-          label = { Text("Loopback port") },
-          singleLine = true,
-          modifier = Modifier.width(150.dp),
-        )
-        Button(
-          onClick = { session.connect(portText.toIntOrNull() ?: -1) },
-          enabled = !session.isConnected && !session.isConnecting,
-        ) { Text("Connect") }
-        OutlinedButton(
-          onClick = { session.disconnect() },
-          enabled = session.isConnected || session.isConnecting,
-        ) { Text("Disconnect") }
-      }
-
-      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-          "Connection diagnostics · ${session.status} · attempts ${session.retryCount + 1}/${StudioReconnectPolicy.MAX_RETRIES + 1}",
-          style = MaterialTheme.typography.labelMedium,
-          color = if (session.isConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        session.lastError?.let {
-          Text("Last error: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        }
-        session.lastConnectedAtEpochMs?.let {
-          Text("Last connected: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-      }
-
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StudioPanel.entries.forEach { panel ->
-          if (selectedPanel == panel) {
-            Button(onClick = { selectedPanel = panel }) { Text(panel.label) }
-          } else {
-            OutlinedButton(onClick = { selectedPanel = panel }) { Text(panel.label) }
-          }
-        }
-        if (selectedPanel != StudioPanel.State) {
-          OutlinedTextField(
-            value = eventQuery,
-            onValueChange = { eventQuery = it },
-            label = { Text("Search events") },
-            placeholder = { Text("Store or payload") },
-            singleLine = true,
-            modifier = Modifier.width(220.dp),
-          )
-          OutlinedTextField(
-            value = kindFilter,
-            onValueChange = { kindFilter = it },
-            label = { Text("Event kind") },
-            placeholder = { Text("e.g. COMMAND") },
-            singleLine = true,
-            modifier = Modifier.width(180.dp),
-          )
-        }
-        Spacer(Modifier.weight(1f))
-        OutlinedButton(
-          onClick = {
-            val visible = StudioEventProjection.visibleEvents(session.events, selectedStore, selectedPanel, eventQuery, kindFilter)
-            if (visible.isNotEmpty()) {
-              Toolkit.getDefaultToolkit().systemClipboard.setContents(
-                StringSelection(visible.joinToString("\n")),
-                null,
-              )
-              session.status = "Copied ${visible.size} events"
-            }
-          },
-          enabled = session.events.isNotEmpty(),
-        ) { Text("Copy events") }
-      }
-
-      when (selectedPanel) {
-        StudioPanel.Timeline -> EventList(
-          title = "Event timeline",
-          events = StudioEventProjection.visibleEvents(session.events, selectedStore, StudioPanel.Timeline, eventQuery, kindFilter),
-          selectedEvent = selectedEvent,
-          allEvents = session.events,
-          onSelectEvent = { selectedEvent = it },
-        )
-        StudioPanel.Commands -> EventList(
-          title = "Command lifecycle",
-          events = StudioEventProjection.visibleEvents(session.events, selectedStore, StudioPanel.Commands, eventQuery, kindFilter),
-          selectedEvent = selectedEvent,
-          allEvents = session.events,
-          onSelectEvent = { selectedEvent = it },
-        )
-        StudioPanel.State -> {
-          session.snapshotRevision
-          SnapshotInspector(
-            snapshots = session.snapshotHistory.visible(selectedStore),
-            selectedSnapshotId = selectedSnapshotId,
-            onSelect = { selectedSnapshotId = it },
-          )
-        }
-      }
-    }
-  }
+  StudioWorkspace(session)
 }
 
 @Composable
