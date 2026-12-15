@@ -541,6 +541,8 @@ Browse the interactive documentation live at **[nagasubscribe-collab.github.io/E
 
 ### Delivered in the current development branch
 
+- [x] **Core-engine reliability guarantees** — isolated state-persistence callback failures, explicit `Latest` cancellation and `Sequential` FIFO/close semantics, and regression coverage for handler cancellation and queued-work cleanup.
+
 - [x] **Ekam Studio desktop inspector MVP** — standalone Compose Desktop app with live event timeline, store explorer, command monitor, and local NDJSON event transport.
 - [x] **Opt-in runtime snapshot bridge** — host-owned snapshot provider, explicit field allowlisting and masking, bounded payloads, and loopback-only outbound transport.
 - [x] **Read-only state time travel in Studio** — bounded in-memory snapshot history, timeline navigation, schema/capture metadata, and allowlisted scalar-field inspection. Historical state cannot be restored or applied to the running store.
