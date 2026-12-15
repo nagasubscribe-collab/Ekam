@@ -139,6 +139,9 @@ interface StoreObserver {
   /** Called when an [EventSource] stream terminates with an unhandled [throwable]. */
   fun onEventSourceError(storeName: String, sourceName: String, throwable: Throwable) {}
 
+  /** Called when the optional state-persistence callback fails after a state transition commits. */
+  fun onStatePersistenceError(storeName: String, throwable: Throwable) {}
+
   /** Called when the bounded one-shot effect queue cannot accept an [effect]. */
   fun onEffectDropped(storeName: String, effect: EkamEffect) {}
 
