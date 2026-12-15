@@ -77,7 +77,7 @@ flowchart LR
 
 ## Ekam Studio and Runtime Tooling
 
-The repository now includes an opt-in runtime-to-desktop tooling path. The standalone Compose Desktop application can observe live event frames, inspect command lifecycle events, and browse structured allowlisted state snapshots in a read-only historical timeline.
+The repository now includes an opt-in runtime-to-desktop tooling path. The standalone Compose Desktop application can inspect structured event details and intent/transition/command correlation, see transition changed-fields/reducer timing and command outcome summaries, and browse bounded allowlisted state snapshots with read-only field diffs. Reconnect behavior and slow-client queue bounds are covered by loopback integration tests.
 
 - [Ekam Studio overview](tooling/EKAM_STUDIO.md)
 - [Desktop application setup and usage](tooling/EKAM_STUDIO_DESKTOP_MVP.md)
@@ -87,7 +87,7 @@ The repository now includes an opt-in runtime-to-desktop tooling path. The stand
 - [Structured state snapshot bridge](tooling/STATE_SNAPSHOT_BRIDGE.md)
 - [Read-only snapshot time travel](tooling/READ_ONLY_TIME_TRAVEL.md)
 
-Start the desktop client with `./gradlew :studio:desktop:run`. The host app must explicitly enable and start its loopback tooling server and register the snapshot observer if state history is required. Studio never sends commands or restores historical state.
+Start the desktop client with `./gradlew :studio:desktop:run`. The host app must explicitly enable and start its loopback tooling server and register the snapshot observer if state history is required. Studio never sends commands, replays execution, or restores historical state. The standard core/platform/testing modules are guarded in CI against accidental dependencies on the inspector runtime or desktop UI.
 
 ## Enabling GitHub Pages on Your Fork / Repo
 
