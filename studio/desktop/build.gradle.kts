@@ -23,7 +23,10 @@ compose.desktop {
     nativeDistributions {
       targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
       packageName = "Ekam Studio"
-      packageVersion = "1.0.0"
+      // CI can supply -PstudioVersion=...; local builds use the Ekam catalog version.
+      packageVersion = providers.gradleProperty("studioVersion")
+        .orElse(libs.versions.ekam)
+        .get()
       description = "Local read-only developer tooling for Ekam MVI"
       vendor = "Ekam"
     }
