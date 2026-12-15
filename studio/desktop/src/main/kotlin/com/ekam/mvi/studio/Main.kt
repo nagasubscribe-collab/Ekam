@@ -279,6 +279,14 @@ private fun EventDetails(event: String, allEvents: List<String>, modifier: Modif
     }
     StudioEventDetails.eventId(event)?.let { Text("Event: $it", style = MaterialTheme.typography.labelSmall) }
     StudioEventDetails.correlationId(event)?.let { Text("Correlated with: $it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
+    StudioEventDetails.transitionSummary(event)?.let { transition ->
+      Text("Transition ${transition.index ?: "?"} · reducer ${transition.reducerDurationMicros?.let { "$it µs" } ?: "n/a"}", style = MaterialTheme.typography.labelMedium)
+      if (transition.changedFields.isNotEmpty()) Text("Changed fields: ${transition.changedFields.joinToString()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    StudioEventDetails.commandSummary(event)?.let { command ->
+      Text("Command ${command.commandType ?: "?"} · ${command.outcome ?: "?"}", style = MaterialTheme.typography.labelMedium)
+      Text("Policy ${command.policy ?: "?"} · attempt ${command.attempt ?: "—"} · duration ${command.durationMillis?.let { "$it ms" } ?: "n/a"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     if (related.isNotEmpty()) {
       Text("Related events", style = MaterialTheme.typography.labelMedium)
       LazyColumn(modifier = Modifier.heightIn(max = 120.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

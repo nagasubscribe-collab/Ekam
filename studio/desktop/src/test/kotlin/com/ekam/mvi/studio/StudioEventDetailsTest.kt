@@ -29,4 +29,21 @@ class StudioEventDetailsTest {
     assertEquals(listOf(transition, commandStarted), StudioEventDetails.relatedEvents(events, commandScheduled))
   }
 
+  @Test
+  fun `projects transition and command lifecycle summaries for the detail pane`() {
+    val transition = """{"kind":"TRANSITION_COMMITTED","payload":{"transitionIndex":4,"changedFields":["count","total"],"reducerDurationMicros":250}}"""
+    val transitionSummary = StudioEventDetails.transitionSummary(transition)!!
+    assertEquals(4L, transitionSummary.index)
+    assertEquals(listOf("count", "total"), transitionSummary.changedFields)
+    assertEquals(250L, transitionSummary.reducerDurationMicros)
+
+    val command = """{"kind":"COMMAND_COMPLETED","payload":{"commandType":"LoadCart","policy":"Latest","outcome":"Executed","attempt":2,"durationMillis":35}}"""
+    val commandSummary = StudioEventDetails.commandSummary(command)!!
+    assertEquals("LoadCart", commandSummary.commandType)
+    assertEquals("Latest", commandSummary.policy)
+    assertEquals("Executed", commandSummary.outcome)
+    assertEquals(2, commandSummary.attempt)
+    assertEquals(35L, commandSummary.durationMillis)
+  }
+
 }
