@@ -541,7 +541,10 @@ Browse the interactive documentation live at **[nagasubscribe-collab.github.io/E
 
 ### Delivered in the current development branch
 
-- [x] **Core-engine reliability guarantees** — isolated state-persistence callback failures, explicit `Latest` cancellation and `Sequential` FIFO/close semantics, and regression coverage for handler cancellation and queued-work cleanup.
+- [x] **Core-engine concurrency guarantees** — explicit `Latest` cancellation propagation and `Sequential` FIFO/close semantics, with regression coverage for cancellation and queued-work cleanup.
+
+- [x] **Core transition failure isolation** — persistence callback exceptions are reported through `StoreObserver.onStatePersistenceError` without interrupting committed state transitions, observers, effects, or command scheduling.
+- [x] **Versioned and bounded process-death restoration** — `StateSaver` schema versions and migrations, legacy version-1 compatibility, safe fallback on restore errors, primitive payload validation, and a configurable 32 KiB default budget with regression tests.
 
 - [x] **Ekam Studio desktop inspector MVP** — standalone Compose Desktop app with live event timeline, store explorer, command monitor, and local NDJSON event transport.
 - [x] **Opt-in runtime snapshot bridge** — host-owned snapshot provider, explicit field allowlisting and masking, bounded payloads, and loopback-only outbound transport.

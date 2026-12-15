@@ -50,7 +50,7 @@ jobs:
 
       - name: Run JVM and Android unit tests
         run: |
-          gradle --no-daemon --stacktrace \
+          gradle --no-daemon --refresh-dependencies --stacktrace \
             :ekam-core:test \
             :ekam-flow-model:test \
             :ekam-ai-api:test \
