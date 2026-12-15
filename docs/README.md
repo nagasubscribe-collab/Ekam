@@ -77,7 +77,7 @@ flowchart LR
 
 ## Ekam Studio and Runtime Tooling
 
-The repository now includes an opt-in runtime-to-desktop tooling path. The standalone Compose Desktop application can inspect structured event details and intent/transition/command correlation, monitor command lifecycles, and browse bounded allowlisted state snapshots with read-only field diffs. Reconnect behavior and slow-client queue bounds are covered by loopback integration tests.
+The repository now includes an opt-in runtime-to-desktop tooling path. The standalone Compose Desktop application can inspect structured event details and intent/transition/command correlation, see transition changed-fields/reducer timing and command outcome summaries, and browse bounded allowlisted state snapshots with read-only field diffs. Reconnect behavior and slow-client queue bounds are covered by loopback integration tests.
 
 - [Ekam Studio overview](tooling/EKAM_STUDIO.md)
 - [Desktop application setup and usage](tooling/EKAM_STUDIO_DESKTOP_MVP.md)
