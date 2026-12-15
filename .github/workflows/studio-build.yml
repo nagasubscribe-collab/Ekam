@@ -51,9 +51,15 @@ jobs:
             platform: Linux
             artifact_name: ekam-studio-linux-deb
             artifact_path: studio/desktop/build/compose/binaries/main/deb/*.deb
-          - os: macos-latest
-            platform: macOS
-            artifact_name: ekam-studio-macos-dmg
+          - os: macos-15
+            platform: macOS (Apple Silicon)
+            expected_arch: arm64
+            artifact_name: ekam-studio-macos-arm64-dmg
+            artifact_path: studio/desktop/build/compose/binaries/main/dmg/*.dmg
+          - os: macos-15-intel
+            platform: macOS (Intel)
+            expected_arch: x86_64
+            artifact_name: ekam-studio-macos-x86_64-dmg
             artifact_path: studio/desktop/build/compose/binaries/main/dmg/*.dmg
           - os: windows-latest
             platform: Windows
@@ -71,6 +77,19 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+
+      - name: Verify runner architecture
+        if: matrix.expected_arch != ''
+        shell: bash
+        env:
+          EXPECTED_ARCH: ${{ matrix.expected_arch }}
+        run: |
+          actual_arch="$(uname -m)"
+          echo "Building for macOS architecture: $actual_arch"
+          if [[ "$actual_arch" != "$EXPECTED_ARCH" ]]; then
+            echo "::error::Expected $EXPECTED_ARCH runner but received $actual_arch."
+            exit 1
+          fi
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
