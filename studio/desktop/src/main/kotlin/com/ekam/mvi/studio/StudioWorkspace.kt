@@ -216,7 +216,7 @@ internal fun StudioWorkspace(session: StudioSession) {
 @Composable
 private fun ConnectionPanel(session: StudioSession, port: String, onPortChange: (String) -> Unit, onConnect: () -> Unit, onDisconnect: () -> Unit) {
   Card(
-    colors = CardDefaults.cardColors(containerColor = StudioPanel),
+    colors = CardDefaults.cardColors(containerColor = StudioPanelSurface),
     shape = RoundedCornerShape(16.dp),
     modifier = Modifier.fillMaxWidth().border(1.dp, StudioBorder, RoundedCornerShape(16.dp)),
   ) {
@@ -242,7 +242,7 @@ private fun EventWorkspace(events: List<String>, allEvents: List<String>, select
   Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
     Card(
       Modifier.weight(1.1f).fillMaxHeight().border(1.dp, StudioBorder, RoundedCornerShape(14.dp)),
-      colors = CardDefaults.cardColors(containerColor = StudioPanel), shape = RoundedCornerShape(14.dp),
+      colors = CardDefaults.cardColors(containerColor = StudioPanelSurface), shape = RoundedCornerShape(14.dp),
     ) {
       Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -277,7 +277,7 @@ private fun EventWorkspace(events: List<String>, allEvents: List<String>, select
     }
     Card(
       Modifier.weight(0.9f).fillMaxHeight().border(1.dp, StudioBorder, RoundedCornerShape(14.dp)),
-      colors = CardDefaults.cardColors(containerColor = StudioPanel), shape = RoundedCornerShape(14.dp),
+      colors = CardDefaults.cardColors(containerColor = StudioPanelSurface), shape = RoundedCornerShape(14.dp),
     ) {
       if (events.isEmpty()) {
         Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -333,7 +333,7 @@ private fun SnapshotWorkspace(snapshots: List<StudioStateSnapshot>, selectedSnap
   val previous = snapshots.getOrNull(selectedIndex - 1)
   val diff = if (selected != null && previous != null) StudioSnapshotDiff.compare(previous, selected) else null
   if (selected == null) {
-    Card(Modifier.fillMaxSize().border(1.dp, StudioBorder, RoundedCornerShape(14.dp)), colors = CardDefaults.cardColors(containerColor = StudioPanel), shape = RoundedCornerShape(14.dp)) {
+    Card(Modifier.fillMaxSize().border(1.dp, StudioBorder, RoundedCornerShape(14.dp)), colors = CardDefaults.cardColors(containerColor = StudioPanelSurface), shape = RoundedCornerShape(14.dp)) {
       EmptyState("No state snapshots yet", "Enable the opt-in snapshot observer in your app and connect to the local runtime. Captured snapshots will be available here.", Modifier.fillMaxSize())
     }
   } else {
@@ -344,7 +344,7 @@ private fun SnapshotWorkspace(snapshots: List<StudioStateSnapshot>, selectedSnap
         MetricCard("SCHEMA", "v${selected.schemaVersion}", Modifier.weight(1f))
       }
       Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Card(Modifier.weight(1f).fillMaxHeight(), colors = CardDefaults.cardColors(containerColor = StudioPanel), shape = RoundedCornerShape(14.dp)) {
+        Card(Modifier.weight(1f).fillMaxHeight(), colors = CardDefaults.cardColors(containerColor = StudioPanelSurface), shape = RoundedCornerShape(14.dp)) {
           Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("SNAPSHOT HISTORY", color = StudioMuted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
             Text("Snapshot ${selectedIndex + 1} of ${snapshots.size}", fontWeight = FontWeight.SemiBold)
@@ -361,7 +361,7 @@ private fun SnapshotWorkspace(snapshots: List<StudioStateSnapshot>, selectedSnap
             selected.transitionIndex?.let { MetadataLine("Transition", it.toString()) }
           }
         }
-        Card(Modifier.weight(1.5f).fillMaxHeight(), colors = CardDefaults.cardColors(containerColor = StudioPanel), shape = RoundedCornerShape(14.dp)) {
+        Card(Modifier.weight(1.5f).fillMaxHeight(), colors = CardDefaults.cardColors(containerColor = StudioPanelSurface), shape = RoundedCornerShape(14.dp)) {
           Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("CHANGES FROM PREVIOUS SNAPSHOT", color = StudioMuted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
             when {
@@ -450,7 +450,7 @@ private fun MetadataLine(label: String, value: String) {
 
 @Composable
 private fun MetricCard(label: String, value: String, modifier: Modifier = Modifier) {
-  Card(modifier.border(1.dp, StudioBorder, RoundedCornerShape(12.dp)), colors = CardDefaults.cardColors(containerColor = StudioPanel), shape = RoundedCornerShape(12.dp)) {
+  Card(modifier.border(1.dp, StudioBorder, RoundedCornerShape(12.dp)), colors = CardDefaults.cardColors(containerColor = StudioPanelSurface), shape = RoundedCornerShape(12.dp)) {
     Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
       Text(label, color = StudioMuted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
       Text(value, color = StudioText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
