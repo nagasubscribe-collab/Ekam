@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -287,7 +288,7 @@ private fun SnapshotInspector(
   val selectedIndex = snapshots.indexOfFirst { it.snapshotId == selectedSnapshotId }.takeIf { it >= 0 } ?: snapshots.lastIndex
   val selected = snapshots.getOrNull(selectedIndex)
   val previous = snapshots.getOrNull(selectedIndex - 1)
-  val diff = previous?.let { StudioSnapshotDiff.compare(it, selected!!) }
+  val diff = selected?.let { current -> previous?.let { StudioSnapshotDiff.compare(it, current) } }
   Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Text("Read-only state history", style = MaterialTheme.typography.titleLarge)
