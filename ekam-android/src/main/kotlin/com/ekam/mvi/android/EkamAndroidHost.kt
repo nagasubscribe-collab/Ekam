@@ -78,7 +78,7 @@ object SavedStateHandleBridge {
           }
       }
       if (saved.isEmpty() && !hasVersion) return fallback
-      validateSavedValues(saved, maxBytes)
+      val savedBytes = validateSavedValues(saved, maxBytes.toLong(), prefix)
       val storedVersion = if (hasVersion) {
         handle.get<Int>(versionKey)
           ?: throw IllegalArgumentException("Saved Ekam schema version is not an integer.")
@@ -86,12 +86,19 @@ object SavedStateHandleBridge {
         LEGACY_SCHEMA_VERSION
       }
       require(storedVersion >= 1) { "Saved Ekam schema version must be >= 1" }
+      val metadataBytes = if (hasVersion) estimateEntryBytes(versionKey, storedVersion) else 0L
+      require(savedBytes + metadataBytes <= maxBytes.toLong()) {
+        "Saved Ekam state exceeds the configured ${maxBytes} byte budget."
+      }
       require(storedVersion <= saver.schemaVersion) {
         "Saved Ekam schema version $storedVersion is newer than supported version ${saver.schemaVersion}."
       }
       val migrated = saver.migrate(storedVersion, saved)
         ?: throw IllegalStateException("No migration from Ekam state schema $storedVersion to ${saver.schemaVersion}.")
-      validateSavedValues(migrated, maxBytes)
+      val migratedBytes = validateSavedValues(migrated, maxBytes.toLong(), prefix)
+      require(migratedBytes + metadataBytes <= maxBytes.toLong()) {
+        "Migrated Ekam state exceeds the configured ${maxBytes} byte budget."
+      }
       saver.restore(migrated, fallback)
     } catch (failure: Exception) {
       runCatching { onRestoreError(failure) }
@@ -117,7 +124,8 @@ object SavedStateHandleBridge {
     require(maxBytes > 0) { "maxBytes must be positive" }
     require(saver.schemaVersion >= 1) { "StateSaver.schemaVersion must be >= 1" }
     val values = saver.save(state)
-    validateSavedValues(values, maxBytes - estimateEntryBytes(SCHEMA_VERSION_KEY, saver.schemaVersion))
+    val metadataBytes = estimateEntryBytes("$prefix$SCHEMA_VERSION_KEY", saver.schemaVersion)
+    validateSavedValues(values, maxBytes.toLong() - metadataBytes, prefix)
     val versionKey = "$prefix$SCHEMA_VERSION_KEY"
     val nextPrefixed = values.mapKeys { (key, _) -> "$prefix$key" }
     val staleKeys = handle.keys().filter { it.startsWith(prefix) && it !in nextPrefixed && it != versionKey }
@@ -132,39 +140,40 @@ object SavedStateHandleBridge {
     }
   }
 
-  private fun validateSavedValues(values: Map<String, Any?>, maxBytes: Int) {
-    require(maxBytes > 0) { "Saved Ekam state exceeds the configured ${maxBytes} byte budget." }
+  private fun validateSavedValues(values: Map<String, Any?>, maxBytes: Long, keyPrefix: String): Long {
+    require(maxBytes > 0L) { "Saved Ekam state exceeds the configured byte budget." }
     require(SCHEMA_VERSION_KEY !in values) { "'$SCHEMA_VERSION_KEY' is reserved for Ekam metadata." }
-    var size = 0
+    var size = 0L
     values.forEach { (key, value) ->
       require(key.isNotBlank()) { "Saved Ekam state keys must not be blank." }
-      size += estimateEntryBytes(key, value)
+      size += estimateEntryBytes("$keyPrefix$key", value)
       require(size <= maxBytes) {
-        "Saved Ekam state exceeds the configured ${maxBytes} byte budget."
+        "Saved Ekam state exceeds the configured byte budget."
       }
     }
+    return size
   }
 
-  private fun estimateEntryBytes(key: String, value: Any?): Int {
-    val keyBytes = key.toByteArray(Charsets.UTF_8).size + 8
+  private fun estimateEntryBytes(key: String, value: Any?): Long {
+    val keyBytes = key.toByteArray(Charsets.UTF_8).size.toLong() + 8L
     val valueBytes = when (value) {
-      null -> 1
-      is Boolean, is Byte -> 1
-      is Short, is Char -> 2
-      is Int, is Float -> 4
-      is Long, is Double -> 8
-      is String -> value.toByteArray(Charsets.UTF_8).size
-      is ByteArray -> value.size
-      is BooleanArray -> value.size
-      is ShortArray, is CharArray -> value.size * 2
-      is IntArray, is FloatArray -> value.size * 4
-      is LongArray, is DoubleArray -> value.size * 8
+      null -> 1L
+      is Boolean, is Byte -> 1L
+      is Short, is Char -> 2L
+      is Int, is Float -> 4L
+      is Long, is Double -> 8L
+      is String -> value.toByteArray(Charsets.UTF_8).size.toLong()
+      is ByteArray -> value.size.toLong()
+      is BooleanArray -> value.size.toLong()
+      is ShortArray, is CharArray -> value.size.toLong() * 2L
+      is IntArray, is FloatArray -> value.size.toLong() * 4L
+      is LongArray, is DoubleArray -> value.size.toLong() * 8L
       else -> throw IllegalArgumentException(
         "Unsupported SavedStateHandle value type for key '$key': ${value::class.java.name}. " +
           "Use primitive values, strings, or primitive arrays.",
       )
     }
-    return keyBytes + valueBytes + 8
+    return keyBytes + valueBytes + 8L
   }
 }
 
