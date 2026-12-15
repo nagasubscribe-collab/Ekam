@@ -165,9 +165,12 @@ object SavedStateHandleBridge {
       is String -> value.toByteArray(Charsets.UTF_8).size.toLong()
       is ByteArray -> value.size.toLong()
       is BooleanArray -> value.size.toLong()
-      is ShortArray, is CharArray -> value.size.toLong() * 2L
-      is IntArray, is FloatArray -> value.size.toLong() * 4L
-      is LongArray, is DoubleArray -> value.size.toLong() * 8L
+      is ShortArray -> value.size.toLong() * 2L
+      is CharArray -> value.size.toLong() * 2L
+      is IntArray -> value.size.toLong() * 4L
+      is FloatArray -> value.size.toLong() * 4L
+      is LongArray -> value.size.toLong() * 8L
+      is DoubleArray -> value.size.toLong() * 8L
       else -> throw IllegalArgumentException(
         "Unsupported SavedStateHandle value type for key '$key': ${value::class.java.name}. " +
           "Use primitive values, strings, or primitive arrays.",
