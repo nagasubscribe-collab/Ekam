@@ -541,6 +541,8 @@ Browse the interactive documentation live at **[nagasubscribe-collab.github.io/E
 
 ### Delivered in the current development branch
 
+- [x] **Core-engine concurrency guarantees** — explicit `Latest` cancellation propagation and `Sequential` FIFO/close semantics, with regression coverage for cancellation and queued-work cleanup.
+
 - [x] **Core transition failure isolation** — persistence callback exceptions are reported through `StoreObserver.onStatePersistenceError` without interrupting committed state transitions, observers, effects, or command scheduling.
 - [x] **Versioned and bounded process-death restoration** — `StateSaver` schema versions and migrations, legacy version-1 compatibility, safe fallback on restore errors, primitive payload validation, and a configurable 32 KiB default budget with regression tests.
 

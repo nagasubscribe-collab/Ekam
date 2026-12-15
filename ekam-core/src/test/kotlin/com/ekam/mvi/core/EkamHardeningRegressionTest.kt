@@ -1315,4 +1315,89 @@ class EkamHardeningRegressionTest {
     store.close()
   }
 
+  @Test
+  fun `Latest cancellation reaches the active handler before newest command runs`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val started = CompletableDeferred<Unit>()
+    val cancelled = CompletableDeferred<Unit>()
+    val completed = mutableListOf<Int>()
+    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "LatestCancellationContractStore",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        when (intent) {
+          is HardeningIntent.RunDynamic -> state.withCommand(HardeningCommand.DynamicJob(intent.key, intent.policy))
+          is HardeningIntent.Append -> state.copy(log = state.log + intent.n).noChange()
+          else -> state.noChange()
+        }
+      },
+      effectHandler = object : EffectHandler<HardeningCommand, HardeningIntent> {
+        override suspend fun handle(command: HardeningCommand, emit: suspend (HardeningIntent) -> Unit) {
+          if (command is HardeningCommand.DynamicJob) {
+            if (started.complete(Unit)) {
+              try { kotlinx.coroutines.awaitCancellation() } finally { cancelled.complete(Unit) }
+            } else {
+              completed += 2
+              emit(HardeningIntent.Append(2))
+            }
+          }
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+    )
+
+    store.dispatch(HardeningIntent.RunDynamic("search", ConcurrencyPolicy.Latest))
+    runCurrent()
+    started.await()
+    store.dispatch(HardeningIntent.RunDynamic("search", ConcurrencyPolicy.Latest))
+    advanceUntilIdle()
+
+    assertTrue("Latest must cancel the previous handler coroutine", cancelled.isCompleted)
+    assertEquals(listOf(2), store.state.value.log)
+    assertEquals(listOf(2), completed)
+    store.close()
+  }
+
+  @Test
+  fun `closing store cancels active Sequential work and discards queued commands`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val started = CompletableDeferred<Unit>()
+    val cancelled = CompletableDeferred<Unit>()
+    val executed = mutableListOf<String>()
+    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      name = "SequentialCloseContractStore",
+      initialState = HardeningState(),
+      reducer = { state, intent ->
+        if (intent is HardeningIntent.RunDynamic) state.withCommand(HardeningCommand.DynamicJob(intent.key, intent.policy))
+        else state.noChange()
+      },
+      effectHandler = object : EffectHandler<HardeningCommand, HardeningIntent> {
+        override suspend fun handle(command: HardeningCommand, emit: suspend (HardeningIntent) -> Unit) {
+          if (command is HardeningCommand.DynamicJob) {
+            executed += command.concurrencyKey
+            started.complete(Unit)
+            try { kotlinx.coroutines.awaitCancellation() } finally { cancelled.complete(Unit) }
+          }
+        }
+      },
+      parentScope = this,
+      dispatchers = testDispatchers(dispatcher),
+    )
+
+    store.dispatch(HardeningIntent.RunDynamic("cart", ConcurrencyPolicy.Sequential))
+    store.dispatch(HardeningIntent.RunDynamic("cart", ConcurrencyPolicy.Sequential))
+    runCurrent()
+    started.await()
+    assertEquals(1, executed.size)
+    assertEquals(1, store.trackedConcurrencyKeyCount)
+
+    store.close()
+    advanceUntilIdle()
+
+    assertTrue("Closing the store must cancel the active sequential handler", cancelled.isCompleted)
+    assertEquals("Queued work must not start after close", 1, executed.size)
+    assertEquals(0, store.trackedConcurrencyKeyCount)
+  }
+
 }
