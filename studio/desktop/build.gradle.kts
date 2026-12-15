@@ -23,7 +23,7 @@ compose.desktop {
     nativeDistributions {
       targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
       packageName = "Ekam Studio"
-      packageVersion = "1.0.0"
+      packageVersion = "0.1.0"
       description = "Local read-only developer tooling for Ekam MVI"
       vendor = "Ekam"
     }
