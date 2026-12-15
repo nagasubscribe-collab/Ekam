@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -284,50 +285,61 @@ private fun SnapshotInspector(
   selectedSnapshotId: String?,
   onSelect: (String?) -> Unit,
 ) {
-  val selectedIndex = snapshots.indexOfFirst { it.snapshotId == selectedSnapshotId }
-    .takeIf { it >= 0 } ?: snapshots.lastIndex
+  val selectedIndex = snapshots.indexOfFirst { it.snapshotId == selectedSnapshotId }.takeIf { it >= 0 } ?: snapshots.lastIndex
   val selected = snapshots.getOrNull(selectedIndex)
+  val previous = snapshots.getOrNull(selectedIndex - 1)
+  val diff = selected?.let { current -> previous?.let { StudioSnapshotDiff.compare(it, current) } }
   Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Text("Read-only state history", style = MaterialTheme.typography.titleLarge)
       Spacer(Modifier.weight(1f))
-      Text("${snapshots.size} retained snapshots", style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text("${snapshots.size} retained snapshots", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (selected == null) {
-      Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant) {
-        Text("No snapshots received for this store. Enable the opt-in snapshot observer in the app.",
-          modifier = Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+        Text("No snapshots received for this store. Enable the opt-in snapshot observer in the app.", modifier = Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     } else {
-      Text("Snapshot ${selectedIndex + 1} of ${snapshots.size}  •  ${selected.snapshotId}",
-        style = MaterialTheme.typography.labelMedium)
-      Slider(
-        value = selectedIndex.toFloat(),
-        onValueChange = { index -> snapshots.getOrNull(index.toInt())?.let { onSelect(it.snapshotId) } },
-        valueRange = 0f..snapshots.lastIndex.coerceAtLeast(1).toFloat(),
-        steps = (snapshots.size - 2).coerceAtLeast(0),
-        enabled = snapshots.size > 1,
-      )
+      Text("Snapshot ${selectedIndex + 1} of ${snapshots.size}  •  ${selected.snapshotId}", style = MaterialTheme.typography.labelMedium)
+      Slider(value = selectedIndex.toFloat(), onValueChange = { index -> snapshots.getOrNull(index.toInt())?.let { onSelect(it.snapshotId) } },
+        valueRange = 0f..snapshots.lastIndex.coerceAtLeast(1).toFloat(), steps = (snapshots.size - 2).coerceAtLeast(0), enabled = snapshots.size > 1)
       Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Captured: ${selected.capturedAtEpochMs}")
         Text("Schema v${selected.schemaVersion}")
         selected.transitionIndex?.let { Text("Transition #$it") }
       }
-      Text("Store: ${selected.storeId}  •  Session: ${selected.sessionId}",
-        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+      Text("Store: ${selected.storeId}  •  Session: ${selected.sessionId}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+      Divider()
+      Text("Changes from previous snapshot", style = MaterialTheme.typography.titleMedium)
+      when {
+        selectedIndex == 0 -> Text("This is the first retained snapshot; there is no earlier snapshot to compare.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        diff == null -> Text("The previous snapshot belongs to a different session, store, or schema version and cannot be compared safely.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        diff.isEmpty() -> Text("No allowlisted fields changed.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        else -> LazyColumn(modifier = Modifier.heightIn(max = 220.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          items(diff, key = { it.name }) { change ->
+            Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+              Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                  Text(change.name, fontWeight = FontWeight.SemiBold)
+                  Spacer(Modifier.weight(1f))
+                  Text(change.kind.name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                }
+                Text("Before: ${change.previousValue ?: "<absent>"}", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                Text("After:  ${change.currentValue ?: "<absent>"}", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+              }
+            }
+          }
+        }
+      }
       Divider()
       Text("Captured fields", style = MaterialTheme.typography.titleMedium)
       if (selected.fields.isEmpty()) {
         Text("This snapshot contains no allowlisted fields.", color = MaterialTheme.colorScheme.onSurfaceVariant)
       } else {
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
           items(selected.fields.entries.toList(), key = { it.key }) { (name, value) ->
-            Card(modifier = Modifier.fillMaxWidth(),
-              colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-              Row(modifier = Modifier.fillMaxWidth().padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+              Row(modifier = Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(name, modifier = Modifier.weight(0.35f), fontWeight = FontWeight.SemiBold)
                 Text(value, modifier = Modifier.weight(0.65f), fontFamily = FontFamily.Monospace)
               }
@@ -335,12 +347,10 @@ private fun SnapshotInspector(
           }
         }
       }
-      Text("Historical snapshots are inspection-only. Studio does not restore or apply them to the live store.",
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+      Text("Historical snapshots are inspection-only. Studio does not restore or apply them to the live store.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
     }
   }
 }
-
 
 internal class StudioSession {
   val events = mutableStateListOf<String>()
