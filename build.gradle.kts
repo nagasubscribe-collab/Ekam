@@ -29,7 +29,7 @@ tasks.register("verifyStudioOptionalDependencies") {
       if (!visited.add(path)) return
       project(path).configurations.forEach { configuration ->
         configuration.dependencies.withType(ProjectDependency::class.java).forEach { dependency ->
-          collectProjectDependencies(dependency.dependencyProject.path, visited)
+          collectProjectDependencies(dependency.getDependencyProject().path, visited)
         }
       }
     }
