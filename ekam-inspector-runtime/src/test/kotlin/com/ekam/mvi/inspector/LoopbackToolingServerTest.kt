@@ -84,4 +84,19 @@ class LoopbackToolingServerTest {
     kind = ToolingEventKind.INTENT_RECEIVED,
     payload = ToolingEventPayload.IntentReceived("QueryChanged", summary),
   )
+  @Test
+  fun `server shutdown closes connected client sockets`() {
+    val server = LoopbackToolingServer().start()
+    val client = Socket(InetAddress.getLoopbackAddress(), server.port)
+    client.soTimeout = 2_000
+    try {
+      val deadline = System.nanoTime() + 2_000_000_000L
+      while (server.connectedClientCount == 0 && System.nanoTime() < deadline) Thread.sleep(5)
+      assertEquals(1, server.connectedClientCount)
+      server.close()
+      assertEquals("Server shutdown should close the client stream", -1, client.getInputStream().read())
+      assertEquals(0, server.connectedClientCount)
+    } finally { client.close(); server.close() }
+  }
+
 }

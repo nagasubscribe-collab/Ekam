@@ -3,6 +3,7 @@ package com.ekam.mvi.studio
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.CountDownLatch
+import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import org.junit.Assert.assertEquals
@@ -91,6 +92,46 @@ class StudioSessionIntegrationTest {
     }
   }
 
+  @Test
+  fun `manual disconnect during retry backoff prevents another connection`() {
+    val server = ServerSocket(0, 2, InetAddress.getLoopbackAddress())
+    server.soTimeout = 1_200
+    val firstAccepted = CountDownLatch(1)
+    val secondAccepted = CountDownLatch(1)
+    val serverThread = thread(name = "studio-manual-retry-cancel-server", isDaemon = true) {
+      runCatching { server.accept().use { firstAccepted.countDown() } }
+      try { server.accept().use { secondAccepted.countDown() } } catch (_: SocketTimeoutException) { }
+    }
+    val session = StudioSession()
+    try {
+      session.connect(server.localPort)
+      assertTrue("Initial connection should be accepted", firstAccepted.await(2, TimeUnit.SECONDS))
+      awaitCondition(2_000) { session.status.startsWith("Connection interrupted; retrying") }
+      session.disconnect()
+      assertEquals("Disconnected", session.status)
+      assertTrue("No reconnect should occur after manual disconnect", !secondAccepted.await(1_400, TimeUnit.MILLISECONDS))
+    } finally { session.disconnect(); server.close(); serverThread.join(1_500) }
+  }
+
+  @Test
+  fun `session stops after the configured reconnect attempts are exhausted`() {
+    val server = ServerSocket(0, 8, InetAddress.getLoopbackAddress())
+    server.soTimeout = 25_000
+    val acceptedCount = java.util.concurrent.atomic.AtomicInteger(0)
+    val serverThread = thread(name = "studio-retry-exhaustion-server", isDaemon = true) {
+      repeat(StudioReconnectPolicy.MAX_RETRIES + 1) {
+        runCatching { server.accept().use { acceptedCount.incrementAndGet() } }.getOrElse { return@thread }
+      }
+    }
+    val session = StudioSession()
+    try {
+      session.connect(server.localPort)
+      awaitCondition(25_000) { session.status.startsWith("Connection failed after") }
+      assertEquals("Connection failed after ${StudioReconnectPolicy.MAX_RETRIES + 1} attempts", session.status)
+      assertEquals(StudioReconnectPolicy.MAX_RETRIES + 1, acceptedCount.get())
+      assertEquals(StudioReconnectPolicy.MAX_RETRIES, session.retryCount)
+    } finally { session.disconnect(); server.close(); serverThread.join(1_000) }
+  }
   private fun awaitCondition(timeoutMs: Long = 2_000, condition: () -> Boolean) {
     val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
     while (!condition() && System.nanoTime() < deadline) {
