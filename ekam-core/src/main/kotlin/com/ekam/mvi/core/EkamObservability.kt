@@ -12,8 +12,14 @@ enum class CommandOutcome {
   /** Command was handed to the concurrency scheduler. */
   Scheduled,
 
+  /** Command entered [EffectHandler.handle] for an attempt. */
+  Started,
+
   /** Command completed normally inside [EffectHandler.handle]. */
   Executed,
+
+  /** Command was cancelled for a reason other than Latest supersession. */
+  Cancelled,
 
   /** In-flight command was cancelled because a newer [ConcurrencyPolicy.Latest] command arrived on the same key. */
   CancelledByLatest,
@@ -31,7 +37,7 @@ enum class CommandOutcome {
 /**
  * Single changed property between two consecutive [EkamState] snapshots computed by [StateDiffCalculator].
  *
- * @property field Property name extracted from the state's `toString()` representation.
+ * @property field Property name read from the state's JVM backing field.
  * @property before Value string before the transition (or `"<none>"`).
  * @property after Value string after the transition (or `"<none>"`).
  */
@@ -87,6 +93,12 @@ data class CommandTraceEvent(
   val key: String,
   val outcome: CommandOutcome,
   val detail: String = "",
+  /** Stable identifier shared by every lifecycle event for one scheduled command. */
+  val commandId: String = "",
+  /** One-based execution attempt, or null for scheduling-only events. */
+  val attempt: Int? = null,
+  /** Monotonic elapsed duration of the attempt when known. */
+  val durationMillis: Long? = null,
 )
 
 /**
@@ -127,67 +139,61 @@ interface StoreObserver {
   /** Called when an [EventSource] stream terminates with an unhandled [throwable]. */
   fun onEventSourceError(storeName: String, sourceName: String, throwable: Throwable) {}
 
+  /** Called when the optional state-persistence callback fails after a state transition commits. */
+  fun onStatePersistenceError(storeName: String, throwable: Throwable) {}
+
+  /** Called when the bounded one-shot effect queue cannot accept an [effect]. */
+  fun onEffectDropped(storeName: String, effect: EkamEffect) {}
+
   /** Called when [StrictModeValidator] detects a mutable state field or slow reducer. */
   fun onStrictModeWarning(warning: StrictModeWarning) {}
 }
 
 /**
- * Lightweight, reflection-free field diff calculator that parses Kotlin `data class` `toString()`
- * output while respecting nested parentheses, brackets, and braces.
+ * Structural top-level field diff calculator for Kotlin state data classes.
+ *
+ * Reads backing fields directly instead of parsing `toString()`, so commas, equals signs, and
+ * nested delimiters inside property values cannot be mistaken for property boundaries.
  */
 object StateDiffCalculator {
   /**
-   * Parses top-level `field=value` pairs from a Kotlin `data class` [state].
+   * Reads top-level state properties as string values in deterministic alphabetical field order.
    *
    * @param state Immutable state instance.
-   * @return Insertion-ordered map of property names to stringified values.
+   * @return Ordered map of backing-field names to stringified values.
    */
   fun parseFields(state: EkamState): Map<String, String> {
-    val raw = state.toString()
-    val start = raw.indexOf('(')
-    val end = raw.lastIndexOf(')')
-    if (start == -1 || end <= start) return mapOf("value" to raw)
-    val body = raw.substring(start + 1, end)
     val result = LinkedHashMap<String, String>()
-    var depth = 0
-    val token = StringBuilder()
-    for (ch in body) {
-      when (ch) {
-        '(', '[', '{' -> {
-          depth++
-          token.append(ch)
+    // Read through public property getters only. This respects custom redaction getters and
+    // includes inherited/delegated properties without opening private backing fields.
+    val getters = state::class.java.methods
+      .filter { method ->
+        method.parameterCount == 0 &&
+          method.returnType != Void.TYPE &&
+          (method.name.startsWith("get") && method.name.length > 3 ||
+            method.name.startsWith("is") && method.name.length > 2) &&
+          method.name !in setOf("getClass")
+      }
+      .sortedBy { it.name }
+
+    getters.forEach { getter ->
+      runCatching {
+        val propertyName = when {
+          getter.name.startsWith("get") -> getter.name.substring(3).replaceFirstChar { it.lowercase() }
+          else -> getter.name.substring(2).replaceFirstChar { it.lowercase() }
         }
-        ')', ']', '}' -> {
-          depth = (depth - 1).coerceAtLeast(0)
-          token.append(ch)
-        }
-        ',' -> {
-          if (depth == 0) {
-            recordPair(token.toString(), result)
-            token.clear()
-          } else {
-            token.append(ch)
-          }
-        }
-        else -> token.append(ch)
+        result[propertyName] = getter.invoke(state)?.toString() ?: "null"
       }
     }
-    if (token.isNotEmpty()) recordPair(token.toString(), result)
+
+    if (result.isEmpty()) {
+      result["value"] = state.toString()
+    }
     return result
   }
-
-  private fun recordPair(entry: String, target: MutableMap<String, String>) {
-    val idx = entry.indexOf('=')
-    if (idx > 0) {
-      val key = entry.substring(0, idx).trim()
-      val value = entry.substring(idx + 1).trim()
-      target[key] = value
-    }
-  }
-
   /**
-   * Computes a list of [StateDiffField] entries representing every field whose stringified value
-   * changed between [previous] and [next].
+   * Computes a list of [StateDiffField] entries representing every top-level field whose
+   * stringified value changed between [previous] and [next].
    *
    * @param previous State before reduction.
    * @param next State after reduction.
@@ -197,7 +203,7 @@ object StateDiffCalculator {
     if (previous == next) return emptyList()
     val prevFields = parseFields(previous)
     val nextFields = parseFields(next)
-    val allKeys = (prevFields.keys + nextFields.keys).distinct()
+    val allKeys = (prevFields.keys + nextFields.keys).distinct().sorted()
     return allKeys.mapNotNull { key ->
       val before = prevFields[key] ?: "<none>"
       val after = nextFields[key] ?: "<none>"
@@ -230,7 +236,8 @@ class StrictModeValidator(
   val warnings: StateFlow<List<StrictModeWarning>> = _warnings.asStateFlow()
 
   /**
-   * Inspects [state] fields for exposed mutable Java/Kotlin collection types.
+   * Performs a conservative, shallow heuristic check of public state properties for collection values
+   * that may be mutable. JVM collection interfaces cannot prove deep immutability.
    *
    * @param storeName Name of the owning store.
    * @param state State instance to inspect.
@@ -241,15 +248,16 @@ class StrictModeValidator(
     val found = mutableListOf<StrictModeWarning>()
     val fields = runCatching { state::class.java.declaredFields }.getOrDefault(emptyArray())
     for (field in fields) {
+      if (field.isSynthetic || java.lang.reflect.Modifier.isStatic(field.modifiers)) continue
       runCatching {
         field.isAccessible = true
         val value = field.get(state) ?: return@runCatching
-        val cls = value::class.java.name
-        val isSuspiciousMutable =
-          cls.startsWith("java.util.ArrayList") && field.type.name.contains("Mutable") ||
-            value is MutableCollection<*> && isMutableArrayOrSetExposed(field.type) ||
-            value is MutableMap<*, *> && isMutableMapExposed(field.type)
+        val isSuspiciousMutable = isKnownMutableCollection(value) ||
+          value.javaClass.isArray ||
+          value is MutableCollection<*> && isMutableArrayOrSetExposed(field.type) ||
+          value is MutableMap<*, *> && isMutableMapExposed(field.type)
         if (isSuspiciousMutable) {
+          val cls = value::class.java.name
           found += StrictModeWarning(
             storeName = storeName,
             timestampMs = clock.nowEpochMillis(),
@@ -263,6 +271,28 @@ class StrictModeValidator(
     return found
   }
 
+  /**
+   * Detects common mutable collection implementations even when the state property is declared
+   * using a read-only Kotlin interface such as [List] or [Map].
+   *
+   * Kotlin's read-only collection interfaces do not guarantee an immutable runtime object, so
+   * checking only the declared field type misses values such as `val items: List<T> = mutableListOf()`.
+   */
+  private fun isKnownMutableCollection(value: Any): Boolean {
+    val type = value.javaClass
+    val name = type.name
+    if (type.isArray) return true
+    if (value !is Collection<*> && value !is Map<*, *>) return false
+
+    // Kotlin/JDK immutable collection implementations are safe to ignore. For other collection
+    // implementations, including custom wrappers, conservatively warn: the JVM interfaces do
+    // not expose whether mutation is supported or whether a wrapper is backed by mutable data.
+    val knownImmutable = name.startsWith("java.util.ImmutableCollections\$") ||
+      name.startsWith("kotlin.collections.Empty") ||
+      name.startsWith("kotlin.collections.Singleton") ||
+      name.startsWith("kotlin.collections.builders.")
+    return !knownImmutable
+  }
   private fun isMutableArrayOrSetExposed(declaredType: Class<*>): Boolean =
     declaredType.name.contains("ArrayList") ||
       declaredType.name.contains("HashSet") ||
@@ -408,7 +438,7 @@ class TimeTravelObserver(
       appendLine("  ],")
       appendLine("  \"commandPolicies\": [")
       recentCommands.forEachIndexed { idx, c ->
-        append("    {\"command\":\"${escapeJson(c.commandName)}\",\"policy\":\"${c.policy.name}\",\"key\":\"${escapeJson(c.key)}\",\"outcome\":\"${c.outcome.name}\"}")
+        append("    {\"commandId\":\"${escapeJson(c.commandId)}\",\"command\":\"${escapeJson(c.commandName)}\",\"policy\":\"${c.policy.name}\",\"key\":\"${escapeJson(c.key)}\",\"outcome\":\"${c.outcome.name}\",\"attempt\":${c.attempt ?: "null"},\"durationMs\":${c.durationMillis ?: "null"},\"detail\":\"${escapeJson(c.detail)}\"}")
         if (idx < recentCommands.lastIndex) append(",")
         appendLine()
       }
@@ -424,12 +454,31 @@ class TimeTravelObserver(
     }
   }
 
-  private fun escapeJson(value: String): String =
-    value.replace("\\", "\\\\")
-      .replace("\"", "\\\"")
-      .replace("\n", "\\n")
-      .replace("\r", "")
-      .take(240)
+  /**
+   * Escapes JSON string content after applying a raw-character length bound.
+   *
+   * Escaping before truncation can cut an escape sequence in half and produce invalid JSON.
+   * Preserve all JSON control characters, including carriage returns, rather than deleting data.
+   */
+  private fun escapeJson(value: String): String = buildString {
+    value.take(240).forEach { character ->
+      when (character) {
+        '\\' -> append("\\\\")
+        '"' -> append("\\\"")
+        '\b' -> append("\\b")
+        '\u000C' -> append("\\f")
+        '\n' -> append("\\n")
+        '\r' -> append("\\r")
+        '\t' -> append("\\t")
+        else -> if (character.code < 0x20) {
+          append("\\u")
+          append(character.code.toString(16).padStart(4, '0'))
+        } else {
+          append(character)
+        }
+      }
+    }
+  }
 }
 
 /**

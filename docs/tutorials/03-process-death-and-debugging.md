@@ -12,6 +12,16 @@ Instead, implement Ekam's explicit, R8-safe `StateSaver<S>` to save only **compa
 
 ```kotlin
 object CheckoutStateSaver : StateSaver<CheckoutContract.State> {
+  override val schemaVersion = 2
+
+  // Version 1 stored the note under "delivery_message".
+  override fun migrate(fromVersion: Int, saved: Map<String, Any?>): Map<String, Any?>? =
+    when (fromVersion) {
+      1 -> saved + ("deliveryNote" to saved["delivery_message"])
+      2 -> saved
+      else -> null
+    }
+
   override fun save(state: CheckoutContract.State): Map<String, Any?> = mapOf(
     "promoCode" to state.promoCode,
     "deliveryNote" to state.deliveryNote,
@@ -29,7 +39,7 @@ object CheckoutStateSaver : StateSaver<CheckoutContract.State> {
 }
 ```
 
-Pass `savedStateHandle` and `stateSaver = CheckoutStateSaver` to `EkamViewModel` — Ekam automatically restores state on recreation and persists every new state transition via `SavedStateHandleBridge`.
+Pass `savedStateHandle` and `stateSaver = CheckoutStateSaver` to `EkamViewModel` — Ekam automatically restores state on recreation and persists every new state transition via `SavedStateHandleBridge`. The bridge treats pre-metadata saves as schema version 1, runs the saver migration, validates supported values, and enforces a conservative 32 KiB default payload budget. Invalid or incompatible saved data falls back to the supplied initial state; pass `onRestoreError` to `SavedStateHandleBridge.restore` when using the bridge directly to observe recovery.
 
 ---
 

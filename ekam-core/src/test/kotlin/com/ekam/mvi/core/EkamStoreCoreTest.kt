@@ -62,7 +62,12 @@ class EkamStoreCoreTest {
     data object FlakyJob : TestCommand {
       override val concurrencyKey = "flaky"
       override val concurrencyPolicy = ConcurrencyPolicy.Concurrent
-      override val retryPolicy = RetryPolicy(maxAttempts = 3, initialDelayMs = 50L, backoffMultiplier = 2.0)
+      override val retryPolicy = RetryPolicy(
+        maxAttempts = 3,
+        initialDelayMs = 50L,
+        backoffMultiplier = 2.0,
+        shouldRetry = { it is IllegalStateException },
+      )
     }
     data object BoomJob : TestCommand {
       override val concurrencyKey = "boom"
@@ -182,9 +187,8 @@ class EkamStoreCoreTest {
   }
 
   @Test
-  fun `RetryPolicy retries transient failures and onError shields crashes`() {
-    val dispatcher = StandardTestDispatcher()
-    runTest(dispatcher) {
+  fun `RetryPolicy retries transient failures and onError shields crashes`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
       var attempts = 0
       val handler = object : EffectHandler<TestCommand, TestIntent> {
         override suspend fun handle(command: TestCommand, emit: suspend (TestIntent) -> Unit) {
@@ -229,7 +233,6 @@ class EkamStoreCoreTest {
 
       effectJob.cancel()
       store.close()
-    }
   }
 
   @Test

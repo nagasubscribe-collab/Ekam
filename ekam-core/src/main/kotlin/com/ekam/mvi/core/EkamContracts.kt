@@ -61,7 +61,12 @@ interface EkamIntent
 
 /**
  * Marker contract for ephemeral one-shot UI events (navigation, snackbars, toasts, haptics)
- * delivered at-most-once via a buffered `Channel`.
+ * delivered at-most-once through the store's lossless in-process effect queue.
+ *
+ * Effects are queued until consumed or until the store is closed. The queue is intentionally
+ * single-consumer: multiple collectors compete for events rather than each receiving a broadcast
+ * copy. Applications should install one lifecycle-aware collector (for example,
+ * `store.CollectEffects { ... }`) and should not use effects for durable application data.
  *
  * Persistent visual prompts (alert dialogs, offline banners, inline errors) should be modeled in
  * [EkamState] rather than [EkamEffect].
@@ -75,16 +80,23 @@ interface EkamEffect
  * Eliminates manual `Job?` cancellation variables and `AtomicBoolean` double-tap locks.
  */
 enum class ConcurrencyPolicy {
-  /** Cancels any currently running command sharing the same key and starts the newest one (ideal for search/filters). */
+  /**
+   * Cancels the active coroutine for the same key and starts the newest command.
+   * Cancellation propagates through the EffectHandler coroutine; underlying I/O is stopped only
+   * when its client or adapter cooperates with coroutine cancellation.
+   */
   Latest,
 
-  /** Enqueues commands sharing the same key in a strict FIFO queue without dropping or cancelling peers (ideal for cart quantity mutations). */
+  /**
+   * Queues commands sharing the same key in the order their transitions are processed and runs
+   * them one at a time (FIFO). Closing the store cancels the worker and discards queued commands.
+   */
   Sequential,
 
-  /** Ignores incoming commands while another command with the same key is in flight (ideal for checkout submission and pagination append). */
+  /** Ignores incoming commands while another command with the same key is active; dropped commands are not queued. */
   Drop,
 
-  /** Executes all commands immediately in parallel without cancelling or blocking peers (ideal for independent telemetry or reads). */
+  /** Executes every command immediately in an independent coroutine; no ordering is guaranteed. */
   Concurrent,
 }
 
@@ -95,8 +107,13 @@ enum class ConcurrencyPolicy {
  * up to [maxAttempts] times using [initialDelayMs] multiplied by [backoffMultiplier] (capped at
  * [maxDelayMs] with optional [jitterFactor]) on each retry, provided [shouldRetry] returns `true`.
  *
- * By default, [shouldRetry] retries all exceptions except [EkamErrorException] instances marked
- * `recoverable = false` (such as HTTP 4xx validation errors).
+ * By default, [shouldRetry] retries only [EkamErrorException] instances explicitly marked
+ * `recoverable = true`. Other exceptions (including programming errors) are not retried unless
+ * an application supplies a custom [shouldRetry] predicate.
+ *
+ * Migration note: applications that previously retried transport exceptions by default must
+ * now provide a custom predicate (for example, retrying selected `IOException` or timeout types).
+ * Keep the predicate narrow so non-idempotent commands are not repeated accidentally.
  *
  * @property maxAttempts Total execution attempts including the initial attempt (must be `>= 1`).
  * @property initialDelayMs Delay in milliseconds before the first retry (must be `>= 0`).
@@ -111,7 +128,7 @@ data class RetryPolicy(
   val backoffMultiplier: Double = 2.0,
   val maxDelayMs: Long = 30_000L,
   val jitterFactor: Double = 0.0,
-  val shouldRetry: (Throwable) -> Boolean = { (it as? EkamErrorException)?.error?.recoverable ?: true },
+  val shouldRetry: (Throwable) -> Boolean = { (it as? EkamErrorException)?.error?.recoverable == true },
 ) {
   init {
     require(maxAttempts >= 1) { "maxAttempts must be >= 1" }

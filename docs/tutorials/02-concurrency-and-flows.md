@@ -63,7 +63,15 @@ sealed interface CheckoutCommand : EkamCommand {
 }
 ```
 
-> **Note:** Every `Cancelled` (from `Latest`) and `Dropped` (from `Drop`) decision is automatically recorded in the **Inspector** timeline and AI Trace JSON so you can see exactly why a request didn't fire.
+**Concurrency guarantees and boundaries**
+
+- **Latest:** the previous command coroutine is cancelled before the newest command is launched. Cancellation reaches the `EffectHandler`; the underlying HTTP/database operation stops only if its client adapter is cancellation-aware. Do not wrap cancellable calls in `NonCancellable`.
+- **Sequential:** commands sharing a key run one at a time in the order their transitions are processed. The queue is in-memory, not durable; closing the store cancels the active worker and discards pending commands.
+- **Drop:** a command received while the key is busy is rejected immediately and is never queued.
+- **Concurrent:** commands are independent and may finish in any order.
+- **All policies:** store closure cancels in-flight command coroutines. An external side effect may still complete if its underlying API ignores cancellation.
+
+Cancellation and drop outcomes are recorded in the **Inspector** timeline and AI Trace JSON.
 
 ---
 

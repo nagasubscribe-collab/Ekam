@@ -195,10 +195,40 @@ sealed interface SubscriptionMode {
 }
 
 /**
- * Reactive external stream (database `Flow`, connectivity monitor, feature flags, A/B experiments,
- * WebSocket) that continuously feeds typed [EkamIntent]s into an [EkamStore].
+ * Bounded retry configuration for reconnecting an [EventSource] after an upstream failure or normal completion. Supplying a policy treats normal completion as a disconnect signal.
  *
- * @param I [EkamIntent] type emitted into the store.
+ * [maxAttempts] includes the initial collection attempt. A policy is opt-in; without one,
+ * EventSource retains its existing fail-once behavior. Cancellation is never retried.
+ */
+data class EventSourceRetryPolicy(
+  val maxAttempts: Int = 3,
+  val initialDelayMs: Long = 500L,
+  val backoffMultiplier: Double = 2.0,
+  val maxDelayMs: Long = 30_000L,
+  val shouldRetry: (Throwable) -> Boolean = { true },
+) {
+  init {
+    require(maxAttempts >= 1) { "maxAttempts must be >= 1" }
+    require(initialDelayMs >= 0L) { "initialDelayMs must be >= 0" }
+    require(backoffMultiplier >= 1.0) { "backoffMultiplier must be >= 1.0" }
+    require(maxDelayMs >= 0L) { "maxDelayMs must be >= 0" }
+  }
+
+  /** Returns the capped delay before [retryNumber], where the first retry is number 1. */
+  fun computeDelayMs(retryNumber: Int): Long {
+    require(retryNumber >= 1) { "retryNumber must be >= 1" }
+    var delay = initialDelayMs
+    repeat(retryNumber - 1) {
+      delay = (delay.toDouble() * backoffMultiplier)
+        .coerceAtMost(maxDelayMs.toDouble())
+        .toLong()
+    }
+    return delay.coerceAtMost(maxDelayMs)
+  }
+}
+
+/**
+ * Reactive external stream that continuously feeds typed [EkamIntent]s into an [EkamStore].
  */
 interface EventSource<out I : EkamIntent> {
   /** Human-readable name used for diagnostics and logging. */
@@ -213,6 +243,10 @@ interface EventSource<out I : EkamIntent> {
    * Returning a non-null intent feeds it back into the store's [Reducer] so failures never fail silently.
    */
   val onError: ((Throwable) -> I?)?
+    get() = null
+
+  /** Optional bounded reconnection policy. `null` preserves fail-once collection behavior. */
+  val retryPolicy: EventSourceRetryPolicy?
     get() = null
 
   /** Creates or returns the upstream cold/hot [Flow] emitting intents. */
@@ -233,10 +267,32 @@ fun <I : EkamIntent> eventSource(
   mode: SubscriptionMode = SubscriptionMode.WhileSubscribed(),
   onError: ((Throwable) -> I?)? = null,
   provider: () -> Flow<I>,
+): EventSource<I> = eventSourceContract(name, mode, onError, null, provider)
+
+/**
+ * Creates an [EventSource] with an explicit bounded [retryPolicy].
+ *
+ * This overload preserves the original builder signature for existing positional provider arguments.
+ */
+fun <I : EkamIntent> eventSource(
+  name: String,
+  mode: SubscriptionMode = SubscriptionMode.WhileSubscribed(),
+  onError: ((Throwable) -> I?)? = null,
+  retryPolicy: EventSourceRetryPolicy,
+  provider: () -> Flow<I>,
+): EventSource<I> = eventSourceContract(name, mode, onError, retryPolicy, provider)
+
+private fun <I : EkamIntent> eventSourceContract(
+  name: String,
+  mode: SubscriptionMode,
+  onError: ((Throwable) -> I?)?,
+  retryPolicy: EventSourceRetryPolicy?,
+  provider: () -> Flow<I>,
 ): EventSource<I> = object : EventSource<I> {
   override val name: String = name
   override val mode: SubscriptionMode = mode
   override val onError: ((Throwable) -> I?)? = onError
+  override val retryPolicy: EventSourceRetryPolicy? = retryPolicy
   override fun observe(): Flow<I> = provider()
 }
 
@@ -251,18 +307,38 @@ fun <I : EkamIntent> eventSource(
  */
 interface StateSaver<S : EkamState> {
   /**
-   * Extracts a small, Binder-safe map of primitive values to persist across process death.
+   * Current persisted schema version. Increment when the shape or meaning of saved keys changes.
+   * Version 1 is assumed for data written before version metadata was introduced.
+   */
+  val schemaVersion: Int
+    get() = 1
+
+  /**
+   * Migrates saved values from [fromVersion] into the current [schemaVersion].
+   *
+   * Return `null` when the data cannot be migrated. Implementations may migrate directly from
+   * any older version; the bridge invokes this once before [restore]. The default supports only
+   * data already at the current version.
+   */
+  fun migrate(fromVersion: Int, saved: Map<String, Any?>): Map<String, Any?>? =
+    if (fromVersion == schemaVersion) saved else null
+
+  /**
+   * Extracts a small, Binder-safe map of explicitly selected values to persist across process death.
+   *
+   * Persist durable user/application data only. Do not persist transient presentation state such as
+   * loading indicators, snackbars, animations, or temporary progress flags.
    *
    * @param state Current immutable state snapshot.
-   * @return Map of key names to Bundle-compatible primitive values.
+   * @return Map of key names to supported primitive values and primitive arrays.
    */
   fun save(state: S): Map<String, Any?>
 
   /**
-   * Reconstructs an initial state from [saved] values, falling back to [fallback] for missing keys
-   * or transient flags (such as `isLoading`).
+   * Reconstructs an initial state from migrated [saved] values, falling back to [fallback] for
+   * missing keys or transient flags.
    *
-   * @param saved Previously saved key-value entries.
+   * @param saved Previously saved and, when needed, migrated key-value entries.
    * @param fallback Clean default initial state.
    * @return Restored [EkamState] instance.
    */

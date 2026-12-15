@@ -50,9 +50,22 @@ jobs:
 
       - name: Run JVM and Android unit tests
         run: |
-          gradle --no-daemon --stacktrace \
+          gradle --no-daemon --refresh-dependencies --stacktrace \
             :ekam-core:test \
+            :ekam-flow-model:test \
+            :ekam-ai-api:test \
+            :ekam-inspector-runtime:test \
+            :studio:desktop:test \
             :ekam-platform:testDebugUnitTest \
             :ekam-android:testDebugUnitTest \
             :ekam-testing:testDebugUnitTest \
-            :app:testDebugUnitTest
+            :feature:inspector:testDebugUnitTest \
+            :feature:roastops:testDebugUnitTest \
+            :app:testDebugUnitTest \
+            verifyStudioOptionalDependencies
+
+      - name: Print test reports on failure
+        if: failure()
+        shell: bash
+        run: |
+          find . -path '*/build/test-results/*/TEST-*.xml' -type f -print -exec cat {} +

@@ -6,5 +6,6 @@ plugins {
 dependencies {
   api(libs.kotlinx.coroutines.core)
   testImplementation(libs.junit)
+  testImplementation(libs.moshi.kotlin)
   testImplementation(libs.kotlinx.coroutines.test)
 }

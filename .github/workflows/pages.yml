@@ -33,6 +33,10 @@ jobs:
           test -f ./docs/faq.md
           test -f ./docs/llms.txt
           test -f ./docs/llms-full.txt
+          test -f ./docs/tooling/EKAM_STUDIO.md
+          test -f ./docs/tooling/EKAM_STUDIO_DESKTOP_MVP.md
+          test -f ./docs/tooling/STATE_SNAPSHOT_BRIDGE.md
+          test -f ./docs/tooling/READ_ONLY_TIME_TRAVEL.md
           touch ./docs/.nojekyll
 
       - name: Setup GitHub Pages
