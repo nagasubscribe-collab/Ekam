@@ -38,4 +38,4 @@ Start the host application's `LoopbackToolingServer` in a debug/tooling configur
 
 ## Planned extensions
 
-Field-level snapshot comparison, richer transition correlation/source navigation, trace import/export bundles, Flow graph rendering, and an IDE integration remain separate future work. They are not implied by the current desktop feature set.
+Richer transition-to-command correlation/source navigation, trace import/export bundles, Flow graph rendering, and an IDE integration remain separate future work. They are not implied by the current desktop feature set.
