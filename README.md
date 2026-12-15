@@ -390,7 +390,7 @@ Ekam includes an opt-in runtime tooling bridge and a standalone Compose Desktop 
 
 ### Current desktop capabilities
 
-- **Live event timeline** for runtime tooling events received over a local loopback connection.
+- **Live event timeline and event detail inspector** for runtime tooling events received over a local loopback connection, with selectable rows and full pretty-printed JSON payloads.
 - **Store explorer** and store-scoped views derived from observed store identifiers.
 - **Command monitor** for command lifecycle events.
 - **Structured state snapshots** through the opt-in `ToolingSnapshotObserver` and host-owned `ToolingSnapshotProvider`.
@@ -551,6 +551,8 @@ Browse the interactive documentation live at **[nagasubscribe-collab.github.io/E
 ### Planned
 
 - [x] **Studio hardening and usability** — bounded automatic reconnect with exponential backoff, visible connection diagnostics, independent event-kind filtering, and automated loopback-session integration coverage.
+- [x] **Studio event detail inspector** — select timeline or command events to inspect the complete structured JSON frame without enabling runtime actions.
+- [ ] **Studio transition diff and correlation views** — compare adjacent state snapshots and relate transitions to command lifecycle events.
 - [ ] **Optional `:ekam-hilt` Module** providing zero-boilerplate Hilt `@Singleton` bindings for all 15 `EkamPlatform` ports plus `@IntoSet` multibindings for `StoreObserver` and `EkamNetworkInterceptor`.
 - [ ] **Kotlin Multiplatform (`iosMain` / `desktopMain`)** for `:ekam-core` and `:ekam-testing` (currently 100% pure Kotlin JVM).
 - [ ] **Android Lint / Detekt Rule Pack** enforcing immutable state and zero direct vendor imports in feature modules at compile time.
