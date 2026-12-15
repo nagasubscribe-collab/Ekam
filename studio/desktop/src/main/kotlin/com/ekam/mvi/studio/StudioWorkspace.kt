@@ -48,7 +48,7 @@ import java.awt.datatransfer.StringSelection
 
 private val StudioBackground = Color(0xFF0B0D12)
 private val StudioSidebar = Color(0xFF10131A)
-private val StudioPanel = Color(0xFF171B24)
+private val StudioPanelSurface = Color(0xFF171B24)
 private val StudioPanelRaised = Color(0xFF1D2230)
 private val StudioBorder = Color(0xFF2B3140)
 private val StudioText = Color(0xFFE7E9F1)
@@ -65,7 +65,7 @@ internal fun studioColorScheme() = darkColorScheme(
   secondary = Color(0xFF9DB9FF),
   background = StudioBackground,
   onBackground = StudioText,
-  surface = StudioPanel,
+  surface = StudioPanelSurface,
   onSurface = StudioText,
   surfaceVariant = StudioPanelRaised,
   onSurfaceVariant = StudioMuted,
