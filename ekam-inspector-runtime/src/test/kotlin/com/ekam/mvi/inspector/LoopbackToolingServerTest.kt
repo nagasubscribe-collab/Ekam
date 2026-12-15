@@ -6,6 +6,7 @@ import com.ekam.mvi.core.ToolingEventKind
 import com.ekam.mvi.core.ToolingEventPayload
 import java.net.InetAddress
 import java.net.Socket
+import java.net.InetSocketAddress
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
@@ -97,6 +98,27 @@ class LoopbackToolingServerTest {
       assertEquals("Server shutdown should close the client stream", -1, client.getInputStream().read())
       assertEquals(0, server.connectedClientCount)
     } finally { client.close(); server.close() }
+  }
+
+  @Test
+  fun `slow client cannot grow its event queue without bound`() {
+    LoopbackToolingServer(maxQueuedEventsPerClient = 1).use { server ->
+      server.start()
+      val client = Socket().apply {
+        receiveBufferSize = 1_024
+        connect(InetSocketAddress(InetAddress.getLoopbackAddress(), server.port))
+      }
+      try {
+        val deadline = System.nanoTime() + 2_000_000_000L
+        while (server.connectedClientCount == 0 && System.nanoTime() < deadline) Thread.sleep(5)
+        assertEquals(1, server.connectedClientCount)
+        val largeSummary = "x".repeat(128 * 1024)
+        repeat(100) { server.publish(event(summary = largeSummary)) }
+        val dropDeadline = System.nanoTime() + 5_000_000_000L
+        while (server.droppedClientEventCount == 0L && System.nanoTime() < dropDeadline) Thread.sleep(10)
+        assertTrue("A non-reading client should cause bounded-queue drops rather than unbounded buffering", server.droppedClientEventCount > 0L)
+      } finally { client.close() }
+    }
   }
 
 }

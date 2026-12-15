@@ -212,12 +212,14 @@ private fun StudioApp() {
           title = "Event timeline",
           events = StudioEventProjection.visibleEvents(session.events, selectedStore, StudioPanel.Timeline, eventQuery, kindFilter),
           selectedEvent = selectedEvent,
+          allEvents = session.events,
           onSelectEvent = { selectedEvent = it },
         )
         StudioPanel.Commands -> EventList(
           title = "Command lifecycle",
           events = StudioEventProjection.visibleEvents(session.events, selectedStore, StudioPanel.Commands, eventQuery, kindFilter),
           selectedEvent = selectedEvent,
+          allEvents = session.events,
           onSelectEvent = { selectedEvent = it },
         )
         StudioPanel.State -> {
@@ -238,6 +240,7 @@ private fun EventList(
   title: String,
   events: List<String>,
   selectedEvent: String?,
+  allEvents: List<String>,
   onSelectEvent: (String) -> Unit,
 ) {
   Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -259,21 +262,33 @@ private fun EventList(
             }
           }
         }
-        EventDetails(event = selectedEvent?.takeIf { it in events } ?: events.first(), modifier = Modifier.weight(1.1f))
+        EventDetails(event = selectedEvent?.takeIf { it in events } ?: events.first(), allEvents = allEvents, modifier = Modifier.weight(1.1f))
       }
     }
   }
 }
 
 @Composable
-private fun EventDetails(event: String, modifier: Modifier = Modifier) {
+private fun EventDetails(event: String, allEvents: List<String>, modifier: Modifier = Modifier) {
+  val related = StudioEventDetails.relatedEvents(allEvents, event)
   Column(modifier = modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Text("Event details", style = MaterialTheme.typography.titleMedium)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       StudioEventDetails.storeId(event)?.let { Text("Store: $it", style = MaterialTheme.typography.labelSmall) }
       StudioEventDetails.kind(event)?.let { Text("Kind: $it", style = MaterialTheme.typography.labelSmall) }
     }
-    Surface(modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+    StudioEventDetails.eventId(event)?.let { Text("Event: $it", style = MaterialTheme.typography.labelSmall) }
+    StudioEventDetails.correlationId(event)?.let { Text("Correlated with: $it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
+    if (related.isNotEmpty()) {
+      Text("Related events", style = MaterialTheme.typography.labelMedium)
+      LazyColumn(modifier = Modifier.heightIn(max = 120.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        items(related) { item ->
+          Text("${StudioEventDetails.kind(item) ?: "Event"} · ${StudioEventDetails.eventId(item) ?: "unknown id"}",
+            fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+      }
+    }
+    Surface(modifier = Modifier.weight(1f).fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
       LazyColumn(modifier = Modifier.padding(12.dp)) { item { Text(StudioEventDetails.prettyJson(event), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) } }
     }
   }
@@ -288,7 +303,7 @@ private fun SnapshotInspector(
   val selectedIndex = snapshots.indexOfFirst { it.snapshotId == selectedSnapshotId }.takeIf { it >= 0 } ?: snapshots.lastIndex
   val selected = snapshots.getOrNull(selectedIndex)
   val previous = snapshots.getOrNull(selectedIndex - 1)
-  val diff = selected?.let { current -> previous?.let { StudioSnapshotDiff.compare(it, current) } }
+  val diff = previous?.let { StudioSnapshotDiff.compare(it, selected!!) }
   Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Text("Read-only state history", style = MaterialTheme.typography.titleLarge)

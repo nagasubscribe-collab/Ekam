@@ -2,7 +2,7 @@
 
 **Status:** Partially implemented; the runtime-to-desktop event and snapshot inspection slice is available. Ekam Flow, Ekam AI, and IDE integration remain proposals.  
 **Scope:** Ekam Studio, Ekam Flow, and Ekam AI  
-**Core compatibility:** Additive; no dependency from `:ekam-core` to desktop, IDE, graph UI, or LLM SDKs.
+**Core compatibility:** Additive; no dependency from `:ekam-core` to desktop, IDE, graph UI, or LLM SDKs. CI guards standard consumer modules against transitive dependencies on `:ekam-inspector-runtime` and `:studio:desktop`.
 
 ## Goals
 
@@ -20,7 +20,7 @@ The initial implementation must not introduce a second observer hierarchy or a c
 
 ## Implemented runtime-to-desktop slice
 
-The repository currently contains `:ekam-inspector-runtime` with bounded event buffering, redaction support, an opt-in snapshot observer/provider/sink, and a loopback-only NDJSON server. The standalone `:studio:desktop` Compose Desktop client provides a live event timeline, store filtering, command monitor, event copying, and a read-only snapshot history inspector. Snapshot fields are host-selected scalar strings behind a required allowlist; desktop history is bounded and in-memory only. The client cannot dispatch commands, invoke reducers, replay events, or restore historical state.
+The repository currently contains `:ekam-inspector-runtime` with bounded event buffering, redaction support, an opt-in snapshot observer/provider/sink, and a loopback-only NDJSON server. The standalone `:studio:desktop` Compose Desktop client provides a live event timeline, store filtering, selectable structured event details, explicit intent/transition/command correlation links, command monitoring, event copying, and a read-only snapshot history inspector with field-level diffs. Snapshot fields are host-selected scalar strings behind a required allowlist; desktop history is bounded and in-memory only. Reconnect retries are bounded, manual disconnect cancels retries, and per-client transport queues are bounded. The client cannot dispatch commands, invoke reducers, replay events, or restore historical state.
 
 Implementation guides: [Inspector Runtime](INSPECTOR_RUNTIME.md), [Loopback Transport](LOOPBACK_TRANSPORT.md), [Studio Desktop](EKAM_STUDIO_DESKTOP_MVP.md), [State Snapshot Bridge](STATE_SNAPSHOT_BRIDGE.md), and [Read-only Time Travel](READ_ONLY_TIME_TRAVEL.md).
 
@@ -42,7 +42,7 @@ Protocol v1 is intentionally independent of JSON, Kotlin serialization, Android,
 - Wall-clock timestamps are informational and are not a global ordering guarantee across stores.
 - Event IDs are unique within a session.
 - Correlation IDs are optional; consumers must tolerate missing relationships.
-- A command lifecycle needs a stable command ID across schedule/start/retry/terminal events. The runtime instrumentation phase will add this identity to the existing command trace callbacks without changing command scheduling semantics.
+- Command lifecycle events carry stable command IDs across schedule/start/retry/terminal events. The observer correlates transitions to their originating intent event and commands to the transition event using explicit correlation IDs; Studio follows only those protocol links and never infers causal relationships from timestamps.
 
 ### Privacy and payload discipline
 
@@ -82,7 +82,7 @@ Extract only when a consumer exists; do not create empty modules prematurely.
 
 1. **Implemented:** Versioned protocol and event correlation.
 2. **Implemented:** Runtime adapter, bounded event buffer, redaction support, snapshot bridge, and loopback transport.
-3. **Implemented:** Studio desktop MVP with event/command views and read-only state snapshot time travel.
+3. **Implemented:** Studio desktop inspection with searchable/filterable events, structured event detail and correlation links, command views, read-only snapshot history/diffs, bounded reconnect, and loopback lifecycle/slow-client tests.
 4. **Future:** Flow graph model, static analysis, and runtime overlay.
 5. **Future:** AI knowledge base, provider abstraction, code/test generation, and validation.
 6. **Future:** Android Studio integration after desktop workflows stabilize.
