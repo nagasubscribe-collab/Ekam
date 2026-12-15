@@ -80,16 +80,23 @@ interface EkamEffect
  * Eliminates manual `Job?` cancellation variables and `AtomicBoolean` double-tap locks.
  */
 enum class ConcurrencyPolicy {
-  /** Cancels any currently running command sharing the same key and starts the newest one (ideal for search/filters). */
+  /**
+   * Cancels the active coroutine for the same key and starts the newest command.
+   * Cancellation propagates through the EffectHandler coroutine; underlying I/O is stopped only
+   * when its client or adapter cooperates with coroutine cancellation.
+   */
   Latest,
 
-  /** Enqueues commands sharing the same key in a strict FIFO queue without dropping or cancelling peers (ideal for cart quantity mutations). */
+  /**
+   * Queues commands sharing the same key in the order their transitions are processed and runs
+   * them one at a time (FIFO). Closing the store cancels the worker and discards queued commands.
+   */
   Sequential,
 
-  /** Ignores incoming commands while another command with the same key is in flight (ideal for checkout submission and pagination append). */
+  /** Ignores incoming commands while another command with the same key is active; dropped commands are not queued. */
   Drop,
 
-  /** Executes all commands immediately in parallel without cancelling or blocking peers (ideal for independent telemetry or reads). */
+  /** Executes every command immediately in an independent coroutine; no ordering is guaranteed. */
   Concurrent,
 }
 
