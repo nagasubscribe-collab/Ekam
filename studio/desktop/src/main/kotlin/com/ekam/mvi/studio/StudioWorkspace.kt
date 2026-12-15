@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 
@@ -98,7 +99,7 @@ internal fun StudioWorkspace(session: StudioSession) {
         }
         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
           Text("EKAM", style = MaterialTheme.typography.labelLarge, color = StudioAccent, fontWeight = FontWeight.Bold)
-          Text("STUDIO", style = MaterialTheme.typography.labelSmall, color = StudioMuted, letterSpacing = androidx.compose.ui.unit.sp(1.6))
+          Text("STUDIO", style = MaterialTheme.typography.labelSmall, color = StudioMuted, letterSpacing = 1.6.sp)
         }
       }
       Divider(color = StudioBorder)
@@ -245,7 +246,7 @@ private fun EventWorkspace(events: List<String>, allEvents: List<String>, select
     ) {
       Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-          Text("ACTIVITY", color = StudioMuted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, letterSpacing = androidx.compose.ui.unit.sp(1.2))
+          Text("ACTIVITY", color = StudioMuted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
           Spacer(Modifier.weight(1f))
           Text("${events.size} events", color = StudioMuted, style = MaterialTheme.typography.labelSmall)
         }
@@ -295,7 +296,7 @@ private fun EventWorkspace(events: List<String>, allEvents: List<String>, select
 private fun EventDetailContent(event: String, allEvents: List<String>) {
   val related = StudioEventDetails.relatedEvents(allEvents, event)
   Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-    Text("EVENT DETAILS", color = StudioMuted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, letterSpacing = androidx.compose.ui.unit.sp(1.1))
+    Text("EVENT DETAILS", color = StudioMuted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
     Text(StudioEventDetails.kind(event) ?: "Runtime event", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       StudioEventDetails.storeId(event)?.let { MetadataChip("Store", it) }
@@ -416,7 +417,7 @@ private fun SidebarItem(glyph: String, label: String, selected: Boolean, onClick
 
 @Composable
 private fun SectionEyebrow(label: String) {
-  Text(label, color = StudioMuted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, letterSpacing = androidx.compose.ui.unit.sp(1.15))
+  Text(label, color = StudioMuted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, letterSpacing = 1.15.sp)
 }
 
 @Composable
