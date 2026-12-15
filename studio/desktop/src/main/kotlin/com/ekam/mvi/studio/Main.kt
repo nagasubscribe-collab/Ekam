@@ -75,6 +75,7 @@ private fun StudioApp() {
   var selectedSnapshotId by remember { mutableStateOf<String?>(null) }
   var eventQuery by remember { mutableStateOf("") }
   var kindFilter by remember { mutableStateOf("") }
+  var selectedEvent by remember { mutableStateOf<String?>(null) }
   val stores = StudioEventProjection.stores(session.events)
 
   DisposableEffect(session) {
@@ -209,10 +210,14 @@ private fun StudioApp() {
         StudioPanel.Timeline -> EventList(
           title = "Event timeline",
           events = StudioEventProjection.visibleEvents(session.events, selectedStore, StudioPanel.Timeline, eventQuery, kindFilter),
+          selectedEvent = selectedEvent,
+          onSelectEvent = { selectedEvent = it },
         )
         StudioPanel.Commands -> EventList(
           title = "Command lifecycle",
           events = StudioEventProjection.visibleEvents(session.events, selectedStore, StudioPanel.Commands, eventQuery, kindFilter),
+          selectedEvent = selectedEvent,
+          onSelectEvent = { selectedEvent = it },
         )
         StudioPanel.State -> {
           session.snapshotRevision
@@ -228,7 +233,12 @@ private fun StudioApp() {
 }
 
 @Composable
-private fun EventList(title: String, events: List<String>) {
+private fun EventList(
+  title: String,
+  events: List<String>,
+  selectedEvent: String?,
+  onSelectEvent: (String) -> Unit,
+) {
   Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Text(title, style = MaterialTheme.typography.titleLarge)
@@ -236,39 +246,37 @@ private fun EventList(title: String, events: List<String>) {
       Text("${events.size} events", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (events.isEmpty()) {
-      Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-      ) {
-        Text(
-          "Waiting for events. Start the app with its opt-in Ekam tooling observer and connect to the configured loopback port.",
-          modifier = Modifier.padding(20.dp),
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+      Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+        Text("Waiting for events. Start the app with its opt-in Ekam tooling observer and connect to the configured loopback port.", modifier = Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     } else {
-      LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(events) { event ->
-          Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-          ) {
-            Text(
-              event,
-              modifier = Modifier.padding(12.dp),
-              fontFamily = FontFamily.Monospace,
-              style = MaterialTheme.typography.bodySmall,
-              maxLines = 4,
-              overflow = TextOverflow.Ellipsis,
-            )
+      Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(modifier = Modifier.weight(0.9f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          items(events) { event ->
+            Card(onClick = { onSelectEvent(event) }, modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = if (event == selectedEvent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)) {
+              Text(event, modifier = Modifier.padding(12.dp), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            }
           }
         }
+        EventDetails(event = selectedEvent?.takeIf { it in events } ?: events.first(), modifier = Modifier.weight(1.1f))
       }
     }
   }
 }
 
+@Composable
+private fun EventDetails(event: String, modifier: Modifier = Modifier) {
+  Column(modifier = modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text("Event details", style = MaterialTheme.typography.titleMedium)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      StudioEventDetails.storeId(event)?.let { Text("Store: $it", style = MaterialTheme.typography.labelSmall) }
+      StudioEventDetails.kind(event)?.let { Text("Kind: $it", style = MaterialTheme.typography.labelSmall) }
+    }
+    Surface(modifier = Modifier.fillMaxSize(), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+      LazyColumn(modifier = Modifier.padding(12.dp)) { item { Text(StudioEventDetails.prettyJson(event), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) } }
+    }
+  }
+}
 
 @Composable
 private fun SnapshotInspector(
