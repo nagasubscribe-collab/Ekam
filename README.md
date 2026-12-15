@@ -541,6 +541,9 @@ Browse the interactive documentation live at **[nagasubscribe-collab.github.io/E
 
 ### Delivered in the current development branch
 
+- [x] **Core transition failure isolation** — persistence callback exceptions are reported through `StoreObserver.onStatePersistenceError` without interrupting committed state transitions, observers, effects, or command scheduling.
+- [x] **Versioned and bounded process-death restoration** — `StateSaver` schema versions and migrations, legacy version-1 compatibility, safe fallback on restore errors, primitive payload validation, and a configurable 32 KiB default budget with regression tests.
+
 - [x] **Ekam Studio desktop inspector MVP** — standalone Compose Desktop app with live event timeline, store explorer, command monitor, and local NDJSON event transport.
 - [x] **Opt-in runtime snapshot bridge** — host-owned snapshot provider, explicit field allowlisting and masking, bounded payloads, and loopback-only outbound transport.
 - [x] **Read-only state time travel in Studio** — bounded in-memory snapshot history, timeline navigation, schema/capture metadata, and allowlisted scalar-field inspection. Historical state cannot be restored or applied to the running store.

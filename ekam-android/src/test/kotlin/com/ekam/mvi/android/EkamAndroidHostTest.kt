@@ -226,4 +226,91 @@ class EkamAndroidHostTest {
     assertEquals(2, handle.get<Int>("ekam_page"))
     assertEquals("bean_99", handle.get<String>("nav_arg_id"))
   }
+  @Test
+  fun `versioned state saver migrates legacy values and writes schema metadata`() {
+    val handle = SavedStateHandle(mapOf("ekam_old_query" to "legacy"))
+    val migratedSaver = object : StateSaver<DraftState> {
+      override val schemaVersion = 2
+      override fun migrate(fromVersion: Int, saved: Map<String, Any?>): Map<String, Any?>? =
+        when (fromVersion) {
+          1 -> mapOf("query" to saved["old_query"])
+          2 -> saved
+          else -> null
+        }
+      override fun save(state: DraftState): Map<String, Any?> = mapOf("query" to state.query)
+      override fun restore(saved: Map<String, Any?>, fallback: DraftState): DraftState =
+        fallback.copy(query = saved["query"] as? String ?: fallback.query)
+    }
+
+    val restored = SavedStateHandleBridge.restore(handle, migratedSaver, DraftState())
+    assertEquals("legacy", restored.query)
+
+    SavedStateHandleBridge.save(handle, migratedSaver, DraftState(query = "new"))
+    assertEquals(2, handle.get<Int>("ekam___ekam_schema_version"))
+    assertEquals("new", handle.get<String>("ekam_query"))
+  }
+
+  @Test
+  fun `state saver safely falls back for future schemas and restore exceptions`() {
+    val errors = mutableListOf<Throwable>()
+    val handle = SavedStateHandle(
+      mapOf("ekam_query" to "future", "ekam___ekam_schema_version" to 99),
+    )
+    val fallback = DraftState(query = "safe")
+    val futureResult = SavedStateHandleBridge.restore(
+      handle, DraftStateSaver, fallback, onRestoreError = errors::add,
+    )
+    assertEquals(fallback, futureResult)
+    assertEquals(1, errors.size)
+
+    val brokenSaver = object : StateSaver<DraftState> {
+      override fun save(state: DraftState): Map<String, Any?> = emptyMap()
+      override fun restore(saved: Map<String, Any?>, fallback: DraftState): DraftState =
+        error("corrupt payload")
+    }
+    val restoreErrors = mutableListOf<Throwable>()
+    val result = SavedStateHandleBridge.restore(
+      SavedStateHandle(mapOf("ekam_query" to "broken")),
+      brokenSaver,
+      fallback,
+      onRestoreError = restoreErrors::add,
+    )
+    assertEquals(fallback, result)
+    assertEquals("corrupt payload", restoreErrors.single().message)
+  }
+
+  @Test
+  fun `state saver rejects oversized and unsupported values before mutating handle`() {
+    val handle = SavedStateHandle(mapOf("ekam_query" to "previous", "nav_id" to "kept"))
+    val oversizedSaver = object : StateSaver<DraftState> {
+      override fun save(state: DraftState): Map<String, Any?> = mapOf("query" to "x".repeat(128))
+      override fun restore(saved: Map<String, Any?>, fallback: DraftState): DraftState = fallback
+    }
+    val oversized = runCatching {
+      SavedStateHandleBridge.save(handle, oversizedSaver, DraftState(), maxBytes = 32)
+    }.exceptionOrNull()
+    assertTrue(oversized is IllegalArgumentException)
+    assertEquals("previous", handle.get<String>("ekam_query"))
+    assertEquals("kept", handle.get<String>("nav_id"))
+
+    val unsupportedSaver = object : StateSaver<DraftState> {
+      override fun save(state: DraftState): Map<String, Any?> = mapOf("query" to listOf("not", "bundle-safe"))
+      override fun restore(saved: Map<String, Any?>, fallback: DraftState): DraftState = fallback
+    }
+    val unsupported = runCatching {
+      SavedStateHandleBridge.save(handle, unsupportedSaver, DraftState())
+    }.exceptionOrNull()
+    assertTrue(unsupported is IllegalArgumentException)
+    assertEquals("previous", handle.get<String>("ekam_query"))
+  }
+
+  @Test
+  fun `state saver restores only selected durable fields and ignores transient flags`() {
+    val handle = SavedStateHandle()
+    SavedStateHandleBridge.save(handle, DraftStateSaver, DraftState(query = "persist", page = 8, isLoading = true))
+    assertFalse(handle.contains("ekam_isLoading"))
+    val restored = SavedStateHandleBridge.restore(handle, DraftStateSaver, DraftState(isLoading = true))
+    assertEquals(DraftState(query = "persist", page = 8, isLoading = false), restored)
+  }
+
 }
