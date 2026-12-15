@@ -13,6 +13,7 @@ plugins {
 
 // Guard the lightweight Ekam consumer modules against accidentally acquiring optional Studio tooling.
 tasks.register("verifyStudioOptionalDependencies") {
+  notCompatibleWithConfigurationCache("Inspects the Gradle project model to verify optional module dependency boundaries.")
   group = "verification"
   description = "Verifies standard consumer project dependency graphs do not pull in Studio tooling runtime or desktop UI."
   doLast {
