@@ -46,54 +46,125 @@ import kotlinx.coroutines.withContext
  * Navigation route arguments stored in the same [SavedStateHandle].
  */
 object SavedStateHandleBridge {
+  private const val DEFAULT_MAX_BYTES = 32 * 1024
+  private const val LEGACY_SCHEMA_VERSION = 1
+  private const val SCHEMA_VERSION_KEY = "__ekam_schema_version"
+
   /**
-   * Restores a state snapshot from [handle] using [saver], returning [fallback] if no keys matching
-   * [prefix] have been saved yet.
+   * Restores a state snapshot from [handle] using [saver]. Data without version metadata is treated
+   * as schema version 1 for compatibility with existing Ekam releases.
    *
-   * @param handle Android [SavedStateHandle] owned by the hosting [ViewModel].
-   * @param saver Feature's pure [StateSaver] implementation.
-   * @param fallback Clean default initial state when no prior saved data exists.
-   * @param prefix Key prefix isolating Ekam state entries from navigation arguments.
-   * @return Restored [EkamState] snapshot or [fallback].
+   * Invalid, oversized, unsupported, future-version, or unmigratable data falls back to [fallback].
+   * [onRestoreError] is best-effort diagnostics and cannot prevent fallback recovery.
    */
   fun <S : EkamState> restore(
     handle: SavedStateHandle,
     saver: StateSaver<S>,
     fallback: S,
     prefix: String = "ekam_",
+    maxBytes: Int = DEFAULT_MAX_BYTES,
+    onRestoreError: (Throwable) -> Unit = {},
   ): S {
-    val map = buildMap<String, Any?> {
-      handle.keys()
-        .filter { it.startsWith(prefix) }
-        .forEach { fullKey ->
-          put(fullKey.removePrefix(prefix), handle.get<Any?>(fullKey))
-        }
+    require(maxBytes > 0) { "maxBytes must be positive" }
+    return try {
+      require(saver.schemaVersion >= 1) { "StateSaver.schemaVersion must be >= 1" }
+      val versionKey = "$prefix$SCHEMA_VERSION_KEY"
+      val hasVersion = handle.contains(versionKey)
+      val saved = buildMap<String, Any?> {
+        handle.keys()
+          .filter { it.startsWith(prefix) && it != versionKey }
+          .forEach { fullKey ->
+            put(fullKey.removePrefix(prefix), handle.get<Any?>(fullKey))
+          }
+      }
+      if (saved.isEmpty() && !hasVersion) return fallback
+      validateSavedValues(saved, maxBytes)
+      val storedVersion = if (hasVersion) {
+        handle.get<Int>(versionKey)
+          ?: throw IllegalArgumentException("Saved Ekam schema version is not an integer.")
+      } else {
+        LEGACY_SCHEMA_VERSION
+      }
+      require(storedVersion >= 1) { "Saved Ekam schema version must be >= 1" }
+      require(storedVersion <= saver.schemaVersion) {
+        "Saved Ekam schema version $storedVersion is newer than supported version ${saver.schemaVersion}."
+      }
+      val migrated = saver.migrate(storedVersion, saved)
+        ?: throw IllegalStateException("No migration from Ekam state schema $storedVersion to ${saver.schemaVersion}.")
+      validateSavedValues(migrated, maxBytes)
+      saver.restore(migrated, fallback)
+    } catch (failure: Exception) {
+      runCatching { onRestoreError(failure) }
+      fallback
     }
-    return if (map.isEmpty()) fallback else saver.restore(map, fallback)
   }
 
   /**
-   * Writes compact key-value pairs extracted by [saver] from [state] into [handle] under [prefix].
+   * Persists only the fields selected by [saver], after validating the complete payload. The default
+   * 32 KiB budget is intentionally conservative because SavedStateHandle shares Android's Binder
+   * transaction budget with navigation and other saved-state providers.
    *
-   * @param handle Target [SavedStateHandle].
-   * @param saver Feature's [StateSaver] extracting Binder-safe primitive fields.
-   * @param state Current immutable state snapshot.
-   * @param prefix Key prefix isolating Ekam state entries.
+   * Validation happens before mutating [handle], so oversized or unsupported payloads cannot leave
+   * a partially updated Ekam namespace. The schema version is written last.
    */
   fun <S : EkamState> save(
     handle: SavedStateHandle,
     saver: StateSaver<S>,
     state: S,
     prefix: String = "ekam_",
+    maxBytes: Int = DEFAULT_MAX_BYTES,
   ) {
-    val nextPrefixed = saver.save(state).mapKeys { (k, _) -> "$prefix$k" }
-    val staleKeys = handle.keys().filter { it.startsWith(prefix) && it !in nextPrefixed }
-    staleKeys.forEach { handle.remove<Any?>(it) }
+    require(maxBytes > 0) { "maxBytes must be positive" }
+    require(saver.schemaVersion >= 1) { "StateSaver.schemaVersion must be >= 1" }
+    val values = saver.save(state)
+    validateSavedValues(values, maxBytes - estimateEntryBytes(SCHEMA_VERSION_KEY, saver.schemaVersion))
+    val versionKey = "$prefix$SCHEMA_VERSION_KEY"
+    val nextPrefixed = values.mapKeys { (key, _) -> "$prefix$key" }
+    val staleKeys = handle.keys().filter { it.startsWith(prefix) && it !in nextPrefixed && it != versionKey }
     nextPrefixed.forEach { (fullKey, value) ->
       if (!handle.contains(fullKey) || handle.get<Any?>(fullKey) != value) {
         handle[fullKey] = value
       }
     }
+    staleKeys.forEach { handle.remove<Any?>(it) }
+    if (handle.get<Int>(versionKey) != saver.schemaVersion) {
+      handle[versionKey] = saver.schemaVersion
+    }
+  }
+
+  private fun validateSavedValues(values: Map<String, Any?>, maxBytes: Int) {
+    require(maxBytes > 0) { "Saved Ekam state exceeds the configured ${maxBytes} byte budget." }
+    require(SCHEMA_VERSION_KEY !in values) { "'$SCHEMA_VERSION_KEY' is reserved for Ekam metadata." }
+    var size = 0
+    values.forEach { (key, value) ->
+      require(key.isNotBlank()) { "Saved Ekam state keys must not be blank." }
+      size += estimateEntryBytes(key, value)
+      require(size <= maxBytes) {
+        "Saved Ekam state exceeds the configured ${maxBytes} byte budget."
+      }
+    }
+  }
+
+  private fun estimateEntryBytes(key: String, value: Any?): Int {
+    val keyBytes = key.toByteArray(Charsets.UTF_8).size + 8
+    val valueBytes = when (value) {
+      null -> 1
+      is Boolean, is Byte -> 1
+      is Short, is Char -> 2
+      is Int, is Float -> 4
+      is Long, is Double -> 8
+      is String -> value.toByteArray(Charsets.UTF_8).size
+      is ByteArray -> value.size
+      is BooleanArray -> value.size
+      is ShortArray, is CharArray -> value.size * 2
+      is IntArray, is FloatArray -> value.size * 4
+      is LongArray, is DoubleArray -> value.size * 8
+      else -> throw IllegalArgumentException(
+        "Unsupported SavedStateHandle value type for key '$key': ${value::class.java.name}. " +
+          "Use primitive values, strings, or primitive arrays.",
+      )
+    }
+    return keyBytes + valueBytes + 8
   }
 }
 

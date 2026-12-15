@@ -307,18 +307,38 @@ private fun <I : EkamIntent> eventSourceContract(
  */
 interface StateSaver<S : EkamState> {
   /**
-   * Extracts a small, Binder-safe map of primitive values to persist across process death.
+   * Current persisted schema version. Increment when the shape or meaning of saved keys changes.
+   * Version 1 is assumed for data written before version metadata was introduced.
+   */
+  val schemaVersion: Int
+    get() = 1
+
+  /**
+   * Migrates saved values from [fromVersion] into the current [schemaVersion].
+   *
+   * Return `null` when the data cannot be migrated. Implementations may migrate directly from
+   * any older version; the bridge invokes this once before [restore]. The default supports only
+   * data already at the current version.
+   */
+  fun migrate(fromVersion: Int, saved: Map<String, Any?>): Map<String, Any?>? =
+    if (fromVersion == schemaVersion) saved else null
+
+  /**
+   * Extracts a small, Binder-safe map of explicitly selected values to persist across process death.
+   *
+   * Persist durable user/application data only. Do not persist transient presentation state such as
+   * loading indicators, snackbars, animations, or temporary progress flags.
    *
    * @param state Current immutable state snapshot.
-   * @return Map of key names to Bundle-compatible primitive values.
+   * @return Map of key names to supported primitive values and primitive arrays.
    */
   fun save(state: S): Map<String, Any?>
 
   /**
-   * Reconstructs an initial state from [saved] values, falling back to [fallback] for missing keys
-   * or transient flags (such as `isLoading`).
+   * Reconstructs an initial state from migrated [saved] values, falling back to [fallback] for
+   * missing keys or transient flags.
    *
-   * @param saved Previously saved key-value entries.
+   * @param saved Previously saved and, when needed, migrated key-value entries.
    * @param fallback Clean default initial state.
    * @return Restored [EkamState] instance.
    */
