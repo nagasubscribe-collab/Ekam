@@ -1,3 +1,5 @@
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+
 plugins {
   alias(libs.plugins.kotlin.jvm)
   alias(libs.plugins.kotlin.compose)
@@ -12,12 +14,18 @@ dependencies {
   implementation(projects.ekamInspectorRuntime)
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.moshi.kotlin)
-
   testImplementation(libs.junit)
 }
 
 compose.desktop {
   application {
     mainClass = "com.ekam.mvi.studio.MainKt"
+    nativeDistributions {
+      targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
+      packageName = "Ekam Studio"
+      packageVersion = "1.0.0"
+      description = "Local read-only developer tooling for Ekam MVI"
+      vendor = "Ekam"
+    }
   }
 }

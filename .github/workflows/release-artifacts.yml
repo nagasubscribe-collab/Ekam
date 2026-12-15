@@ -1,0 +1,103 @@
+name: Build and Publish Release Artifacts
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+  packages: read
+
+jobs:
+  android-demos:
+    name: Build Android demo APKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: true
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+      - name: Build showcase APK
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gradle --no-daemon --stacktrace :app:assembleDebug
+      - name: Build standalone Todo sample APK
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gradle --no-daemon --stacktrace -p samples/todo-app assembleDebug
+      - name: Stage Android APKs
+        shell: bash
+        run: |
+          mkdir -p release-assets
+          cp app/build/outputs/apk/debug/*.apk release-assets/ekam-showcase-debug.apk
+          cp samples/todo-app/app/build/outputs/apk/debug/*.apk release-assets/ekam-todo-sample-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ekam-android-release-assets
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 3
+
+  studio-installers:
+    name: Build Ekam Studio installer (${{ matrix.label }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            label: linux
+          - os: windows-latest
+            label: windows
+          - os: macos-latest
+            label: macos
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+      - name: Build native Studio installer
+        run: gradle --no-daemon --stacktrace :studio:desktop:packageDistributionForCurrentOS
+      - name: Stage installer
+        shell: bash
+        run: |
+          mkdir -p studio-installers
+          find studio/desktop/build/compose/binaries/main -type f \( -name "*.deb" -o -name "*.msi" -o -name "*.dmg" \) -exec cp {} studio-installers/ \;
+          test -n "$(find studio-installers -type f -print -quit)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ekam-studio-${{ matrix.label }}
+          path: studio-installers/*
+          if-no-files-found: error
+          retention-days: 3
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [android-demos, studio-installers]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: release-assets/*

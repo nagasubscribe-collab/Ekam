@@ -4,32 +4,41 @@ Ekam Studio is the developer-tooling experience for observing a running Ekam app
 
 ## Current implementation
 
-- An opt-in runtime observer and bounded tooling event infrastructure in `:ekam-inspector-runtime`.
-- A loopback-only server that streams newline-delimited JSON frames to connected local clients.
-- A Compose Desktop application in `:studio:desktop` with a live event timeline, observed-store selector, command monitor, case-insensitive event search, selectable event rows, and a structured detail pane that pretty-prints the full selected JSON frame. Transition events also surface transition index, changed fields, and reducer duration; command events surface command type, policy, outcome, attempt, and duration. The pane displays protocol event/correlation IDs and up to 20 directly related intent, transition, and command events. Malformed frames remain visible as received.
-- A structured snapshot bridge: hosts map state to scalar fields through `ToolingSnapshotProvider`, require a non-empty allowlist, and can mask selected fields or apply a text redactor.
-- A State Inspector with bounded in-memory snapshot history, store filtering, a timeline slider, historical field inspection, and field-level comparison against the previous retained snapshot. Added, removed, and changed allowlisted fields are shown only when session, store, and schema versions match.- Connection lifecycle handling with up to five automatic retries, bounded exponential backoff, manual cancellation, and visible diagnostics (status, retry count, last error, and last successful connection time).
+- Opt-in runtime observer and bounded tooling event infrastructure in `:ekam-inspector-runtime`.
+- Loopback-only server streaming newline-delimited JSON frames to local clients.
+- Compose Desktop client in `:studio:desktop` with live event timeline, store selector, command monitor, search, event-kind filtering, structured event detail, correlation, transition/command summaries, and filtered NDJSON copy.
+- Structured snapshot bridge with host-owned scalar mapping, a required field allowlist, masking, and redaction.
+- Bounded State Inspector history, historical field inspection, and field-level comparison when session, store, and schema versions match.
+- Reconnection with up to five retries, bounded exponential backoff, manual cancellation, and visible diagnostics.
 
-## Read-only and privacy boundaries
+## Run Studio
 
-- Runtime tooling is opt-in; hosts decide which stores and fields to expose.
-- The server binds only to loopback and the protocol is outbound-only.
-- Search, correlation links, and event details are read-only projections over the bounded event buffer; selecting an event never changes capture, retention, or runtime behavior.
-- The desktop client does not send intents, dispatch commands, invoke reducers, replay events, or apply historical state.
-- Snapshot values are scalar strings, not arbitrary object graphs. Hosts must avoid exposing secrets and should use masking/redaction as defense in depth.
-- The desktop retains at most 200 snapshots and 1,000,000 estimated characters; a single incoming frame is limited to 65,536 characters. History is cleared when a new connection is started.
-
-## Run
+From the repository root:
 
 ```bash
 ./gradlew :studio:desktop:run
 ```
 
-Start the host application's `LoopbackToolingServer` in a debug/tooling configuration and connect to its configured port. To display state history, register a `ToolingSnapshotObserver` with an explicit field allowlist and a host-owned provider.
+Studio is only the viewer. The host must explicitly start `LoopbackToolingServer`, route an `EkamToolingObserver` to it for the stores to inspect, and expose its actual bound port. Start Studio and connect to that port. See the [desktop run guide](EKAM_STUDIO_DESKTOP_MVP.md) for setup, snapshots, demo APKs, and release installers.
+
+Build a native installer for the current OS with:
+
+```bash
+./gradlew :studio:desktop:packageDistributionForCurrentOS
+```
+
+## Read-only and privacy boundaries
+
+- Runtime tooling is opt-in; hosts decide which stores and fields to expose.
+- The server binds only to loopback and the protocol is outbound-only.
+- Event details and correlation are read-only projections; selecting an event does not change runtime behavior.
+- The desktop client does not send intents, dispatch commands, invoke reducers, replay events, or apply historical state.
+- Snapshot values are scalar strings, not arbitrary object graphs. Hosts must avoid exposing secrets and use masking/redaction as defense in depth.
+- The desktop retains at most 200 snapshots and 1,000,000 estimated characters; a single incoming frame is limited to 65,536 characters. History clears on a new connection.
 
 ## Detailed guides
 
-- [Desktop application](EKAM_STUDIO_DESKTOP_MVP.md)
+- [Desktop application: run, connect, build, and download](EKAM_STUDIO_DESKTOP_MVP.md)
 - [Runtime architecture](DEVELOPER_TOOLING_ARCHITECTURE.md)
 - [Inspector runtime](INSPECTOR_RUNTIME.md)
 - [Loopback transport](LOOPBACK_TRANSPORT.md)
@@ -38,4 +47,4 @@ Start the host application's `LoopbackToolingServer` in a debug/tooling configur
 
 ## Remaining extensions
 
-Trace import/export bundles, richer source navigation, Flow graph rendering, and an IDE integration remain separate future work. Studio currently provides read-only historical inspection and comparison, not deterministic execution replay or state restoration.
+Trace import/export bundles, richer source navigation, Flow graph rendering, and IDE integration remain separate future work. Studio provides read-only historical inspection and comparison, not deterministic execution replay or state restoration.
