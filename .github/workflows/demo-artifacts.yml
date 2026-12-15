@@ -1,31 +1,7 @@
 name: Build Demo Artifacts
 
 on:
-  pull_request:
-    paths:
-      - "app/**"
-      - "samples/**"
-      - "ekam-*/**"
-      - "feature/**"
-      - "build-logic/**"
-      - "gradle/**"
-      - "settings.gradle.kts"
-      - "build.gradle.kts"
-      - "gradle.properties"
-      - ".github/workflows/demo-artifacts.yml"
-  push:
-    branches: [main]
-    paths:
-      - "app/**"
-      - "samples/**"
-      - "ekam-*/**"
-      - "feature/**"
-      - "build-logic/**"
-      - "gradle/**"
-      - "settings.gradle.kts"
-      - "build.gradle.kts"
-      - "gradle.properties"
-      - ".github/workflows/demo-artifacts.yml"
+  # Demo APKs are on-demand; release-artifacts.yml builds the release copies.
   workflow_dispatch:
 
 permissions:
