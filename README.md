@@ -553,7 +553,9 @@ Browse the interactive documentation live at **[nagasubscribe-collab.github.io/E
 - [x] **Studio hardening and usability** — bounded automatic reconnect with exponential backoff, visible connection diagnostics, independent event-kind filtering, and automated loopback-session integration coverage.
 - [x] **Studio event detail inspector** — select timeline or command events to inspect the complete structured JSON frame without enabling runtime actions.
 - [x] **Studio state snapshot diff** — compare adjacent retained snapshots and inspect added, removed, and changed allowlisted fields without mutating live state.
+- [x] **Studio reconnect lifecycle coverage** — verify manual cancellation during backoff, bounded retry exhaustion, and active-client closure on runtime shutdown.
 - [ ] **Studio transition-to-command correlation** — relate transition events to command lifecycle events.
+- [ ] **Studio slow-client stress coverage** — exercise bounded per-client queue saturation under a deliberately slow reader.
 - [ ] **Optional `:ekam-hilt` Module** providing zero-boilerplate Hilt `@Singleton` bindings for all 15 `EkamPlatform` ports plus `@IntoSet` multibindings for `StoreObserver` and `EkamNetworkInterceptor`.
 - [ ] **Kotlin Multiplatform (`iosMain` / `desktopMain`)** for `:ekam-core` and `:ekam-testing` (currently 100% pure Kotlin JVM).
 - [ ] **Android Lint / Detekt Rule Pack** enforcing immutable state and zero direct vendor imports in feature modules at compile time.
