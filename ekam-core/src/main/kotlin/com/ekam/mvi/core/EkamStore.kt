@@ -556,7 +556,16 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
         notifyObservers { it.onUnhandledError(name, command, cause) }
         return
       } catch (t: Throwable) {
-        val canRetry = retry != null && attempt < maxAttempts && retry.shouldRetry(t)
+        val canRetry = try {
+          retry != null && attempt < maxAttempts && retry.shouldRetry(t)
+        } catch (cancellation: CancellationException) {
+          throw cancellation
+        } catch (policyFailure: Exception) {
+          // A faulty retry predicate must not escape the command supervisor or hide the
+          // original command failure. Preserve it as diagnostic context and fail terminally.
+          if (policyFailure !== t) t.addSuppressed(policyFailure)
+          false
+        }
         val durationMillis = elapsedCommandMillis(attemptStartedAtNanos)
         if (canRetry) {
           val effectiveDelayMs = retry.computeDelayMs(delayMs)
@@ -578,8 +587,17 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
             durationMillis = durationMillis,
             detail = t.message ?: t::class.simpleName.orEmpty(),
           )
+          val recoveryIntent = try {
+            effectHandler.onError(command, t)
+          } catch (cancellation: CancellationException) {
+            throw cancellation
+          } catch (callbackFailure: Exception) {
+            // Error recovery is an application callback. Keep its failure attached to the
+            // original command exception so observers receive the complete failure context.
+            if (callbackFailure !== t) t.addSuppressed(callbackFailure)
+            null
+          }
           notifyObservers { it.onUnhandledError(name, command, t) }
-          val recoveryIntent = effectHandler.onError(command, t)
           if (recoveryIntent != null) {
             sendFromInternal(recoveryIntent)
           }
