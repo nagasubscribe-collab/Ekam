@@ -31,13 +31,17 @@ The initial public surface will be a small core contract (EkamChildConnection, C
 - OWNED closes child; BORROWED leaves child usable;
 - repeated close is safe;
 - close-and-join waits for connection jobs and owned child shutdown;
-- state projection updates without mutating either store;
-- child intents preserve the child's serialized actor ordering;
-- mapped effects preserve order and are delivered exactly once by the configured route;
+- child-state projection updates the parent through its serialized intent actor without mutating either store directly;
+- explicit child-intent dispatch preserves the child's serialized actor ordering;
+- mapped effects preserve order and are delivered at most once through the configured route;
+- a null effect mapping intentionally consumes the child effect without forwarding it;
 - effect mapper/handler failure is isolated and reported;
 - child task/source failure does not cancel parent;
+- parent cancellation closes the connection and its forwarding jobs;
 - cancellation during state/effect forwarding does not leak jobs;
+- child completion automatically detaches the connection;
 - duplicate attachment/ownership misuse is rejected;
+- failed attachment does not transfer ownership or close the child;
 - time travel and persistence remain local to each store.
 
 ## Consequences
