@@ -1,6 +1,6 @@
 # Getting Started (5 Minutes)
 
-> **New to MVI or Stores?** Read **[Core Concepts (Beginner's Guide)](core-concepts.md)** first for a 5-minute plain-English explanation of what a Store is, when to use it, and how Ekam compares to MVVM.
+> **New to MVI or Ekam?** Start with the guided [Ekam Fundamentals learning path](fundamentals/README.md). It teaches the Store, immutable State, Intent, Reducer, Command, EffectHandler, Effects, and Compose lifecycle step by step. For a quick overview, see [Core Concepts](core-concepts.md).
 
 This guide takes you from zero to a running Ekam MVI 1.0 Android feature with platform ports and fast local tests.
 
