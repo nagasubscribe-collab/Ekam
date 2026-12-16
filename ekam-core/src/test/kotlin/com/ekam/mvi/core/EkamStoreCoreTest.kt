@@ -275,6 +275,38 @@ class EkamStoreCoreTest {
   }
 
   @Test
+  fun `observer CancellationException fails one intent without killing the actor`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    var receivedIntents = 0
+    val store = EkamStore(
+      name = "ObserverCancellationStore",
+      initialState = TestState(),
+      reducer = reducer,
+      parentScope = backgroundScope,
+      dispatchers = TestDispatchers(dispatcher),
+      clock = FixedClock(),
+      observers = listOf(object : StoreObserver {
+        override fun onIntentReceived(storeName: String, intent: EkamIntent) {
+          receivedIntents++
+          if (receivedIntents == 1) {
+            throw kotlinx.coroutines.CancellationException("observer callback cancellation")
+          }
+        }
+      }),
+      enableInspector = false,
+    )
+
+    val firstFailure = runCatching { store.send(TestIntent.Finished("first")) }.exceptionOrNull()
+    assertTrue(firstFailure is kotlinx.coroutines.CancellationException)
+    assertEquals(emptyList<String>(), store.state.value.log)
+
+    store.send(TestIntent.Finished("second"))
+    assertEquals(listOf("second"), store.state.value.log)
+    assertEquals(2, receivedIntents)
+    store.close()
+  }
+
+  @Test
   fun `Tier-1 SimpleEkamStore connects cleanly to parent and TimeTravel exports AI JSON`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val clock = FixedClock()

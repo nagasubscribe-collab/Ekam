@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
@@ -228,8 +230,11 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
             }
             queued.ack?.complete(Unit)
           } catch (ce: CancellationException) {
-            queued.ack?.cancel(ce)
-            throw ce
+            // A callback or reducer may throw CancellationException without cancelling this actor.
+            // Fail that intent's acknowledgement, but only terminate the actor when its own Job
+            // has actually been cancelled (for example by close() or parent-scope cancellation).
+            queued.ack?.completeExceptionally(ce)
+            currentCoroutineContext().ensureActive()
           } catch (t: Throwable) {
             queued.ack?.completeExceptionally(t)
           }
