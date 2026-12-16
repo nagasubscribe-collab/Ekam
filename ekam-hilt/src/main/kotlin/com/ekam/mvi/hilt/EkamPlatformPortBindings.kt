@@ -40,6 +40,7 @@ object EkamPlatformPortBindings {
 
   /** Contributes Ekam's three standard observers; applications can add more with @IntoSet. */
   @Provides
+  @Singleton
   @ElementsIntoSet
   fun defaultObservers(platform: EkamPlatform): Set<@JvmSuppressWildcards StoreObserver> =
     platform.defaultObservers().toSet()
