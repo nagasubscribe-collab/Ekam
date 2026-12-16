@@ -607,3 +607,25 @@ Applications contribute `EkamPlatformConfigurer`, `StoreObserver`, and `EkamNetw
 The optional build-time artifacts are `ekam-detekt-rules` and `ekam-lint`. Both enforce the immutable-state convention: every `EkamState` implementation is a data class, state properties are `val`, and mutable collection types are rejected in favor of read-only `List`, `Set`, and `Map` interfaces. Detekt is configured through the Gradle plugin and `detektPlugins`; Android modules add the custom checks using `lintChecks`. Neither artifact is a runtime dependency.
 
 The repository also runs Detekt forbidden-import rules and a dependency-free architecture guard that keeps Firebase, LaunchDarkly, and Sentry vendor SDK imports out of framework and feature source sets. Run `./gradlew :ekam-detekt-rules:test :ekam-lint:test detektAll lint` plus `python3 scripts/test_architecture_boundaries.py` in the repository.
+
+
+---
+
+## Ekam Fundamentals — Beginner Learning Path
+
+Start new developers with the following concepts before the production tutorials:
+
+1. **Mental model:** MVI is a unidirectional loop. The UI dispatches `EkamIntent`; the Store invokes a pure `Reducer`; the reducer returns a `Transition`; the Store commits state, schedules `EkamCommand`s, and emits `EkamEffect`s. `EffectHandler` executes commands and reports results as new intents. `EventSource` can also feed intents. `StoreObserver` provides read-only cross-cutting observation.
+2. **State and reducer:** `EkamState` implementations should be immutable data classes with read-only collections. `EkamIntent` represents user actions or asynchronous results. `Reducer.reduce(state, intent)` is pure and synchronous; it must not launch coroutines, perform I/O, read wall-clock time directly, or mutate external objects. `Transition` combines the next state with optional commands and effects.
+3. **Commands and effects:** `EkamCommand` describes asynchronous work and declares a concurrency key/policy (`Latest`, `Drop`, `Sequential`, or `Concurrent`). An `EffectHandler` performs I/O and emits result intents. `EkamEffect` is for one-shot UI events; persistent visual information belongs in state. Effects are buffered in-process, single-consumer, and at-most-once; they are not durable or broadcast.
+4. **Android lifecycle:** `EkamViewModel` hosts an `EkamStore` in `viewModelScope`, closes it when cleared, and can bridge compact state through `SavedStateHandle` and `StateSaver`. Compose uses `store.collectState()` for lifecycle-aware state collection and one `store.CollectEffects { }` collector for one-shot events.
+
+Ekam offers two Store tiers: `ekamStore { }` for simple synchronous state features and a full `EkamStore` with explicit `Reducer` and `EffectHandler` for asynchronous or more complex workflows. Do not create Stores for every ephemeral visual detail; simple Compose-local state can remain in Compose.
+
+Beginner lessons:
+- `docs/fundamentals/01-mental-model.md`
+- `docs/fundamentals/02-state-intent-reducer.md`
+- `docs/fundamentals/03-commands-and-effects.md`
+- `docs/fundamentals/04-compose-and-lifecycle.md`
+
+Then proceed to `docs/getting-started.md` and `docs/tutorials/01-first-feature.md`.
