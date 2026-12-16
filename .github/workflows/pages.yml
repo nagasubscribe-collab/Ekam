@@ -42,6 +42,11 @@ jobs:
             docs/faq.md
             docs/getting-started.md
             docs/core-concepts.md
+            docs/fundamentals/README.md
+            docs/fundamentals/01-mental-model.md
+            docs/fundamentals/02-state-intent-reducer.md
+            docs/fundamentals/03-commands-and-effects.md
+            docs/fundamentals/04-compose-and-lifecycle.md
             docs/llms.txt
             docs/llms-full.txt
             docs/integrations/hilt.md
@@ -63,7 +68,13 @@ jobs:
             test -s "$file" || { echo "::error file=$file::Required documentation file is missing or empty"; exit 1; }
           done
 
-          # Fail if the navigation or machine-readable docs index omits a tutorial.
+          # Fail if the sidebar and machine-readable index omit a Fundamentals lesson.
+          for lesson in fundamentals/README fundamentals/01-mental-model fundamentals/02-state-intent-reducer fundamentals/03-commands-and-effects fundamentals/04-compose-and-lifecycle; do
+            grep -q "$lesson" docs/_sidebar.md
+            grep -q "$lesson" docs/llms.txt
+          done
+
+          # Fail if the navigation or machine-readable docs index omits a production tutorial.
           for tutorial in 01-first-feature 02-concurrency-and-flows 03-process-death-and-debugging 04-testing-pyramid 05-customizing-platform-ports 06-gradle-bom-and-publishing 07-dependency-injection 08-static-analysis-and-architecture; do
             grep -q "$tutorial" docs/_sidebar.md
             grep -q "$tutorial" docs/llms.txt
