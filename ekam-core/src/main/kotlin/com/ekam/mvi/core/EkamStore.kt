@@ -136,6 +136,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
    * Effects are not durable across process death and must not represent business-critical work.
    * Collect in Jetpack Compose via `store.CollectEffects { }` using one lifecycle-aware collector.
    */
+  val effects: Flow<E> = _effects.receiveAsFlow()
 
   private val _isTimeTraveling = MutableStateFlow(false)
 
