@@ -49,6 +49,7 @@ object EkamPlatformPortBindings {
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class EkamPlatformMultibindings {
+  @Multibinds abstract fun platformConfigurers(): Set<EkamPlatformConfigurer>
   @Multibinds abstract fun networkInterceptors(): Set<EkamNetworkInterceptor>
   @Multibinds abstract fun storeObservers(): Set<StoreObserver>
 }
