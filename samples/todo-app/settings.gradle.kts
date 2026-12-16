@@ -21,7 +21,6 @@ includeBuild("../..") {
     substitute(module("com.ekam.mvi:ekam-platform")).using(project(":ekam-platform"))
     substitute(module("com.ekam.mvi:ekam-android")).using(project(":ekam-android"))
     substitute(module("com.ekam.mvi:ekam-testing")).using(project(":ekam-testing"))
-    substitute(module("com.ekam.mvi:ekam-catalog")).using(project(":ekam-catalog"))
   }
 }
 
@@ -33,7 +32,7 @@ dependencyResolutionManagement {
   }
   versionCatalogs {
     create("ekam") {
-      from("com.ekam.mvi:ekam-catalog:1.0.0")
+      from(files("../../gradle/libs.versions.toml"))
     }
   }
 }

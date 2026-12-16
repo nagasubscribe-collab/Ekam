@@ -6,6 +6,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -104,4 +107,68 @@ class TodoStoreTest {
     assertTrue(failure is IllegalStateException)
     assertFalse(repository.getTodos().single().done)
   }
+  @Test
+  fun `sequential repository mutations preserve submission order`() = runTest {
+    var nextId = 0
+    val repository = InMemoryTodoRepository(idGenerator = { "id_${++nextId}" })
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val store = createTodoStore(
+      parentScope = this,
+      repository = repository,
+      dispatchers = TestEkamDispatchers(dispatcher),
+    )
+
+    store.test(this) {
+      send(TodoIntent.DraftChanged("First"))
+      send(TodoIntent.AddTodo)
+      send(TodoIntent.DraftChanged("Second"))
+      send(TodoIntent.AddTodo)
+      advanceUntilIdle()
+
+      assertState { it.items.map(TodoItem::title) == listOf("Second", "First") }
+      assertEffects(
+        TodoEffect.ShowMessage("Added \"First\""),
+        TodoEffect.ShowMessage("Added \"Second\""),
+      )
+    }
+    assertEquals(listOf("Second", "First"), repository.getTodos().map(TodoItem::title))
+  }
+
+  @Test
+  fun `cancelling the store cancels an in flight repository operation`() = runTest {
+    val operationStarted = CompletableDeferred<Unit>()
+    val operationCancelled = CompletableDeferred<Unit>()
+    val repository = object : TodoRepository {
+      override suspend fun getTodos(): List<TodoItem> {
+        operationStarted.complete(Unit)
+        try {
+          awaitCancellation()
+        } finally {
+          operationCancelled.complete(Unit)
+        }
+      }
+
+      override suspend fun createTodo(title: String): TodoItem = error("Not used")
+      override suspend fun updateTodo(todo: TodoItem) = error("Not used")
+      override suspend fun deleteTodo(id: String) = error("Not used")
+    }
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val store = createTodoStore(
+      parentScope = this,
+      repository = repository,
+      dispatchers = TestEkamDispatchers(dispatcher),
+    )
+
+    store.test(this) {
+      send(TodoIntent.Load)
+      runCurrent()
+      assertTrue(operationStarted.isCompleted)
+
+      store.close()
+      runCurrent()
+      assertTrue(operationCancelled.isCompleted)
+      assertNoEffects()
+    }
+  }
+
 }

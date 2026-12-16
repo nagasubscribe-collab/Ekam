@@ -18,6 +18,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -71,12 +72,14 @@ fun TodoScreen(
           onValueChange = { store.dispatch(TodoIntent.DraftChanged(it)) },
           label = { Text("New task") },
           singleLine = true,
+          enabled = !state.isSaving,
           modifier = Modifier
             .weight(1f)
             .testTag("todo_input"),
         )
         IconButton(
           onClick = { store.dispatch(TodoIntent.AddTodo) },
+          enabled = !state.isSaving,
           modifier = Modifier.testTag("todo_add_button"),
         ) {
           Icon(Icons.Filled.Add, contentDescription = "Add task")
@@ -90,6 +93,7 @@ fun TodoScreen(
           FilterChip(
             selected = state.filter == filter,
             onClick = { store.dispatch(TodoIntent.SelectFilter(filter)) },
+            enabled = !state.isSaving,
             label = { Text(filter.name) },
             modifier = Modifier.testTag("todo_filter_${filter.name.lowercase()}"),
           )
@@ -104,6 +108,28 @@ fun TodoScreen(
           .testTag("todo_list"),
         verticalArrangement = Arrangement.spacedBy(4.dp),
       ) {
+        if (state.isLoading || state.isSaving) {
+          item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
+        }
+        state.errorMessage?.let { message ->
+          item {
+            Text(
+              text = message,
+              color = MaterialTheme.colorScheme.error,
+              style = MaterialTheme.typography.bodySmall,
+            )
+          }
+        }
+        if (!state.isLoading && state.visibleItems.isEmpty()) {
+          item {
+            Text(
+              text = "No tasks yet. Add one above.",
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              style = MaterialTheme.typography.bodyMedium,
+              modifier = Modifier.padding(vertical = 16.dp),
+            )
+          }
+        }
         items(state.visibleItems, key = { it.id }) { item ->
           Row(
             modifier = Modifier
@@ -114,6 +140,7 @@ fun TodoScreen(
             Checkbox(
               checked = item.done,
               onCheckedChange = { store.dispatch(TodoIntent.ToggleTodo(item.id)) },
+              enabled = !state.isSaving,
             )
             Text(
               text = item.title,
@@ -122,7 +149,10 @@ fun TodoScreen(
               ),
               modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = { store.dispatch(TodoIntent.DeleteTodo(item.id)) }) {
+            IconButton(
+              onClick = { store.dispatch(TodoIntent.DeleteTodo(item.id)) },
+              enabled = !state.isSaving,
+            ) {
               Icon(Icons.Filled.Delete, contentDescription = "Delete task")
             }
           }
