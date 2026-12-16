@@ -82,6 +82,25 @@
     <priority>0.85</priority>
   </url>
 
+  <url>
+    <loc>https://nagasubscribe-collab.github.io/Ekam/#/tutorials/08-static-analysis-and-architecture</loc>
+    <lastmod>2026-12-15</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.85</priority>
+  </url>
+  <url>
+    <loc>https://nagasubscribe-collab.github.io/Ekam/#/integrations/hilt</loc>
+    <lastmod>2026-12-15</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://nagasubscribe-collab.github.io/Ekam/#/integrations/static-analysis</loc>
+    <lastmod>2026-12-15</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
   <!-- AI Coding Tools & LLM Guides -->
   <url>
     <loc>https://nagasubscribe-collab.github.io/Ekam/#/ai-tools/AI_CODING_TOOLS_GUIDE</loc>
