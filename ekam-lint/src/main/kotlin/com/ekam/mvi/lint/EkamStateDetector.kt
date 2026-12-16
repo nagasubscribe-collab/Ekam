@@ -8,20 +8,19 @@ import com.android.tools.lint.detector.api.JavaContext
 import com.android.tools.lint.detector.api.Scope
 import com.android.tools.lint.detector.api.Severity
 import com.android.tools.lint.detector.api.SourceCodeScanner
+import com.android.tools.lint.detector.api.UElementHandler
 import org.jetbrains.uast.UClass
 
 /** Android Lint equivalent of the Ekam Detekt state immutability rule. */
 class EkamStateDetector : Detector(), SourceCodeScanner {
   override fun getApplicableUastTypes() = listOf(UClass::class.java)
 
-  override fun createUastHandler(context: JavaContext) =
-    object : org.jetbrains.uast.AbstractUastVisitor() {
-      override fun visitClass(node: UClass): Boolean {
-        val source = node.sourcePsi?.text ?: return super.visitClass(node)
+  override fun createUastHandler(context: JavaContext): UElementHandler =
+    object : UElementHandler() {
+      override fun visitClass(node: UClass) {
+        val source = node.sourcePsi?.text ?: return
         val header = source.substringBefore("{")
-        if (!Regex(":([^\\n{]*\\bEkamState\\b)").containsMatchIn(header)) {
-          return super.visitClass(node)
-        }
+        if (!Regex(":([^\\n{]*\\bEkamState\\b)").containsMatchIn(header)) return
 
         if (!Regex("\\bdata\\s+class\\b").containsMatchIn(header)) {
           context.report(
@@ -46,7 +45,6 @@ class EkamStateDetector : Detector(), SourceCodeScanner {
             )
           }
         }
-        return super.visitClass(node)
       }
     }
 
