@@ -9,7 +9,7 @@ class EkamStateDetectorTest : LintDetectorTest() {
   override fun getIssues() = listOf(EkamStateDetector.ISSUE)
 
   @Test
-  fun acceptsImmutableState() {
+  fun testAcceptsImmutableState() {
     lint().files(
       kotlin("src/test/pkg/State.kt", """
         package pkg
@@ -20,7 +20,7 @@ class EkamStateDetectorTest : LintDetectorTest() {
   }
 
   @Test
-  fun rejectsMutableState() {
+  fun testRejectsMutableState() {
     lint().files(
       kotlin("src/test/pkg/State.kt", """
         package pkg
