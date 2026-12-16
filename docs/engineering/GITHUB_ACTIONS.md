@@ -45,4 +45,4 @@ A failed verification or failed artifact build prevents package publication. A f
 - Do not cancel an in-progress release.
 - Manual Studio and demo builds are safe for development and do not publish packages.
 - Keep workflow permissions minimal and add write permissions only to the job that needs them.
-- Review action updates regularly; the repository should pin third-party actions to full commit SHAs as part of its security-hardening follow-up.
+- All third-party actions in these workflows are pinned to full commit SHAs. Dependabot checks for upstream action updates weekly; review and merge those updates deliberately.
