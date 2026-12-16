@@ -1,32 +1,57 @@
-# AGENTS.md — Ekam MVI 1.0 AI Coding Ruleset
+# AGENTS.md — Ekam repository engineering rules
 
-This repository uses **Ekam MVI 1.0** (`com.ekam.mvi`). Follow these rules strictly when adding or modifying features.
+This repository is undergoing the Ekam MVI 2.0 redesign on the `feat/ekam-2.0` branch. The `main` branch and some existing documentation still describe Ekam 1.0. **Never assume that a 1.0 example is a valid 2.0 API.**
 
-## 1. Golden 3-File Feature Rule
-Every new feature module (`:feature:<name>`) uses `id("ekam.android.feature")` and consists of **3 primary files**:
-1. `<Name>Contract.kt`: `State` (`EkamState`), `Intent` (`EkamIntent`), `Command` (`EkamCommand`), `Effect` (`EkamEffect`), optional `StateSaver`, `Flags`, and `Experiments`.
-2. `<Name>Store.kt`: Pure `Reducer`, isolated `EffectHandler`, and `<Name>StoreHolder`.
-3. `<Name>Screen.kt`: Stateless Jetpack Compose UI observing `store.collectState()` and `store.CollectEffects { }`.
+## Required skills
 
-## 2. Hard Invariants
-- **Pure Reducer**: NEVER launch coroutines, perform I/O, read `System.currentTimeMillis()`, or mutate external objects inside `Reducer.reduce()`. Use `EkamClock` or `Command`s instead.
-- **Immutable State**: All `EkamState` classes must be immutable `data class`es using read-only `List`/`Map`/`Set`.
-- **One-Shot Effects via Channel**: Never model snackbars, haptics, or navigation as `Boolean` flags in `State`. Emit an `EkamEffect` via `Transition`.
-- **Declare ConcurrencyPolicy**: Every `EkamCommand` MUST choose an explicit `ConcurrencyPolicy` (`Latest` for search/refresh, `Drop` for submit/checkout, `Sequential` for cart/queue edits, `Concurrent` for independent reads).
-- **Platform Ports Only**: Feature modules MUST depend ONLY on `:ekam-core`, `:ekam-platform`, and `:ekam-android`. Never import Firebase, LaunchDarkly, OkHttp, or Room directly into a feature reducer/screen—use `EkamPlatform` ports.
-- **Two-Tier Store Choice**:
-  - Simple UI/toggle/filter store → `ekamStore<State, Intent, Effect> { on<Intent> { reduce { ... } } }`.
-  - Async/network/AI/checkout store → full `EkamStore` with `Reducer` + `EffectHandler`.
-- **UI Testability**: Assign `Modifier.testTag("snake_case_id")` to all primary buttons, inputs, cards, and navigation items.
+Before substantial work, read the relevant skill:
 
-## 3. Testing Requirements (3-Layer Pyramid)
-1. **Layer 1 (JVM)**: Write fast reducer/store tests with `StoreTestHarness` and `TestClock` + `EkamTestFakes`.
-2. **Layer 2 (BDD UI)**: Extend `EkamComposeRobot` under Robolectric (`@Config(sdk = [36])`) for critical screen flows.
-3. **Layer 3 (E2E)**: Add high-level `.journey.xml` flows under `app/src/journeysTest/` for release-gating journeys.
+- Feature/API implementation: `.agents/skills/ekam-feature-engineering/SKILL.md`
+- Runtime/concurrency/lifecycle diagnosis: `.agents/skills/ekam-runtime-debugging/SKILL.md`
+- Public API and production-readiness review: `.agents/skills/ekam-architecture-review/SKILL.md`
 
-## 4. Reference Docs
-- `docs/llm/FEATURE_PLAYBOOK.md` — Copy-paste 3-file template.
-- `docs/llm/ANTI_PATTERNS.md` — What NOT to do.
-- `docs/tutorials/05-customizing-platform-ports.md` — Swapping vendor implementations for all 15 `EkamPlatform` ports.
-- `docs/ai-tools/AI_CODING_TOOLS_GUIDE.md` — Tool setup & prompt templates (Claude Code, Antigravity, OpenCode, VS Code, Cursor).
-- `docs/adr/ADR-001.md` .. `ADR-011.md` — Architectural rationale.
+See `docs/ai/EKAM_2_0_AI_SKILLS.md` for the skill pack and AI-readiness roadmap.
+
+## Source-of-truth order
+
+1. Accepted architecture decisions (especially ADR-013 and ADR-014 on the 2.0 branch).
+2. Compiled public source declarations at the checked-out commit.
+3. Executable tests and consumer samples compiled against that same commit.
+4. Version-matched tutorials and API reference.
+5. README summaries, prompt templates, generated context packs, and comments.
+
+If sources conflict, surface the conflict. Do not invent a missing API or copy a 1.0 snippet into a 2.0 implementation.
+
+## Ratified Ekam 2.0 invariants
+
+- One progressive authoring DSL for simple and advanced stores.
+- No public command generic; typed task descriptors remain internal.
+- Reducers are synchronous and pure; one matched intent handler produces one logical transition.
+- I/O, suspension, coroutine launches, dispatchers, and clocks stay outside reducer execution.
+- Public runtime event root is extensible and distinct from the serialized tooling protocol.
+- Runtime configuration is immutable and injectable; no mandatory mutable global configuration.
+- Task retry and event-source retry are separate policies.
+- Core persistence is platform-neutral; Android SavedStateHandle integration belongs in `:ekam-android`.
+- Child-store composition explicitly defines state projection, intent routing, effect mapping, ownership, cancellation, failure isolation, and close semantics.
+
+## Engineering rules
+
+- Keep `:ekam-core` platform-neutral; Android/Compose/DI/tooling adapters belong in their respective modules.
+- Prefer immutable state and typed APIs. Avoid reflection, global mutable state, stringly typed routing, and speculative public extension points.
+- Do not catch and suppress `CancellationException`. Avoid catching fatal JVM `Error` in ordinary recovery/observer paths.
+- Bound queues and buffers; document overflow and delivery semantics.
+- Treat persistence schema evolution, process death, lifecycle ownership, and close races as first-class behavior.
+- Add deterministic tests for success, failure, cancellation, concurrency, retry, lifecycle, and resource cleanup.
+- Add consumer examples that compile against the actual 2.0 API. Todo's repository boundary refactor is not proof that Todo has migrated to 2.0.
+- Keep AI tooling provider-neutral and optional. Never send project source or runtime traces externally without explicit consent; generated changes must be validated and reviewed before application.
+
+## Verification
+
+- Run focused module tests first, then the complete relevant JVM, Android, Studio, and sample build matrix.
+- Verify CI for the exact current branch head SHA. An in-progress workflow, an older successful run, or an uncompiled prototype is not proof.
+- A DSL prototype in test sources is not a production API.
+- Report exact commands, CI run links, tested SHA, failures, and remaining limitations. Never claim tests passed if they were not observed passing.
+
+## Release discipline
+
+PR #58 is the consolidated 2.0 implementation PR and must remain a draft until the acceptance matrix is complete. Do not merge it or publish stable 2.0 without separate explicit project-owner approval.
