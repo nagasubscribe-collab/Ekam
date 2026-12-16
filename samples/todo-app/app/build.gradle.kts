@@ -37,10 +37,9 @@ android {
 }
 
 dependencies {
-  // Published Ekam MVI 1.0.0 artifacts via BOM + Version Catalog
+  // Ekam artifacts resolve from the repository's composite source build (see settings.gradle.kts).
   implementation(platform(ekam.ekam.bom))
   implementation(ekam.ekam.core)
-  implementation(ekam.ekam.platform)
   implementation(ekam.ekam.android)
 
   // Compose & AndroidX UI dependencies (aligned by ekam-bom + ekam-catalog)
@@ -52,7 +51,7 @@ dependencies {
   implementation(ekam.androidx.lifecycle.viewmodel.compose)
   implementation(ekam.kotlinx.coroutines.android)
 
-  // Layer 1 JVM Store testing via published ekam-testing:1.0.0
+  // Layer 1 JVM store testing against the same Ekam source revision.
   testImplementation(ekam.ekam.testing)
   testImplementation(ekam.junit)
   testImplementation(ekam.kotlinx.coroutines.test)

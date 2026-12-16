@@ -1,5 +1,6 @@
 package com.example.ekamtodo.todo
 
+import com.ekam.mvi.testing.TestEkamDispatchers
 import com.ekam.mvi.testing.test
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -23,11 +24,7 @@ class TodoStoreTest {
     val store = createTodoStore(
       parentScope = this,
       repository = repository,
-      dispatchers = com.ekam.mvi.core.EkamDispatchers(
-        main = dispatcher,
-        io = dispatcher,
-        default = dispatcher,
-      ),
+      dispatchers = TestEkamDispatchers(dispatcher),
     )
 
     store.test(this) {
