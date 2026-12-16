@@ -7,11 +7,26 @@ A reducer should be quick and deterministic. Real features still need network ca
 A command is a typed request for asynchronous work. It can also declare how it should be scheduled.
 
 ```kotlin
+data class SearchState(
+  val query: String = "",
+  val results: Loadable<List<String>> = Loadable.Idle,
+) : EkamState
+
+sealed interface SearchIntent : EkamIntent {
+  data class SearchRequested(val query: String) : SearchIntent
+  data class ResultsLoaded(val items: List<String>) : SearchIntent
+  data class SearchFailed(val error: EkamError) : SearchIntent
+}
+
 sealed interface SearchCommand : EkamCommand {
   data class Load(val query: String) : SearchCommand {
     override val concurrencyKey = "search"
     override val concurrencyPolicy = ConcurrencyPolicy.Latest
   }
+}
+
+sealed interface SearchEffect : EkamEffect {
+  data class ShowMessage(val message: String) : SearchEffect
 }
 ```
 
@@ -32,7 +47,30 @@ The EffectHandler receives the command and an `emit` callback. It performs I/O a
 
 ```kotlin
 interface SearchRepository {
-  suspend fun search(query: String): List<String>
+  suspend fun search(query: String): EkamResult<List<String>>
+}
+
+class SearchReducer :
+  Reducer<SearchState, SearchIntent, SearchCommand, SearchEffect> {
+
+  override fun reduce(
+    state: SearchState,
+    intent: SearchIntent,
+  ): Transition<SearchState, SearchCommand, SearchEffect> =
+    when (intent) {
+      is SearchIntent.SearchRequested -> state.copy(
+        query = intent.query,
+        results = state.results.toLoading(),
+      ).withCommand(SearchCommand.Load(intent.query))
+
+      is SearchIntent.ResultsLoaded -> state.copy(
+        results = Loadable.Success(intent.items),
+      ).noChange()
+
+      is SearchIntent.SearchFailed -> state.copy(
+        results = state.results.toFailure(intent.error),
+      ).withEffect(SearchEffect.ShowMessage(intent.error.message))
+    }
 }
 
 class SearchEffectHandler(
@@ -44,16 +82,16 @@ class SearchEffectHandler(
     emit: suspend (SearchIntent) -> Unit,
   ) {
     when (command) {
-      is SearchCommand.Load -> {
-        val results = repository.search(command.query)
-        emit(SearchIntent.ResultsLoaded(results))
+      is SearchCommand.Load -> when (val result = repository.search(command.query)) {
+        is EkamResult.Success -> emit(SearchIntent.ResultsLoaded(result.value))
+        is EkamResult.Failure -> emit(SearchIntent.SearchFailed(result.error))
       }
     }
   }
 }
 ```
 
-The emitted result intent goes back through the same Store and reducer. That means success and failure outcomes update state through the same predictable path as user actions.
+The emitted result intent goes back through the same Store and reducer. That means success and failure outcomes update state through the same predictable path as user actions. In this example, the repository returns Ekam's typed `EkamResult`, so expected failures are converted into a result intent instead of escaping as exceptions.
 
 In production, define how repository failures are represented and handled. You can emit a typed failure intent, or use the EffectHandler error hook and Ekam's retry policy for exceptions. Do not let an unhandled exception silently become a success state.
 
