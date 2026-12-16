@@ -16,97 +16,58 @@ That means you can plug Ekam cleanly into **Hilt**, **Koin**, **Metro / kotlin-i
 
 ---
 
-## Option 1: Hilt Integration
+## Option 1: Hilt Integration (Optional Ekam Artifact)
 
-### Step 1: Provide `EkamPlatform` (and Optional Individual Ports)
-
-Create a single Hilt `@Module` in your `:app` module. Swap vendor adapters right inside `EkamPlatform.build(context) { ... }`:
+For applications already using Hilt, add the optional `:ekam-hilt` artifact. It provides the singleton platform, all resolved port bindings, and set multibindings for observers and network interceptors. Hilt remains completely absent from the core and platform runtime artifacts.
 
 ```kotlin
-package com.myapp.di
+dependencies {
+  implementation("com.ekam.mvi:ekam-hilt:<ekam-version>")
+}
+```
 
-import android.content.Context
-import com.ekam.mvi.platform.*
-import dagger.Module
-import dagger.Provides
-import dagger.hilt.InstallIn
-import dagger.hilt.android.qualifiers.ApplicationContext
-import dagger.hilt.components.SingletonComponent
-import javax.inject.Singleton
+Inject the platform or an individual port:
 
+```kotlin
+@AndroidEntryPoint
+class MainActivity : ComponentActivity() {
+  @Inject lateinit var platform: EkamPlatform
+  @Inject lateinit var analytics: EkamAnalytics
+}
+```
+
+### Override a platform port
+
+Contribute an `EkamPlatformConfigurer` with `@IntoSet`. Unspecified ports retain their normal Ekam defaults.
+
+```kotlin
 @Module
 @InstallIn(SingletonComponent::class)
-object EkamHiltModule {
-
+object AppEkamBindings {
   @Provides
-  @Singleton
-  fun provideEkamPlatform(
-    @ApplicationContext context: Context,
-  ): EkamPlatform = EkamPlatform.build(context) {
-    // Swap any vendor port here once for the entire app:
-    // analytics = FirebaseAnalyticsAdapter(Firebase.analytics)
-    // featureFlags = LaunchDarklyFeatureFlagsAdapter(ldClient)
-    // experiments = StatsigExperimentsAdapter(...)
-    // crashReporter = CrashlyticsAdapter(Firebase.crashlytics)
-  }
-
-  // Optional: expose individual ports so repositories/handlers can inject only what they need
-  @Provides fun provideAnalytics(platform: EkamPlatform): EkamAnalytics = platform.analytics
-  @Provides fun provideFeatureFlags(platform: EkamPlatform): EkamFeatureFlags = platform.featureFlags
-  @Provides fun provideExperiments(platform: EkamPlatform): EkamExperiments = platform.experiments
-  @Provides fun provideHttpClient(platform: EkamPlatform): EkamHttpClient = platform.httpClient
-  @Provides fun provideKeyValueStore(platform: EkamPlatform): EkamKeyValueStore = platform.keyValueStore
-  @Provides fun provideOnDeviceAi(platform: EkamPlatform): EkamOnDeviceAi = platform.onDeviceAi
-  @Provides fun provideSessionProvider(platform: EkamPlatform): EkamSessionProvider = platform.sessionProvider
-  @Provides fun provideWorkScheduler(platform: EkamPlatform): EkamWorkScheduler = platform.workScheduler
+  @IntoSet
+  fun analyticsConfigurer(analytics: AppAnalytics): EkamPlatformConfigurer =
+    EkamPlatformConfigurer { builder -> builder.analytics = analytics }
 }
 ```
 
-### Step 2: Annotate Your Feature `EkamViewModel` with `@HiltViewModel`
-
-Hilt injects `SavedStateHandle` automatically alongside `EkamPlatform` (or any individual port):
+### Contribute store observers and network interceptors
 
 ```kotlin
-package com.myapp.feature.tasks
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class AppEkamContributions {
+  @Binds @IntoSet
+  abstract fun observer(observer: AppStoreObserver): StoreObserver
 
-import androidx.lifecycle.SavedStateHandle
-import com.ekam.mvi.android.EkamViewModel
-import com.ekam.mvi.platform.EkamPlatform
-import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
-
-@HiltViewModel
-class TasksViewModel @Inject constructor(
-  platform: EkamPlatform,
-  savedStateHandle: SavedStateHandle,
-) : EkamViewModel<TasksContract.State, TasksContract.Intent, TasksContract.Command, TasksContract.Effect>(
-  storeName = "TasksStore",
-  defaultInitialState = TasksContract.State(),
-  reducer = TasksReducer(),
-  effectHandler = TasksEffectHandler(platform),
-  savedStateHandle = savedStateHandle,
-  stateSaver = TasksContract.Saver,
-  dispatchers = platform.dispatchers,
-  clock = platform.clock,
-  bootstrapCommands = listOf(TasksContract.Command.SearchTasks("")),
-  observers = platform.defaultObservers(),
-)
-```
-
-### Step 3: Collect in Compose with `hiltViewModel()`
-
-```kotlin
-@Composable
-fun TasksRoute(
-  viewModel: TasksViewModel = hiltViewModel(),
-) {
-  TasksScreen(store = viewModel.store)
+  @Binds @IntoSet
+  abstract fun interceptor(interceptor: AppNetworkInterceptor): EkamNetworkInterceptor
 }
 ```
 
-> **Tip (Hilt UI Tests):** Need fake ports in a Hilt test? Use `@TestInstallIn(components = [SingletonComponent::class], replaces = [EkamHiltModule::class])` and provide an `EkamPlatform.build(context)` backed by `InMemoryKeyValueStore()`, `TestClock()`, and fake adapters.
+Inject `Set<StoreObserver>` when constructing stores; it contains Ekam's standard observers and your app contributions. Inject `Set<EkamNetworkInterceptor>` and compose it into your chosen HTTP client. The Hilt module deliberately does not replace the default demo-routing HTTP client automatically.
 
----
+The library also exposes all platform ports as singleton bindings, so repositories and handlers can inject only what they use. See [the dedicated Hilt integration guide](../integrations/hilt.md) for the complete binding list and test setup.
 
 ## Option 2: Koin Integration
 
