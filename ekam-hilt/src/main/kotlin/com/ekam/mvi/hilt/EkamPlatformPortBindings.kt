@@ -41,7 +41,7 @@ object EkamPlatformPortBindings {
   /** Contributes Ekam's three standard observers; applications can add more with @IntoSet. */
   @Provides
   @ElementsIntoSet
-  fun defaultObservers(platform: EkamPlatform): Set<StoreObserver> =
+  fun defaultObservers(platform: EkamPlatform): Set<@JvmSuppressWildcards StoreObserver> =
     platform.defaultObservers().toSet()
 }
 
@@ -49,7 +49,7 @@ object EkamPlatformPortBindings {
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class EkamPlatformMultibindings {
-  @Multibinds abstract fun platformConfigurers(): Set<EkamPlatformConfigurer>
-  @Multibinds abstract fun networkInterceptors(): Set<EkamNetworkInterceptor>
-  @Multibinds abstract fun storeObservers(): Set<StoreObserver>
+  @Multibinds abstract fun platformConfigurers(): Set<@JvmSuppressWildcards EkamPlatformConfigurer>
+  @Multibinds abstract fun networkInterceptors(): Set<@JvmSuppressWildcards EkamNetworkInterceptor>
+  @Multibinds abstract fun storeObservers(): Set<@JvmSuppressWildcards StoreObserver>
 }
