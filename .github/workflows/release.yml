@@ -86,7 +86,7 @@ jobs:
       version: ${{ github.ref_name }}
   publish-packages:
     name: Publish libraries to GitHub Packages
-    needs: verify
+    needs: [verify, android-artifacts, studio-artifacts]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: github-packages
