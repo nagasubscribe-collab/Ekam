@@ -23,6 +23,12 @@
 - [Tutorial 5: Customizing All 15 Platform Ports](https://nagasubscribe-collab.github.io/Ekam/tutorials/05-customizing-platform-ports.md): Built-in defaults matrix and drop-in adapters for Firebase, LaunchDarkly, Statsig, Sentry, Ktor, Play Core, and Gemini Nano.
 - [Tutorial 6: Gradle Plugins, BOM & Catalog](https://nagasubscribe-collab.github.io/Ekam/tutorials/06-gradle-bom-and-publishing.md): Convention plugins (`ekam.android.feature`), Maven BOM, and Version Catalog publishing.
 - [Tutorial 7: Dependency Injection (Hilt, Koin & Manual DI)](https://nagasubscribe-collab.github.io/Ekam/tutorials/07-dependency-injection.md): Wiring `EkamPlatform` and `EkamViewModel` with Hilt, Koin, or zero-framework Manual DI.
+- [Tutorial 8: Detekt, Android Lint & Architecture Rules](https://nagasubscribe-collab.github.io/Ekam/tutorials/08-static-analysis-and-architecture.md): Enforce immutable `EkamState` implementations, add custom Detekt and Android Lint checks, and run vendor-import boundary verification.
+
+## Integrations
+
+- [Hilt integration](https://nagasubscribe-collab.github.io/Ekam/integrations/hilt.md): Singleton `EkamPlatform`, individual port bindings, configurer contributions, and `StoreObserver` / `EkamNetworkInterceptor` multibindings.
+- [Detekt and Android Lint](https://nagasubscribe-collab.github.io/Ekam/integrations/static-analysis.md): Custom immutable-state rules and build-time-only tooling artifacts.
 
 ## AI Coding Guides & Rules
 
