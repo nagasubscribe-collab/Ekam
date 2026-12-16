@@ -236,6 +236,45 @@ class EkamStoreCoreTest {
   }
 
   @Test
+  fun `bounded effect queue reports overflow and delivers accepted effects once`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val droppedEffects = mutableListOf<TestEffect>()
+    val deliveredEffects = mutableListOf<TestEffect>()
+    val totalEffects = 1_000
+    val store = EkamStore(
+      name = "EffectOverflowStore",
+      initialState = TestState(),
+      reducer = reducer,
+      parentScope = backgroundScope,
+      dispatchers = TestDispatchers(dispatcher),
+      clock = FixedClock(),
+      observers = listOf(object : StoreObserver {
+        override fun onEffectDropped(storeName: String, effect: EkamEffect) {
+          droppedEffects += effect as TestEffect
+        }
+      }),
+      enableInspector = false,
+    )
+
+    repeat(totalEffects) { index ->
+      store.dispatch(TestIntent.Finished("effect-$index"))
+    }
+    runCurrent()
+
+    val collector = launch(dispatcher) {
+      store.effects.collect { deliveredEffects += it }
+    }
+    runCurrent()
+    store.close()
+    runCurrent()
+    collector.join()
+
+    assertTrue("Expected bounded buffer overflow to be observable", droppedEffects.isNotEmpty())
+    assertEquals(totalEffects, deliveredEffects.size + droppedEffects.size)
+    assertEquals(totalEffects, (deliveredEffects + droppedEffects).map { (it as TestEffect.Toast).message }.toSet().size)
+  }
+
+  @Test
   fun `Tier-1 SimpleEkamStore connects cleanly to parent and TimeTravel exports AI JSON`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val clock = FixedClock()
