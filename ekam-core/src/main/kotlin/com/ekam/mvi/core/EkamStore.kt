@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import java.util.UUID
@@ -225,8 +227,11 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
             }
             queued.ack?.complete(Unit)
           } catch (ce: CancellationException) {
-            queued.ack?.cancel(ce)
-            throw ce
+            // A callback or reducer may throw CancellationException without cancelling this actor.
+            // Fail that intent's acknowledgement, but only terminate the actor when its own Job
+            // has actually been cancelled (for example by close() or parent-scope cancellation).
+            queued.ack?.completeExceptionally(ce)
+            currentCoroutineContext().ensureActive()
           } catch (t: Throwable) {
             queued.ack?.completeExceptionally(t)
           }
@@ -633,18 +638,16 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
 
   /**
    * Diagnostic observers must not interrupt state reduction or command lifecycle.
-   *
-   * Observer callbacks are synchronous, non-suspending extension points. A CancellationException
-   * thrown by an observer is therefore a callback failure, not cancellation of the store actor;
-   * isolate it like any other Exception. Actual coroutine cancellation is still observed at the
-   * actor's suspension points. JVM Errors are intentionally not swallowed.
+   * Catch ordinary callback exceptions while allowing cancellation and JVM Errors to propagate.
    */
   private inline fun notifyObservers(callback: (StoreObserver) -> Unit) {
     allObservers.forEach { observer ->
       try {
         callback(observer)
+      } catch (cancellation: CancellationException) {
+        throw cancellation
       } catch (_: Exception) {
-        // Observer failures are isolated from the store's core execution path.
+        // Ordinary observer failures are isolated from the store's core execution path.
       }
     }
   }
