@@ -1,5 +1,7 @@
 # Tutorial 1: Build Your First Feature
 
+> **New to Ekam?** Complete the [Ekam Fundamentals learning path](../fundamentals/README.md) first. It explains the event loop and each building block used below.
+
 In this tutorial you will build a complete **Task Search & Quick-Add** feature using both Ekam tiers:
 - **Part A**: A 12-line **Tier 1** filter store (`ekamStore { }`)
 - **Part B**: A full **Tier 2** production feature using Ekam's canonical **3-file layout** (`TasksContract.kt`, `TasksStore.kt`, `TasksScreen.kt`)
