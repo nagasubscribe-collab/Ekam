@@ -65,6 +65,12 @@ jobs:
             :app:testDebugUnitTest \
             verifyStudioOptionalDependencies
 
+      - name: Test standalone Todo sample against checked-out Ekam source
+        run: |
+          gradle --no-daemon --stacktrace -p samples/todo-app \
+            :app:testDebugUnitTest \
+            :app:assembleDebug
+
       - name: Print test reports on failure
         if: failure()
         shell: bash
