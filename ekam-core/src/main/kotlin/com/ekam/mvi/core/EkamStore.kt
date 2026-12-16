@@ -195,6 +195,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   private val sequentialQueues = HashMap<String, ArrayDeque<ScheduledCommand<C>>>()
   private val childClosablesLock = Any()
   private val childClosables = mutableListOf<() -> Unit>()
+  private val childConnectionAttached = AtomicBoolean(false)
   private var closed = false
 
   internal val trackedConcurrencyKeyCount: Int
@@ -821,6 +822,9 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     val childJob = child.storeScope.coroutineContext[Job]
       ?: throw IllegalStateException("Child store '" + child.name + "' has no lifecycle Job.")
     check(childJob.isActive) { "Child store '" + child.name + "' is already closed." }
+    check(child.childConnectionAttached.compareAndSet(false, true)) {
+      "Child store '" + child.name + "' already has an active parent connection."
+    }
 
     lateinit var connection: EkamChildConnection
     lateinit var cleanup: () -> Unit
@@ -860,6 +864,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
       awaitChildShutdown = ownership == ChildStoreOwnership.OWNED,
       closeOwnedChild = { if (ownershipTransferred && ownership == ChildStoreOwnership.OWNED) child.close() },
       onClosed = {
+        child.childConnectionAttached.set(false)
         synchronized(childClosablesLock) {
           childClosables.remove(cleanup)
         }
