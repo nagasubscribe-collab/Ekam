@@ -6,5 +6,5 @@ plugins {
 dependencies {
   compileOnly(libs.detekt.api)
   testImplementation(libs.junit)
-  testImplementation("dev.detekt:detekt-test:2.0.0-alpha.7")
+  testImplementation(libs.detekt.test)
 }
