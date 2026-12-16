@@ -1,7 +1,3 @@
-build:
-  maxIssues: 0
-  excludeCorrectable: false
-
 config:
   validation: true
 
@@ -15,10 +11,7 @@ ekam:
 style:
   ForbiddenImport:
     active: true
-    imports:
-      - value: 'com.google.firebase.*'
-        reason: 'Vendor SDKs belong in optional adapter modules.'
-      - value: 'com.launchdarkly.*'
-        reason: 'Vendor SDKs belong in optional adapter modules.'
-      - value: 'io.sentry.*'
-        reason: 'Vendor SDKs belong in optional adapter modules.'
+    forbiddenImports:
+      - 'com.google.firebase.*'
+      - 'com.launchdarkly.*'
+      - 'io.sentry.*'
