@@ -1,0 +1,155 @@
+package com.ekam.mvi.core
+
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class Ekam2StoreTest {
+  private class TestDispatchers(private val dispatcher: TestDispatcher) : EkamDispatchers {
+    override val main: CoroutineDispatcher = dispatcher
+    override val io: CoroutineDispatcher = dispatcher
+    override val default: CoroutineDispatcher = dispatcher
+  }
+
+  private data class CounterState(
+    val value: Int = 0,
+    val loading: Boolean = false,
+    val order: List<String> = emptyList(),
+  ) : EkamState
+
+  private sealed interface CounterIntent : EkamIntent {
+    data object Increment : CounterIntent
+    data object Load : CounterIntent
+    data class Loaded(val value: Int) : CounterIntent
+    data class StartSequential(val id: String) : CounterIntent
+    data class SequentialDone(val id: String) : CounterIntent
+  }
+
+  private sealed interface CounterEffect : EkamEffect {
+    data object Incremented : CounterEffect
+  }
+
+  @Test
+  fun `progressive DSL commits one synchronous transition and emits effect`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val store = ekamStore2<CounterState, CounterIntent, CounterEffect>(
+      name = "counter",
+      initialState = CounterState(),
+      scope = backgroundScope,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+    ) {
+      on<CounterIntent.Increment> {
+        reduce { copy(value = value + 1) }
+        effect(CounterEffect.Incremented)
+      }
+    }
+    val effects = mutableListOf<CounterEffect>()
+    val collector = backgroundScope.launch { store.effects.collect { effects += it } }
+
+    store.send(CounterIntent.Increment)
+
+    assertEquals(1, store.state.value.value)
+    runCurrent()
+    assertEquals(listOf(CounterEffect.Incremented), effects)
+    collector.cancel()
+    store.close()
+  }
+
+  @Test
+  fun `async work executes outside reducer and routes typed result back through actor`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val store = ekamStore2<CounterState, CounterIntent, CounterEffect>(
+      name = "counter-load",
+      initialState = CounterState(),
+      scope = backgroundScope,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+    ) {
+      on<CounterIntent.Load> {
+        reduce { copy(loading = true) }
+        runAsync(key = "load", policy = ConcurrencyPolicy.Latest) {
+          delay(25)
+          send(CounterIntent.Loaded(42))
+        }
+      }
+      on<CounterIntent.Loaded> { result ->
+        reduce { copy(value = result.value, loading = false) }
+      }
+    }
+
+    store.send(CounterIntent.Load)
+    assertEquals(true, store.state.value.loading)
+    advanceUntilIdle()
+
+    assertEquals(CounterState(value = 42), store.state.value)
+    store.close()
+  }
+
+  @Test
+  fun `sequential tasks execute in FIFO order for a shared key`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val store = ekamStore2<CounterState, CounterIntent, CounterEffect>(
+      name = "counter-sequential",
+      initialState = CounterState(),
+      scope = backgroundScope,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+    ) {
+      on<CounterIntent.StartSequential> { request ->
+        runAsync(key = "writes", policy = ConcurrencyPolicy.Sequential) {
+          delay(10)
+          send(CounterIntent.SequentialDone(request.id))
+        }
+      }
+      on<CounterIntent.SequentialDone> { result ->
+        reduce { copy(order = order + result.id) }
+      }
+    }
+
+    store.send(CounterIntent.StartSequential("first"))
+    store.send(CounterIntent.StartSequential("second"))
+    advanceUntilIdle()
+
+    assertEquals(listOf("first", "second"), store.state.value.order)
+    store.close()
+  }
+
+  @Test
+  fun `tasks receive unique stable identifiers across separate transitions`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val events = mutableListOf<StoreEvent>()
+    val store = ekamStore2<CounterState, CounterIntent, CounterEffect>(
+      name = "counter-task-ids",
+      initialState = CounterState(),
+      scope = backgroundScope,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+    ) {
+      on<CounterIntent.Load> {
+        runAsync(key = "refresh") { send(CounterIntent.Loaded(1)) }
+      }
+      on<CounterIntent.Loaded> { reduce { copy(value = it.value) } }
+    }
+    val collector = backgroundScope.launch { store.events.collect { events += it } }
+
+    store.send(CounterIntent.Load)
+    runCurrent()
+    store.send(CounterIntent.Load)
+    advanceUntilIdle()
+
+    val taskIds = events.filterIsInstance<TaskLifecycleEvent>()
+      .filter { it.outcome == TaskLifecycleOutcome.SCHEDULED }
+      .map { it.taskId }
+    assertEquals(2, taskIds.distinct().size)
+    assertNotEquals(taskIds[0], taskIds[1])
+    collector.cancel()
+    store.close()
+  }
+}
