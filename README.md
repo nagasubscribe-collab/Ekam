@@ -506,6 +506,8 @@ Browse the interactive documentation live at **[nagasubscribe-collab.github.io/E
 
 - [**Docs Home**](docs/README.md) · [**Core Concepts (Beginners)**](docs/core-concepts.md) · [**5-Minute Getting Started**](docs/getting-started.md) · [**FAQ (In-Depth Q&A)**](docs/faq.md)
 - [**LLM Context Pack (`llms-full.txt`)**](docs/llms-full.txt) · [**LLM Index (`llms.txt`)**](docs/llms.txt)
+- [**Ekam Fundamentals — Start Here**](docs/fundamentals/README.md) — A beginner path covering the Store, MVI event loop, immutable state, reducers, commands, effects, and Compose lifecycle.
+- [Fundamentals 1: The Ekam Mental Model](docs/fundamentals/01-mental-model.md) · [2: State, Intent & Reducer](docs/fundamentals/02-state-intent-reducer.md) · [3: Commands & Effects](docs/fundamentals/03-commands-and-effects.md) · [4: Compose & Lifecycle](docs/fundamentals/04-compose-and-lifecycle.md)
 - [**Tutorial 1: Build Your First Feature**](docs/tutorials/01-first-feature.md) — Tier 1 `ekamStore { }`, Tier 2 3-file layout, `Loadable<T>`, `PagedState<T>`
 - [**Tutorial 2: Flows, Concurrency & Child Stores**](docs/tutorials/02-concurrency-and-flows.md) — `Latest`, `Sequential`, `Drop`, `Concurrent`, `EventSource`, `connectChild`
 - [**Tutorial 3: Process Death & Time-Travel**](docs/tutorials/03-process-death-and-debugging.md) — `StateSaver`, `StrictModeValidator`, AI Trace JSON
