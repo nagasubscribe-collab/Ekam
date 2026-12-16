@@ -489,7 +489,12 @@ class EkamStoreCoreTest {
       clock = clock,
       enableInspector = true,
     )
-    parent.connectChild(child, mapStateToParentIntent = { TestIntent.ChildUpdated(it.n) })
+    parent.connectChildStore(
+      child = child,
+      ownership = ChildStoreOwnership.OWNED,
+      mapStateToParentIntent = { TestIntent.ChildUpdated(it.n) },
+      mapEffectToParentIntent = { null },
+    )
 
     child.dispatch(CounterIntent.Inc)
     runCurrent()

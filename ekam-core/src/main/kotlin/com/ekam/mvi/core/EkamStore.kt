@@ -802,78 +802,89 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
   }
 
   /**
-   * Composes an independent [child] store into this parent store via explicit unidirectional
-   * state projection and child-effect-to-parent-intent forwarding (ADR-006).
+   * Attaches [child] to this parent through an explicit, closeable 2.0 connection.
    *
-   * When [close] is invoked on the parent store, the child subscriptions and [child] itself are
-   * automatically closed.
+   * State changes are projected to parent intents. Child effects must also have an explicit
+   * mapping; returning null from either mapper intentionally filters that item. Mapper and
+   * forwarding failures are reported to [onFailure] and do not cancel the parent store.
    *
-   * @param child Independent child [EkamStore] to connect.
-   * @param mapStateToParentIntent Maps each child state update to a parent [EkamIntent], or `null` to skip.
-   * @param mapEffectToParentIntent Optional mapper forwarding child one-shot effects as parent [EkamIntent]s.
+   * The connection is owned by this parent scope. [ChildStoreOwnership.OWNED] transfers child
+   * shutdown responsibility to the connection; [ChildStoreOwnership.BORROWED] only detaches.
    */
-  fun <CS : EkamState, CI : EkamIntent, CC : EkamCommand, CE : EkamEffect> connectChild(
+  fun <CS : EkamState, CI : EkamIntent, CC : EkamCommand, CE : EkamEffect> connectChildStore(
     child: EkamStore<CS, CI, CC, CE>,
+    ownership: ChildStoreOwnership,
     mapStateToParentIntent: (CS) -> I?,
-    mapEffectToParentIntent: ((CE) -> I?)? = null,
-  ) {
+    mapEffectToParentIntent: (CE) -> I?,
+    onFailure: (Throwable) -> Unit = {},
+  ): EkamChildConnection {
     val childJob = child.storeScope.coroutineContext[Job]
-    if (childJob?.isActive != true) {
-      child.close()
-      return
+      ?: throw IllegalStateException("Child store '" + child.name + "' has no lifecycle Job.")
+    check(childJob.isActive) { "Child store '" + child.name + "' is already closed." }
+
+    lateinit var connection: EkamChildConnection
+    lateinit var cleanup: () -> Unit
+    fun reportFailure(failure: Throwable) {
+      try {
+        onFailure(failure)
+      } catch (_: Throwable) {
+        // A diagnostic callback must never escape into either store's lifecycle.
+      }
+    }
+    fun launchForwarder(block: suspend () -> Unit): Job = storeScope.launch(start = CoroutineStart.LAZY) {
+      try {
+        block()
+      } catch (cancelled: CancellationException) {
+        throw cancelled
+      } catch (failure: Throwable) {
+        reportFailure(failure)
+      }
     }
 
-    lateinit var stateJob: Job
-    var effectJob: Job? = null
-    lateinit var cleanup: () -> Unit
+    val stateJob = launchForwarder {
+      child.state.collect { childState ->
+        mapStateToParentIntent(childState)?.let { sendFromInternal(it) }
+      }
+    }
+    val effectJob = launchForwarder {
+      child.effects.collect { childEffect ->
+        mapEffectToParentIntent(childEffect)?.let { sendFromInternal(it) }
+      }
+    }
+
+    connection = EkamChildConnection(
+      stateJob = stateJob,
+      effectJob = effectJob,
+      childJob = childJob,
+      awaitChildShutdown = ownership == ChildStoreOwnership.OWNED,
+      closeOwnedChild = { if (ownership == ChildStoreOwnership.OWNED) child.close() },
+      onClosed = {
+        synchronized(childClosablesLock) {
+          childClosables.remove(cleanup)
+        }
+      },
+    )
+    cleanup = { connection.close() }
+
     val registered = synchronized(childClosablesLock) {
-      if (closed || isClosed) {
+      if (closed || isClosed || !storeScope.isActive || !childJob.isActive) {
         false
       } else {
-        stateJob = storeScope.launch(start = CoroutineStart.LAZY) {
-          child.state.collect { childState ->
-            mapStateToParentIntent(childState)?.let { sendFromInternal(it) }
-          }
-        }
-        if (mapEffectToParentIntent != null) {
-          effectJob = storeScope.launch(start = CoroutineStart.LAZY) {
-            child.effects.collect { childEffect ->
-              mapEffectToParentIntent(childEffect)?.let { sendFromInternal(it) }
-            }
-          }
-        }
-        cleanup = {
-          stateJob.cancel()
-          effectJob?.cancel()
-          child.close()
-        }
         childClosables += cleanup
         true
       }
     }
-    if (!registered) {
-      child.close()
-      return
+    check(registered) {
+      connection.close()
+      "Cannot attach child store '" + child.name + "' to closed parent store '" + name + "'."
     }
 
-    // Register completion before starting either collector. invokeOnCompletion may run
-    // immediately if the child raced with closure after the initial active check.
-    childJob.invokeOnCompletion {
-      cleanup()
-      synchronized(childClosablesLock) {
-        childClosables.remove(cleanup)
-      }
-    }
-    if (childJob.isActive) {
-      stateJob.start()
-      effectJob?.start()
-    } else {
-      cleanup()
-      synchronized(childClosablesLock) {
-        childClosables.remove(cleanup)
-      }
-    }
+    childJob.invokeOnCompletion { connection.close() }
+    stateJob.start()
+    effectJob.start()
+    return connection
   }
+
   /**
    * Jumps [state] to a historical recorded snapshot identified by [traceIndex] without re-executing
    * commands or side effects. Dispatching any new live intent automatically invokes [resumeLive].
