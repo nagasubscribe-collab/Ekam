@@ -13,9 +13,9 @@ Ekam 2.0 retains child-store composition as a first-class capability, but does n
 
 Introduce an explicit, closeable child-store connection contract in core. A connection is a unidirectional bridge between an owning parent scope and one child store:
 
-1. The parent supplies a read-only state projection from parent state to child input/state context.
-2. Child intents are submitted through the child store's normal serialized dispatch path; the connection does not invoke reducers directly.
-3. Child effects are mapped explicitly to parent effects (or consumed by an explicit handler). Effects are never silently discarded by a default mapper.
+1. Child state is observed as a read-only stream and explicitly projected to a parent intent; the connection never mutates either store's state directly.
+2. Child effects are observed through the child's single-consumer effect stream and explicitly mapped to a parent intent. Returning null intentionally consumes and filters that effect; there is no implicit effect collector or default mapper.
+3. The connection does not route parent intents into the child. Callers that need to send child intents must use the child's normal serialized `dispatch`/`send` path; reducers are never invoked directly.
 4. A connection has one owner and one child. A child store cannot be attached to multiple active owners through the same connection.
 5. Closing a connection is idempotent, stops forwarding and collection, and cancels only connection-owned jobs.
 6. Child-store closure is governed by an explicit ownership policy. OWNED closes the child when the connection closes; BORROWED only detaches. No implicit ownership.
