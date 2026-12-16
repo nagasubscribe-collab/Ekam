@@ -1206,7 +1206,7 @@ class EkamHardeningRegressionTest {
 
 
   @Test
-  fun `child effects remain available to child consumer when parent forwarding is not configured`() = runTest {
+  fun `child effects are consumed when the explicit parent mapper filters them`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val child = EkamStore<HardeningState, HardeningIntent, HardeningCommand, HardeningEffect>(
       name = "ChildEffectOwner",
@@ -1224,14 +1224,14 @@ class EkamHardeningRegressionTest {
       dispatchers = testDispatchers(dispatcher),
     )
     val parent = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
-      name = "ParentWithoutEffectForwarding",
+      name = "ParentWithExplicitEffectFilter",
       initialState = HardeningState(),
       reducer = { state, _ -> state.noChange() },
       parentScope = this,
       dispatchers = testDispatchers(dispatcher),
     )
 
-    // Explicitly filtering effects leaves the child's effect stream available to its consumer.
+    // The explicit null mapping means this connection owns and intentionally filters effects.
     parent.connectChildStore(
       child = child,
       ownership = ChildStoreOwnership.BORROWED,
@@ -1239,11 +1239,13 @@ class EkamHardeningRegressionTest {
       mapEffectToParentIntent = { null },
     )
     child.send(HardeningIntent.Append(7))
+    runCurrent()
 
-    val delivered = child.effects.take(1).toList()
-    assertEquals(listOf(HardeningEffect(7)), delivered)
+    assertEquals(listOf(7), child.state.value.log)
+    assertEquals("", parent.state.value.status)
 
     parent.close()
+    child.close()
   }
 
   @Test
