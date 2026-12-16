@@ -1,6 +1,7 @@
 package com.ekam.mvi.core
 
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
@@ -272,6 +273,63 @@ class EkamStoreCoreTest {
 
     store.send(TestIntent.Finished("intent-actor-alive"))
     assertEquals(listOf("intent-actor-alive"), store.state.value.log)
+    store.close()
+  }
+
+  @Test
+  fun `WhileSubscribed event source stops after timeout and restarts for a new collector`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    var starts = 0
+    var stops = 0
+    val source = eventSource<TestIntent>(
+      name = "lifecycle-source",
+      mode = SubscriptionMode.WhileSubscribed(stopTimeoutMs = 100L),
+      provider = {
+        flow {
+          starts++
+          try {
+            awaitCancellation()
+          } finally {
+            stops++
+          }
+        }
+      },
+    )
+    val store = EkamStore(
+      name = "EventSourceLifecycleStore",
+      initialState = TestState(),
+      reducer = reducer,
+      parentScope = this,
+      dispatchers = TestDispatchers(dispatcher),
+      clock = FixedClock(),
+      eventSources = listOf(source),
+      enableInspector = false,
+    )
+
+    val firstCollector = launch(dispatcher) { store.state.collect {} }
+    runCurrent()
+    assertEquals(1, starts)
+    assertEquals(0, stops)
+
+    firstCollector.cancel()
+    runCurrent()
+    advanceTimeBy(99L)
+    runCurrent()
+    assertEquals(0, stops)
+    advanceTimeBy(1L)
+    runCurrent()
+    assertEquals(1, stops)
+
+    val secondCollector = launch(dispatcher) { store.state.collect {} }
+    runCurrent()
+    assertEquals(2, starts)
+    assertEquals(1, stops)
+
+    secondCollector.cancel()
+    runCurrent()
+    advanceTimeBy(100L)
+    runCurrent()
+    assertEquals(2, stops)
     store.close()
   }
 
