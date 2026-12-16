@@ -1,7 +1,7 @@
 plugins {
   alias(libs.plugins.ekam.android.library)
   alias(libs.plugins.ekam.maven.publish)
-  id("org.jetbrains.kotlin.kapt")
+  alias(libs.plugins.google.devtools.ksp)
 }
 
 android {
@@ -11,12 +11,12 @@ android {
 dependencies {
   api(projects.ekamPlatform)
   implementation(libs.hilt.android)
-  kapt(libs.hilt.compiler)
+  ksp(libs.hilt.compiler)
 
   testImplementation(libs.junit)
   testImplementation(libs.robolectric)
   testImplementation(libs.hilt.android.testing)
   testImplementation(libs.androidx.runner)
   testImplementation(libs.androidx.junit)
-  kaptTest(libs.hilt.compiler)
+  kspTest(libs.hilt.compiler)
 }
