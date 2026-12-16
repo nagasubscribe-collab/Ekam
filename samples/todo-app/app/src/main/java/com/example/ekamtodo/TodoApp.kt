@@ -2,17 +2,15 @@ package com.example.ekamtodo
 
 import android.app.Application
 import com.ekam.mvi.core.EkamRuntimeConfig
-import com.ekam.mvi.platform.EkamPlatform
+import com.example.ekamtodo.todo.InMemoryTodoRepository
+import com.example.ekamtodo.todo.TodoRepository
 
+/** Application composition root. Replace this binding to use a persistent production repository. */
 class TodoApp : Application() {
-  lateinit var ekamPlatform: EkamPlatform
-    private set
+  val todoRepository: TodoRepository by lazy { InMemoryTodoRepository() }
 
   override fun onCreate() {
     super.onCreate()
     EkamRuntimeConfig.configure(isDebug = BuildConfig.DEBUG)
-    ekamPlatform = EkamPlatform.build(applicationContext) {
-      // Uses all 15 built-in defaults (DataStore, WorkManager, OkHttp, etc.)
-    }
   }
 }
