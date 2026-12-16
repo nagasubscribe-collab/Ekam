@@ -1,0 +1,326 @@
+package com.ekam.mvi.core
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+
+/**
+ * Progressive Ekam 2.0 store API.
+ *
+ * One DSL describes synchronous transitions, one-shot effects, and asynchronous tasks. The store
+ * contract has no command type parameter: asynchronous work is compiled into internal typed
+ * [TaskDescriptor]s by the builder.
+ */
+class Ekam2Store<S : EkamState, I : EkamIntent, E : EkamEffect> internal constructor(
+  val name: String,
+  initialState: S,
+  parentScope: CoroutineScope,
+  private val runtime: EkamRuntime,
+  private val config: EkamStoreConfig,
+  private val handlers: Map<Class<out I>, TransitionHandler<S, I, E>>,
+) : AutoCloseable {
+  private data class QueuedIntent<I : EkamIntent>(
+    val intent: I,
+    val acknowledgement: kotlinx.coroutines.CompletableDeferred<Unit>? = null,
+  )
+
+  private val storeJob = SupervisorJob(parentScope.coroutineContext[Job])
+  private val scope = CoroutineScope(parentScope.coroutineContext + storeJob)
+  private val queue = Channel<QueuedIntent<I>>(Channel.UNLIMITED)
+  private val effectQueue = Channel<E>(config.effectBufferCapacity)
+  private val eventQueue = Channel<StoreEvent>(Channel.BUFFERED)
+  private val closed = AtomicBoolean(false)
+  private val transitionSequence = AtomicLong(0L)
+  private val latestJobs = ConcurrentHashMap<String, Job>()
+  private val dropKeys = ConcurrentHashMap.newKeySet<String>()
+  // Keep lane mutexes for the store lifetime: removing a mutex while waiters exist can split a lane.
+  private val sequentialLocks = ConcurrentHashMap<String, Mutex>()
+  private val mutableState = MutableStateFlow(initialState)
+
+  /** Current immutable state snapshot. */
+  val state: StateFlow<S> = mutableState.asStateFlow()
+
+  /** Single-consumer one-shot effects. Multiple collectors compete for events. */
+  val effects: Flow<E> = effectQueue.receiveAsFlow()
+
+  /** Runtime events, distinct from the serialized tooling wire protocol. */
+  val events: Flow<StoreEvent> = eventQueue.receiveAsFlow()
+
+  init {
+    scope.launch {
+      try {
+        for (queued in queue) {
+          try {
+            process(queued.intent)
+            queued.acknowledgement?.complete(Unit)
+          } catch (cancelled: CancellationException) {
+            queued.acknowledgement?.completeExceptionally(cancelled)
+            throw cancelled
+          } catch (failure: Exception) {
+            queued.acknowledgement?.completeExceptionally(failure)
+          }
+        }
+      } finally {
+        while (true) {
+          val pending = queue.tryReceive().getOrNull() ?: break
+          pending.acknowledgement?.completeExceptionally(
+            IllegalStateException("Ekam 2.0 store '" + name + "' closed before processing the intent."),
+          )
+        }
+      }
+    }
+    storeJob.invokeOnCompletion { closeChannels() }
+  }
+
+  /** Enqueues an intent without waiting for its transition to commit. */
+  fun dispatch(intent: I) {
+    if (closed.get()) return
+    queue.trySend(QueuedIntent(intent))
+  }
+
+  /** Enqueues an intent and waits until its synchronous transition has committed. */
+  suspend fun send(intent: I) {
+    check(!closed.get()) { "Ekam 2.0 store '" + name + "' is closed." }
+    val acknowledgement = kotlinx.coroutines.CompletableDeferred<Unit>()
+    val result = queue.trySend(QueuedIntent(intent, acknowledgement))
+    check(result.isSuccess) { "Ekam 2.0 store '" + name + "' is closed." }
+    acknowledgement.await()
+  }
+
+  private fun process(intent: I) {
+    publishEvent(
+      IntentAcceptedEvent(
+        storeName = name,
+        occurredAtEpochMs = runtime.clock.nowEpochMillis(),
+        intentType = intent.javaClass.simpleName,
+      ),
+    )
+    val handler = handlers[intent.javaClass]
+      ?: handlers.entries.firstOrNull { it.key.isInstance(intent) }?.value
+      ?: return
+    val transition = TransitionScope<S, I, E>(mutableState.value).apply {
+      handler.handle(this, intent)
+    }
+    val nextSequence = transitionSequence.incrementAndGet()
+    mutableState.value = transition.currentState
+    publishEvent(
+      TransitionCommittedEvent(
+        storeName = name,
+        occurredAtEpochMs = runtime.clock.nowEpochMillis(),
+        transitionSequence = nextSequence,
+        intentType = intent.javaClass.simpleName,
+      ),
+    )
+    transition.effects.forEach { effect -> effectQueue.trySend(effect) }
+    transition.tasks.forEach(::schedule)
+  }
+
+  private fun schedule(task: TaskDescriptor<I>) {
+    if (closed.get()) return
+    publishTask(task, TaskLifecycleOutcome.SCHEDULED)
+    when (task.concurrencyPolicy) {
+      ConcurrencyPolicy.Concurrent -> launchTask(task)
+      ConcurrencyPolicy.Latest -> {
+        latestJobs.remove(task.concurrencyKey)?.cancel(
+          CancellationException("Superseded by a newer task for '" + task.concurrencyKey + "'."),
+        )
+        val job = launchTask(task)
+        latestJobs[task.concurrencyKey] = job
+        job.invokeOnCompletion { latestJobs.remove(task.concurrencyKey, job) }
+      }
+      ConcurrencyPolicy.Drop -> {
+        if (!dropKeys.add(task.concurrencyKey)) {
+          publishTask(task, TaskLifecycleOutcome.DROPPED)
+        } else {
+          launchTask(task) { dropKeys.remove(task.concurrencyKey) }
+        }
+      }
+      ConcurrencyPolicy.Sequential -> {
+        val mutex = sequentialLocks.computeIfAbsent(task.concurrencyKey) { Mutex() }
+        launchTask(task, mutex = mutex)
+      }
+    }
+  }
+
+  private fun launchTask(
+    task: TaskDescriptor<I>,
+    mutex: Mutex? = null,
+    after: () -> Unit = {},
+  ): Job = scope.launch(runtime.dispatchers.default) {
+    try {
+      val run: suspend () -> Unit = {
+        var attempt = 1
+        var baseDelay = task.retryPolicy?.initialDelayMs ?: 0L
+        while (true) {
+          publishTask(task, TaskLifecycleOutcome.STARTED, attempt)
+          try {
+            task.execute { result -> send(result) }
+            publishTask(task, TaskLifecycleOutcome.COMPLETED, attempt)
+            break
+          } catch (cancelled: CancellationException) {
+            publishTask(task, TaskLifecycleOutcome.CANCELLED, attempt)
+            throw cancelled
+          } catch (failure: Exception) {
+            val retry = task.retryPolicy
+            if (retry == null || attempt >= retry.maxAttempts || !retry.shouldRetry(failure)) {
+              publishTask(task, TaskLifecycleOutcome.FAILED, attempt)
+              break
+            }
+            publishTask(task, TaskLifecycleOutcome.RETRIED, attempt)
+            delay(retry.computeDelayMs(baseDelay))
+            baseDelay = (baseDelay.toDouble() * retry.backoffMultiplier)
+              .coerceAtMost(retry.maxDelayMs.toDouble()).toLong()
+            attempt++
+          }
+        }
+      }
+      if (mutex == null) run() else mutex.withLock { run() }
+    } finally {
+      after()
+    }
+  }
+
+  private fun publishTask(
+    task: TaskDescriptor<I>,
+    outcome: TaskLifecycleOutcome,
+    attempt: Int? = null,
+  ) {
+    publishEvent(
+      TaskLifecycleEvent(
+        storeName = name,
+        occurredAtEpochMs = runtime.clock.nowEpochMillis(),
+        taskId = task.id,
+        taskType = task.typeName,
+        outcome = outcome,
+        attempt = attempt,
+      ),
+    )
+  }
+
+  private fun publishEvent(event: StoreEvent) {
+    eventQueue.trySend(event)
+  }
+
+  private fun closeChannels() {
+    queue.close()
+    effectQueue.close()
+    eventQueue.close()
+  }
+
+  /** Cancels the actor and all scheduled tasks. Safe to call repeatedly. */
+  override fun close() {
+    if (!closed.compareAndSet(false, true)) return
+    storeJob.cancel()
+    closeChannels()
+  }
+}
+
+/** Scope available to a matched intent handler. */
+class TransitionScope<S : EkamState, I : EkamIntent, E : EkamEffect> internal constructor(
+  initialState: S,
+) {
+  internal var currentState: S = initialState
+    private set
+  internal val effects = mutableListOf<E>()
+  internal val tasks = mutableListOf<TaskDescriptor<I>>()
+  private var taskSequence = 0L
+
+  /** Current state after any earlier [reduce] calls in this transition. */
+  val state: S
+    get() = currentState
+
+  /** Composes a pure synchronous state update into this single logical transition. */
+  fun reduce(transform: S.() -> S) {
+    currentState = currentState.transform()
+  }
+
+  /** Emits a one-shot UI effect after the state transition commits. */
+  fun effect(value: E) {
+    effects += value
+  }
+
+  /** Registers asynchronous work to run after the transition commits. */
+  fun runAsync(
+    key: String,
+    policy: ConcurrencyPolicy = ConcurrencyPolicy.Concurrent,
+    retryPolicy: RetryPolicy? = null,
+    block: suspend TaskScope<I>.() -> Unit,
+  ) {
+    taskSequence += 1
+    val descriptor = TaskDescriptor(
+      id = "task-" + taskSequence,
+      typeName = key,
+      concurrencyKey = key,
+      concurrencyPolicy = policy,
+      retryPolicy = retryPolicy,
+    ) { emit ->
+      TaskScope(emit).block()
+    }
+    tasks += descriptor
+  }
+}
+
+/** Restricted task scope exposing only typed result dispatch. */
+class TaskScope<I : EkamIntent> internal constructor(
+  private val emit: suspend (I) -> Unit,
+) {
+  /** Sends a result intent back through the store's serialized transition queue. */
+  suspend fun send(intent: I) = emit(intent)
+}
+
+@PublishedApi
+internal fun interface TransitionHandler<S : EkamState, I : EkamIntent, E : EkamEffect> {
+  fun handle(scope: TransitionScope<S, I, E>, intent: I)
+}
+
+/** Builder shared by simple and advanced Ekam 2.0 stores. */
+class EkamStoreBuilder<S : EkamState, I : EkamIntent, E : EkamEffect> {
+  @PublishedApi
+  internal val handlers = linkedMapOf<Class<out I>, TransitionHandler<S, I, E>>()
+
+  /** Registers one synchronous handler for the specified intent subtype. */
+  @Suppress("UNCHECKED_CAST")
+  inline fun <reified SubIntent : I> on(
+    noinline block: TransitionScope<S, I, E>.(SubIntent) -> Unit,
+  ) {
+    val type = SubIntent::class.java
+    require(!handlers.containsKey(type)) { "A handler for " + type.name + " is already registered." }
+    handlers[type] = TransitionHandler { scope, intent -> block(scope, intent as SubIntent) }
+  }
+}
+
+/** Creates a production Ekam 2.0 store from the progressive DSL. */
+fun <S : EkamState, I : EkamIntent, E : EkamEffect> ekamStore2(
+  name: String,
+  initialState: S,
+  scope: CoroutineScope,
+  runtime: EkamRuntime = EkamRuntime(),
+  config: EkamStoreConfig = runtime.defaultStoreConfig,
+  block: EkamStoreBuilder<S, I, E>.() -> Unit,
+): Ekam2Store<S, I, E> {
+  require(name.isNotBlank()) { "Store name must not be blank." }
+  val builder = EkamStoreBuilder<S, I, E>().apply(block)
+  return Ekam2Store(
+    name = name,
+    initialState = initialState,
+    parentScope = scope,
+    runtime = runtime,
+    config = config,
+    handlers = builder.handlers.toMap(),
+  )
+}
