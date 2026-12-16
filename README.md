@@ -474,7 +474,7 @@ Ekam ships auto-discovered AI instruction files and prompt templates so your fav
 └── docs/                   # Ready-to-publish GitHub Pages docs site (Docsify + Mermaid)
     ├── index.html          # Searchable docs site with dark mode & copy-code
     ├── getting-started.md  # 5-minute quick start
-    ├── tutorials/          # 6 step-by-step tutorials + 15-port customization cookbook
+    ├── tutorials/          # 8 step-by-step tutorials, including DI and static-analysis
     ├── ai-tools/           # AI_CODING_TOOLS_GUIDE.md (Claude Code, Antigravity, OpenCode, VS Code)
     ├── adr/ADR-001..011.md # Complete Architecture Decision Records
     └── llm/                # FEATURE_PLAYBOOK.md & ANTI_PATTERNS.md
@@ -513,6 +513,8 @@ Browse the interactive documentation live at **[nagasubscribe-collab.github.io/E
 - [**Tutorial 5: Customizing All 15 Platform Ports**](docs/tutorials/05-customizing-platform-ports.md) — Drop-in recipes for Firebase, LaunchDarkly, Statsig, Ktor, Sentry, Play Core & Gemini Nano
 - [**Tutorial 6: Gradle Plugins, BOM & Catalog**](docs/tutorials/06-gradle-bom-and-publishing.md) — Multi-module setup & single-version upgrades
 - [**Tutorial 7: Dependency Injection (Hilt, Koin & Manual DI)**](docs/tutorials/07-dependency-injection.md) — Wire `EkamPlatform` & `EkamViewModel` with Hilt, Koin, or Manual DI
+- [**Tutorial 8: Detekt, Android Lint & Architecture Rules**](docs/tutorials/08-static-analysis-and-architecture.md) — Enforce immutable state and vendor-import boundaries
+- [**Hilt Integration Reference**](docs/integrations/hilt.md) · [**Detekt & Android Lint Reference**](docs/integrations/static-analysis.md)
 - [**AI Coding Tools Guide**](docs/ai-tools/AI_CODING_TOOLS_GUIDE.md) — Setup & prompts for Claude Code, Antigravity, OpenCode, VS Code, Cursor & Android Studio
 - [`AGENTS.md`](AGENTS.md) · [`CLAUDE.md`](CLAUDE.md) · [`docs/MVI_FRAMEWORK_SPEC.md`](docs/MVI_FRAMEWORK_SPEC.md) · [`docs/llm/FEATURE_PLAYBOOK.md`](docs/llm/FEATURE_PLAYBOOK.md) · [`docs/llm/ANTI_PATTERNS.md`](docs/llm/ANTI_PATTERNS.md)
 
