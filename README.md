@@ -562,13 +562,13 @@ Browse the interactive documentation live at **[nagasubscribe-collab.github.io/E
 - [ ] **Studio transition-to-command correlation** — relate transition events to command lifecycle events.
 - [ ] **Studio slow-client stress coverage** — exercise bounded per-client queue saturation under a deliberately slow reader.
 - [x] **Optional Studio dependency guard** — CI recursively checks standard consumer project-dependency graphs and fails if they pull in the inspector runtime or desktop UI.
-- [ ] **Optional `:ekam-hilt` Module** providing zero-boilerplate Hilt `@Singleton` bindings for all 15 `EkamPlatform` ports plus `@IntoSet` multibindings for `StoreObserver` and `EkamNetworkInterceptor`.
+- [ ] **Optional `:ekam-hilt` Module** — initial singleton `EkamPlatform` provider and `EkamPlatformConfigurer` set multibinding are proposed in [PR #50](https://github.com/nagasubscribe-collab/Ekam/pull/50); per-port bindings and observer/interceptor multibindings remain to be completed.
 - [ ] **Kotlin Multiplatform (`iosMain` / `desktopMain`)** for `:ekam-core` and `:ekam-testing` (currently 100% pure Kotlin JVM).
-- [ ] **Android Lint / Detekt Rule Pack** enforcing immutable state and zero direct vendor imports in feature modules at compile time.
-- [ ] **Ready-Made Adapter Artifacts** (`ekam-adapter-firebase`, `ekam-adapter-launchdarkly`, `ekam-adapter-sentry`).
-- [ ] **Maven Central Publishing** for `com.ekam.mvi:ekam-*`.
+- [ ] **Android Lint / Detekt Rule Pack** — vendor-import boundary guard and positive/negative fixtures are proposed in [PR #51](https://github.com/nagasubscribe-collab/Ekam/pull/51); Detekt Gradle wiring, immutable-state rules, and Android Lint custom checks remain.
+- [ ] **Ready-Made Adapter Artifacts** (`ekam-adapter-firebase`, `ekam-adapter-launchdarkly`, `ekam-adapter-sentry`) with isolated vendor SDK dependencies and adapter tests.
+- [ ] **Maven Central Publishing** for `com.ekam.mvi:ekam-*`, including Central Portal bundle validation, signing, and release automation.
 
-> The delivered items above are implemented on this development branch; they become part of the mainline roadmap once the stacked Studio PRs are merged. GitHub Pages publishes from the deployment branch, so the updated site content will appear after merge and deployment.
+> Ekam 1.2 work is being proposed as stacked, independently reviewable pull requests. The Hilt and architecture-boundary changes above are not merged; remaining integrations and publishing work must be completed before the milestone is considered delivered. GitHub Pages publishes from the deployment branch after merge and deployment.
 
 ---
 
