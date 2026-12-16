@@ -1,6 +1,10 @@
 name: Deploy Ekam MVI Docs to GitHub Pages
 
 on:
+  pull_request:
+    paths:
+      - "docs/**"
+      - ".github/workflows/pages.yml"
   push:
     branches: ["main", "master"]
     paths:
@@ -25,18 +29,47 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify static docs site
+      - name: Verify documentation entry points and tutorial sequence
+        shell: bash
         run: |
-          test -f ./docs/index.html
-          test -f ./docs/robots.txt
-          test -f ./docs/sitemap.xml
-          test -f ./docs/faq.md
-          test -f ./docs/llms.txt
-          test -f ./docs/llms-full.txt
-          test -f ./docs/tooling/EKAM_STUDIO.md
-          test -f ./docs/tooling/EKAM_STUDIO_DESKTOP_MVP.md
-          test -f ./docs/tooling/STATE_SNAPSHOT_BRIDGE.md
-          test -f ./docs/tooling/READ_ONLY_TIME_TRAVEL.md
+          set -euo pipefail
+          required_files=(
+            docs/index.html
+            docs/README.md
+            docs/_sidebar.md
+            docs/robots.txt
+            docs/sitemap.xml
+            docs/faq.md
+            docs/getting-started.md
+            docs/core-concepts.md
+            docs/llms.txt
+            docs/llms-full.txt
+            docs/integrations/hilt.md
+            docs/integrations/static-analysis.md
+            docs/tutorials/01-first-feature.md
+            docs/tutorials/02-concurrency-and-flows.md
+            docs/tutorials/03-process-death-and-debugging.md
+            docs/tutorials/04-testing-pyramid.md
+            docs/tutorials/05-customizing-platform-ports.md
+            docs/tutorials/06-gradle-bom-and-publishing.md
+            docs/tutorials/07-dependency-injection.md
+            docs/tutorials/08-static-analysis-and-architecture.md
+            docs/tooling/EKAM_STUDIO.md
+            docs/tooling/EKAM_STUDIO_DESKTOP_MVP.md
+            docs/tooling/STATE_SNAPSHOT_BRIDGE.md
+            docs/tooling/READ_ONLY_TIME_TRAVEL.md
+          )
+          for file in "${required_files[@]}"; do
+            test -s "$file" || { echo "::error file=$file::Required documentation file is missing or empty"; exit 1; }
+          done
+
+          # Fail if the navigation or machine-readable docs index omits a tutorial.
+          for tutorial in 01-first-feature 02-concurrency-and-flows 03-process-death-and-debugging 04-testing-pyramid 05-customizing-platform-ports 06-gradle-bom-and-publishing 07-dependency-injection 08-static-analysis-and-architecture; do
+            grep -q "$tutorial" docs/_sidebar.md
+            grep -q "$tutorial" docs/llms.txt
+          done
+          grep -q "integrations/hilt.md" docs/_sidebar.md
+          grep -q "integrations/static-analysis.md" docs/_sidebar.md
           touch ./docs/.nojekyll
 
       - name: Setup GitHub Pages
@@ -48,6 +81,7 @@ jobs:
           path: "./docs"
 
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     environment:
