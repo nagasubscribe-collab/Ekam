@@ -83,7 +83,7 @@ class SimpleStoreBuilder<S : EkamState, I : EkamIntent, E : EkamEffect> {
  * widgets with ~60% less boilerplate than a full `Reducer` + `EffectHandler` setup.
  *
  * Returns a standard [EkamStore] (`C = NoCommand`), so it seamlessly inherits Time-Travel
- * inspection, [StrictModeValidator], [EventSource]s, [EkamStore.connectChild], and `StateSaver`.
+ * inspection, [StrictModeValidator], [EventSource]s, [EkamStore.connectChildStore], and `StateSaver`.
  *
  * @param name Unique store identifier for Inspector and telemetry hooks.
  * @param initialState Initial immutable state snapshot.
@@ -96,7 +96,7 @@ class SimpleStoreBuilder<S : EkamState, I : EkamIntent, E : EkamEffect> {
  * @param enableStrictMode Enables [StrictModeValidator] immutability checks.
  * @param onStatePersisted Optional persistence callback invoked after every state update.
  * @param block DSL block registering intent handlers via [SimpleStoreBuilder.on].
- * @return A configured [EkamStore] ready to collect in Compose or compose via [EkamStore.connectChild].
+ * @return A configured [EkamStore] ready to collect in Compose or compose via [EkamStore.connectChildStore].
  */
 fun <S : EkamState, I : EkamIntent, E : EkamEffect> ekamStore(
   name: String,
