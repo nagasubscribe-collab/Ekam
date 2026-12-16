@@ -1,0 +1,101 @@
+package com.ekam.mvi.core
+
+/**
+ * Immutable per-store policy for the Ekam 2.0 runtime.
+ *
+ * This object contains policy only; execution resources are supplied by [EkamRuntime]. A store
+ * captures its configuration at construction and never reads mutable process-global defaults.
+ */
+data class EkamStoreConfig(
+  val enableInspector: Boolean = false,
+  val enableStrictMode: Boolean = false,
+  val effectBufferCapacity: Int = 64,
+) {
+  init {
+    require(effectBufferCapacity > 0) { "effectBufferCapacity must be positive" }
+  }
+}
+
+/**
+ * Immutable execution environment injected into Ekam 2.0 stores.
+ *
+ * Applications can share one runtime across stores or construct separate runtimes for isolated
+ * subsystems and tests. There is intentionally no configure() method or mutable singleton.
+ */
+class EkamRuntime(
+  val dispatchers: EkamDispatchers = DefaultEkamDispatchers,
+  val clock: EkamClock = SystemEkamClock,
+  val defaultStoreConfig: EkamStoreConfig = EkamStoreConfig(),
+)
+
+/**
+ * Extensible root for runtime events.
+ *
+ * This is deliberately an interface rather than a sealed hierarchy: applications and framework
+ * extensions can add event types without forcing exhaustive downstream when-expressions. Runtime
+ * events are in-process objects; serialize them only through the tooling protocol adapter.
+ */
+interface StoreEvent {
+  val storeName: String
+  val occurredAtEpochMs: Long
+}
+
+/** A user or external intent was accepted into the serialized transition queue. */
+data class IntentAcceptedEvent(
+  override val storeName: String,
+  override val occurredAtEpochMs: Long,
+  val intentType: String,
+) : StoreEvent
+
+/** A synchronous reducer completed and its state snapshot was committed. */
+data class TransitionCommittedEvent(
+  override val storeName: String,
+  override val occurredAtEpochMs: Long,
+  val transitionSequence: Long,
+  val intentType: String,
+) : StoreEvent
+
+/** A typed internal task changed lifecycle state. */
+data class TaskLifecycleEvent(
+  override val storeName: String,
+  override val occurredAtEpochMs: Long,
+  val taskId: String,
+  val taskType: String,
+  val outcome: TaskLifecycleOutcome,
+  val attempt: Int? = null,
+) : StoreEvent
+
+/** Runtime task outcomes; distinct from the serialized tooling protocol's wire event kinds. */
+enum class TaskLifecycleOutcome {
+  SCHEDULED,
+  STARTED,
+  RETRIED,
+  COMPLETED,
+  CANCELLED,
+  FAILED,
+  DROPPED,
+}
+
+/**
+ * Internal typed work descriptor used by the 2.0 scheduler.
+ *
+ * Feature-facing APIs will register suspend work in the progressive DSL. The DSL compiler creates
+ * these descriptors so no command type parameter or command marker interface leaks into Store APIs.
+ * The result channel remains typed to the store's intent hierarchy.
+ */
+internal class TaskDescriptor<I : EkamIntent>(
+  val id: String,
+  val typeName: String,
+  val concurrencyKey: String,
+  val concurrencyPolicy: ConcurrencyPolicy,
+  val retryPolicy: RetryPolicy?,
+  private val work: suspend (emit: suspend (I) -> Unit) -> Unit,
+) {
+  init {
+    require(id.isNotBlank()) { "task id must not be blank" }
+    require(typeName.isNotBlank()) { "task typeName must not be blank" }
+    require(concurrencyKey.isNotBlank()) { "task concurrencyKey must not be blank" }
+  }
+
+  suspend fun execute(emit: suspend (I) -> Unit) = work(emit)
+}
