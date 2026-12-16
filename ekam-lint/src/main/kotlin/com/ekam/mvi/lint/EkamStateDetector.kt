@@ -8,7 +8,7 @@ import com.android.tools.lint.detector.api.JavaContext
 import com.android.tools.lint.detector.api.Scope
 import com.android.tools.lint.detector.api.Severity
 import com.android.tools.lint.detector.api.SourceCodeScanner
-import com.android.tools.lint.detector.api.UElementHandler
+import com.android.tools.lint.client.api.UElementHandler
 import org.jetbrains.uast.UClass
 
 /** Android Lint equivalent of the Ekam Detekt state immutability rule. */
