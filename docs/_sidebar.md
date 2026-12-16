@@ -13,6 +13,10 @@
   - [6. Gradle Plugins, BOM & Catalog](tutorials/06-gradle-bom-and-publishing.md)
   - [7. Dependency Injection (Hilt, Koin, Manual)](tutorials/07-dependency-injection.md)
 
+- **Integrations & Quality Rules**
+  - [Hilt Platform Bindings](integrations/hilt.md)
+  - [Detekt & Android Lint Rules](integrations/static-analysis.md)
+
 - **AI Coding Tools & LLM Context**
   - [LLM Context Pack (`llms-full.txt`)](https://nagasubscribe-collab.github.io/Ekam/llms-full.txt ':ignore')
   - [LLM Index (`llms.txt`)](https://nagasubscribe-collab.github.io/Ekam/llms.txt ':ignore')
