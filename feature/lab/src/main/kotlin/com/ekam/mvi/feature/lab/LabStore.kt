@@ -32,7 +32,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 
-/** State for the Lab's Tier-1 `metricChildStore` demonstrating `connectChild` projection. */
+/** State for the Lab's child store demonstrating explicit 2.0 state projection. */
 data class LabMetricChildState(val metric: Int = 42) : EkamState
 
 /** Intents accepted by [LabStoreHolder.metricChildStore]. */
@@ -44,7 +44,7 @@ sealed interface LabMetricChildIntent : EkamIntent {
   data object Reset : LabMetricChildIntent
 }
 
-/** State for the Lab's Tier-1 `filterChildStore` demonstrating tag selection projection. */
+/** State for the Lab's child store demonstrating tag selection projection. */
 data class LabFilterChildState(val activeTag: String = "All") : EkamState
 
 /** Intents accepted by [LabStoreHolder.filterChildStore]. */
@@ -335,17 +335,23 @@ class LabStoreHolder(
       observers = platform.defaultObservers() + dropObserver,
     ).also { parent ->
       backingStore = parent
-      parent.connectChild(
+      parent.connectChildStore(
         child = metricChildStore,
+        ownership = ChildStoreOwnership.OWNED,
         mapStateToParentIntent = { LabContract.Intent.ChildMetricUpdated(it.metric) },
+        mapEffectToParentIntent = { null },
       )
-      parent.connectChild(
+      parent.connectChildStore(
         child = filterChildStore,
+        ownership = ChildStoreOwnership.OWNED,
         mapStateToParentIntent = { LabContract.Intent.ChildFilterUpdated(it.activeTag) },
+        mapEffectToParentIntent = { null },
       )
-      parent.connectChild(
+      parent.connectChildStore(
         child = onDeviceAiStore,
+        ownership = ChildStoreOwnership.OWNED,
         mapStateToParentIntent = { LabContract.Intent.AiStateChanged(it) },
+        mapEffectToParentIntent = { null },
       )
     }
 
