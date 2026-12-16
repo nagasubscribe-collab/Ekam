@@ -236,9 +236,9 @@ class EkamStoreCoreTest {
   }
 
   @Test
-  fun `observer CancellationException does not terminate the intent actor`() = runTest {
+  fun `observer CancellationException fails one intent without killing the actor`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    var observedTransitions = 0
+    var receivedIntents = 0
     val store = EkamStore(
       name = "ObserverCancellationStore",
       initialState = TestState(),
@@ -247,22 +247,23 @@ class EkamStoreCoreTest {
       dispatchers = TestDispatchers(dispatcher),
       clock = FixedClock(),
       observers = listOf(object : StoreObserver {
-        override fun onTransition(entry: TraceEntry) {
-          observedTransitions++
-          if (observedTransitions == 1) {
-            throw kotlinx.coroutines.CancellationException("observer callback failure")
+        override fun onIntentReceived(storeName: String, intent: EkamIntent) {
+          receivedIntents++
+          if (receivedIntents == 1) {
+            throw kotlinx.coroutines.CancellationException("observer callback cancellation")
           }
         }
       }),
       enableInspector = false,
     )
 
-    store.dispatch(TestIntent.Finished("first"))
-    store.dispatch(TestIntent.Finished("second"))
-    runCurrent()
+    val firstFailure = runCatching { store.send(TestIntent.Finished("first")) }.exceptionOrNull()
+    assertTrue(firstFailure is kotlinx.coroutines.CancellationException)
+    assertEquals(emptyList<String>(), store.state.value.log)
 
-    assertEquals(listOf("first", "second"), store.state.value.log)
-    assertEquals(2, observedTransitions)
+    store.send(TestIntent.Finished("second"))
+    assertEquals(listOf("second"), store.state.value.log)
+    assertEquals(2, receivedIntents)
     store.close()
   }
 
