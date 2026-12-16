@@ -592,3 +592,18 @@ fun `user searches orders and sees filtered results`() {
 8. **NEVER** collect `store.effects` with a raw `LaunchedEffect` without `repeatOnLifecycle(STARTED)`—always use `store.CollectEffects { }`.
 9. **NEVER** ship a release APK without calling `EkamRuntimeConfig.configure(isDebug = BuildConfig.DEBUG)` in `Application.onCreate()`.
 10. **NEVER** use `Thread.sleep()` or real wall clocks in unit tests—always inject `TestClock` and `TestEkamDispatchers` via `store.test(this)`.
+
+
+---
+
+## Optional Hilt Integration (Ekam 1.2 proposal)
+
+The optional `:ekam-hilt` artifact provides an application-scoped `EkamPlatform` in Hilt's `SingletonComponent`. It also binds every resolved platform port as a singleton: `EkamClock`, `EkamDispatchers`, `EkamAnalytics`, `EkamCrashReporter`, `EkamLogger`, `EkamPerformanceTracer`, `EkamKeyValueStore`, `EkamFeatureFlags`, `EkamSessionProvider`, `EkamExperiments`, `EkamConnectivity`, `EkamHttpClient`, `EkamAppUpdater`, `EkamAppReviewer`, `EkamWorkScheduler`, `EkamOnDeviceAi`, and `EkamNavigator`. The nullable demo-only `demoHttpClient` is not a separately injectable port.
+
+Applications contribute `EkamPlatformConfigurer`, `StoreObserver`, and `EkamNetworkInterceptor` values with Hilt `@IntoSet` bindings. Ekam contributes its three default observers to the observer set. The network interceptor set is empty-capable; applications compose those interceptors into the HTTP client implementation they choose. The adapter does not silently replace the default demo-routing HTTP client. Hilt remains isolated to the optional artifact and does not enter core/platform runtime dependencies.
+
+## Static Analysis and Architecture Enforcement (Ekam 1.2 proposal)
+
+The optional build-time artifacts are `ekam-detekt-rules` and `ekam-lint`. Both enforce the immutable-state convention: every `EkamState` implementation is a data class, state properties are `val`, and mutable collection types are rejected in favor of read-only `List`, `Set`, and `Map` interfaces. Detekt is configured through the Gradle plugin and `detektPlugins`; Android modules add the custom checks using `lintChecks`. Neither artifact is a runtime dependency.
+
+The repository also runs Detekt forbidden-import rules and a dependency-free architecture guard that keeps Firebase, LaunchDarkly, and Sentry vendor SDK imports out of framework and feature source sets. Run `./gradlew :ekam-detekt-rules:test :ekam-lint:test detektAll lint` plus `python3 scripts/test_architecture_boundaries.py` in the repository.
