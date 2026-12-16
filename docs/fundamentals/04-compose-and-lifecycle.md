@@ -8,6 +8,29 @@ The core Store is pure Kotlin and is not an Android ViewModel. Ekam's Android ar
 
 Use the ViewModel as the Android lifecycle boundary. Keep the reducer and EffectHandler as ordinary Kotlin classes so they remain easy to test.
 
+For the counter from [Fundamentals 2](02-state-intent-reducer.md), the host can be as small as:
+
+```kotlin
+class CounterViewModel : EkamViewModel<
+  CounterState,
+  CounterIntent,
+  NoCommand,
+  NoEffect,
+>(
+  storeName = "CounterStore",
+  defaultInitialState = CounterState(),
+  reducer = CounterReducer(),
+  effectHandler = object : EffectHandler<NoCommand, CounterIntent> {
+    override suspend fun handle(
+      command: NoCommand,
+      emit: suspend (CounterIntent) -> Unit,
+    ) = Unit
+  },
+)
+```
+
+A simple counter has no asynchronous commands, so the handler is intentionally a no-op. A feature with real commands supplies its own EffectHandler.
+
 ## 2. Collect state in Compose
 
 The Android extension `collectState()` delegates to lifecycle-aware state collection:
@@ -32,15 +55,24 @@ The screen renders the latest immutable state and dispatches intents in response
 
 ## 3. Collect one-shot effects
 
-If the feature defines an effect type, collect it with `CollectEffects`:
+If the feature defines an effect type, collect it with `CollectEffects`. For example, the Search feature from [Fundamentals 3](03-commands-and-effects.md) can handle its message effect like this:
 
 ```kotlin
-store.CollectEffects { effect ->
-  when (effect) {
-    is SearchEffect.ShowMessage -> snackbarHostState.showSnackbar(effect.message)
+@Composable
+fun SearchRoute(
+  store: EkamStore<SearchState, SearchIntent, SearchCommand, SearchEffect>,
+  snackbarHostState: SnackbarHostState,
+) {
+  store.CollectEffects { effect ->
+    when (effect) {
+      is SearchEffect.ShowMessage ->
+        snackbarHostState.showSnackbar(effect.message)
+    }
   }
 }
 ```
+
+The screen should install a single effect collector for that Store. The snippet focuses on the effect bridge; the visible search UI would collect state separately with `store.collectState()`.
 
 The helper is lifecycle-aware and collects while the lifecycle is at least `STARTED`. Because the Store's effect flow is single-consumer, install one collector per Store rather than collecting the same stream independently in multiple composables.
 
