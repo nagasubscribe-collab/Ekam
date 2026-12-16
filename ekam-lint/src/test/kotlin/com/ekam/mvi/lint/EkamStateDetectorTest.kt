@@ -2,6 +2,7 @@ package com.ekam.mvi.lint
 
 import com.android.tools.lint.checks.infrastructure.LintDetectorTest
 import com.android.tools.lint.checks.infrastructure.TestFiles.kotlin
+import com.android.tools.lint.checks.infrastructure.TestMode
 import org.junit.Test
 
 class EkamStateDetectorTest : LintDetectorTest() {
@@ -16,7 +17,7 @@ class EkamStateDetectorTest : LintDetectorTest() {
         interface EkamState
         data class ScreenState(val title: String, val items: List<String>) : EkamState
       """.trimIndent()),
-    ).run().expectClean()
+    ).testModes(TestMode.DEFAULT).run().expectClean()
   }
 
   @Test
@@ -27,6 +28,6 @@ class EkamStateDetectorTest : LintDetectorTest() {
         interface EkamState
         class ScreenState(var title: String, val items: MutableList<String>) : EkamState
       """.trimIndent()),
-    ).run().expectErrorCount(3)
+    ).testModes(TestMode.DEFAULT).run().expectErrorCount(3)
   }
 }
