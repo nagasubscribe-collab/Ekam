@@ -930,7 +930,7 @@ class EkamHardeningRegressionTest {
   }
 
   @Test
-  fun `connecting child after parent close immediately closes child`() = runTest {
+  fun `connecting child after parent close is rejected without taking ownership`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     fun newStore(storeName: String) = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
       name = storeName,
@@ -945,10 +945,18 @@ class EkamHardeningRegressionTest {
     parent.close()
     parent.close()
 
-    parent.connectChild(child, mapStateToParentIntent = { null })
-
-    val failure = runCatching { child.send(HardeningIntent.NoOp) }.exceptionOrNull()
+    val failure = runCatching {
+      parent.connectChildStore(
+        child = child,
+        ownership = ChildStoreOwnership.OWNED,
+        mapStateToParentIntent = { null },
+        mapEffectToParentIntent = { null },
+      )
+    }.exceptionOrNull()
     assertTrue(failure is IllegalStateException)
+
+    // A failed attachment must not transfer ownership or close the child.
+    child.send(HardeningIntent.NoOp)
     child.close()
   }
 
@@ -1143,7 +1151,15 @@ class EkamHardeningRegressionTest {
     )
     child.close()
 
-    parent.connectChild(child, mapStateToParentIntent = { HardeningIntent.Append(999) })
+    val failure = runCatching {
+      parent.connectChildStore(
+        child = child,
+        ownership = ChildStoreOwnership.BORROWED,
+        mapStateToParentIntent = { HardeningIntent.Append(999) },
+        mapEffectToParentIntent = { null },
+      )
+    }.exceptionOrNull()
+    assertTrue(failure is IllegalStateException)
     runCurrent()
 
     assertEquals(emptyList<Int>(), parent.state.value.log)
@@ -1168,7 +1184,12 @@ class EkamHardeningRegressionTest {
 
     val parent = newStore("IndependentChildCloseParent")
     val child = newStore("IndependentlyClosedChild")
-    parent.connectChild(child, mapStateToParentIntent = { null })
+    parent.connectChildStore(
+      child = child,
+      ownership = ChildStoreOwnership.BORROWED,
+      mapStateToParentIntent = { null },
+      mapEffectToParentIntent = { null },
+    )
 
     child.close()
     runCurrent()
@@ -1210,8 +1231,13 @@ class EkamHardeningRegressionTest {
       dispatchers = testDispatchers(dispatcher),
     )
 
-    // Omitting the optional mapper must not create a competing child.effects collector.
-    parent.connectChild(child, mapStateToParentIntent = { null })
+    // Explicitly filtering effects leaves the child's effect stream available to its consumer.
+    parent.connectChildStore(
+      child = child,
+      ownership = ChildStoreOwnership.BORROWED,
+      mapStateToParentIntent = { null },
+      mapEffectToParentIntent = { null },
+    )
     child.send(HardeningIntent.Append(7))
 
     val delivered = child.effects.take(1).toList()
@@ -1251,8 +1277,9 @@ class EkamHardeningRegressionTest {
       dispatchers = testDispatchers(dispatcher),
     )
 
-    parent.connectChild(
+    parent.connectChildStore(
       child = child,
+      ownership = ChildStoreOwnership.BORROWED,
       mapStateToParentIntent = { null },
       mapEffectToParentIntent = { effect -> HardeningIntent.SetStatus("forwarded:${effect.sequence}") },
     )
