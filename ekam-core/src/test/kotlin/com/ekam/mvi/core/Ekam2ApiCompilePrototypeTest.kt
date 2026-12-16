@@ -64,7 +64,8 @@ private class PrototypeTransitionScope<S, I, E>(initial: S) {
 }
 private class PrototypeStore<S, I, E>(val initialState: S, val registeredHandlerCount: Int)
 private class PrototypeStoreBuilder<S, I, E> {
-  private val handlers = mutableListOf<(PrototypeTransitionScope<S, I, E>, I) -> Unit>()
+  @PublishedApi
+  internal val handlers = mutableListOf<(PrototypeTransitionScope<S, I, E>, I) -> Unit>()
   inline fun <reified SubIntent : I> on(
     noinline block: PrototypeTransitionScope<S, I, E>.(SubIntent) -> Unit,
   ) {

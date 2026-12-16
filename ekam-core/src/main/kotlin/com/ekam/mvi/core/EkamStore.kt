@@ -832,8 +832,9 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
     fun reportFailure(failure: Throwable) {
       try {
         onFailure(failure)
-      } catch (_: Throwable) {
-        // A diagnostic callback must never escape into either store's lifecycle.
+      } catch (_: Exception) {
+        // Ordinary diagnostic callback failures must not escape into either store's lifecycle.
+        // Fatal JVM errors are deliberately not swallowed.
       }
     }
     fun launchForwarder(block: suspend () -> Unit): Job = storeScope.launch(start = CoroutineStart.LAZY) {
@@ -841,7 +842,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
         block()
       } catch (cancelled: CancellationException) {
         throw cancelled
-      } catch (failure: Throwable) {
+      } catch (failure: Exception) {
         reportFailure(failure)
       }
     }
