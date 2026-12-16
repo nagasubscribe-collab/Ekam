@@ -45,6 +45,8 @@ googleid = "1.1.1"
 workRuntimeKtx = "2.10.0"
 mlkitGenaiPrompt = "1.0.0-beta4"
 composeMultiplatform = "1.13.0"
+detekt = "2.0.0-alpha.7"
+lint = "31.1.1"
 
 
 [libraries]
@@ -97,6 +99,9 @@ moshi-kotlin = { group = "com.squareup.moshi", name = "moshi-kotlin", version.re
 moshi-kotlin-codegen = { group = "com.squareup.moshi", name = "moshi-kotlin-codegen", version.ref = "moshiKotlinCodegen" }
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastorePreferences" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+detekt-api = { group = "dev.detekt", name = "detekt-api", version.ref = "detekt" }
+lint-api = { group = "com.android.tools.lint", name = "lint-api", version.ref = "lint" }
+lint-tests = { group = "com.android.tools.lint", name = "lint-tests", version.ref = "lint" }
 hilt-android = { group = "com.google.dagger", name = "hilt-android", version.ref = "hilt" }
 hilt-compiler = { group = "com.google.dagger", name = "hilt-compiler", version.ref = "hilt" }
 hilt-android-testing = { group = "com.google.dagger", name = "hilt-android-testing", version.ref = "hilt" }
@@ -128,6 +133,7 @@ compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "composeMu
 google-devtools-ksp = { id = "com.google.devtools.ksp", version.ref = "googleDevtoolsKsp" }
 secrets = { id = "com.google.android.libraries.mapsplatform.secrets-gradle-plugin", version.ref = "secretsGradlePlugin" }
 google-services = { id = "com.google.gms.google-services", version.ref = "googleServices" }
+detekt = { id = "dev.detekt", version.ref = "detekt" }
 
 # Ekam convention plugins (provided locally via includeBuild("build-logic") or published Maven repo)
 ekam-kotlin-library = { id = "ekam.kotlin.library", version.ref = "ekam" }
