@@ -55,7 +55,10 @@ class EkamPlatformConfigurerTest {
     val observers: Set<StoreObserver> = EkamPlatformPortBindings.defaultObservers(platform)
 
     assertEquals(3, observers.size)
-    assertEquals(platform.defaultObservers().toSet(), observers)
+    assertEquals(
+      setOf("AnalyticsStoreObserver", "CrashBreadcrumbObserver", "PerformanceStoreObserver"),
+      observers.map { it::class.simpleName }.toSet(),
+    )
   }
 
   @Test
