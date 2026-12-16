@@ -824,6 +824,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
 
     lateinit var connection: EkamChildConnection
     lateinit var cleanup: () -> Unit
+    @Volatile var ownershipTransferred = false
     fun reportFailure(failure: Throwable) {
       try {
         onFailure(failure)
@@ -857,7 +858,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
       effectJob = effectJob,
       childJob = childJob,
       awaitChildShutdown = ownership == ChildStoreOwnership.OWNED,
-      closeOwnedChild = { if (ownership == ChildStoreOwnership.OWNED) child.close() },
+      closeOwnedChild = { if (ownershipTransferred && ownership == ChildStoreOwnership.OWNED) child.close() },
       onClosed = {
         synchronized(childClosablesLock) {
           childClosables.remove(cleanup)
@@ -871,6 +872,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
         false
       } else {
         childClosables += cleanup
+        ownershipTransferred = true
         true
       }
     }
