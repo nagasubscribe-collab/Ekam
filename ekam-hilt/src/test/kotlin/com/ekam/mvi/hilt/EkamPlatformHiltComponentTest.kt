@@ -1,6 +1,5 @@
 package com.ekam.mvi.hilt
 
-import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ekam.mvi.core.EkamClock
 import com.ekam.mvi.core.EkamDispatchers
 import com.ekam.mvi.core.StoreObserver
@@ -19,10 +18,11 @@ import org.junit.Assert.assertSame
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @HiltAndroidTest
-@RunWith(AndroidJUnit4::class)
+@RunWith(RobolectricTestRunner::class)
 @Config(application = HiltTestApplication::class)
 class EkamPlatformHiltComponentTest {
   @get:Rule val hiltRule = HiltAndroidRule(this)
