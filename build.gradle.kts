@@ -9,6 +9,7 @@ plugins {
   alias(libs.plugins.google.devtools.ksp) apply false
   alias(libs.plugins.secrets) apply false
   alias(libs.plugins.google.services) apply false
+  alias(libs.plugins.detekt) apply false
 }
 
 // Guard the lightweight Ekam consumer modules against accidentally acquiring optional Studio tooling.
@@ -44,4 +45,20 @@ tasks.register("verifyStudioOptionalDependencies") {
     }
     logger.lifecycle("Studio optional dependency boundary verified for ${consumers.joinToString()}")
   }
+}
+
+subprojects {
+  if (path != ":ekam-detekt-rules") {
+    apply(plugin = "dev.detekt")
+    dependencies {
+      add("detektPlugins", project(":ekam-detekt-rules"))
+    }
+  }
+}
+
+
+tasks.register("detektAll") {
+  group = "verification"
+  description = "Runs Detekt across every project that applies the Ekam rule set."
+  dependsOn(subprojects.filter { it.path != ":ekam-detekt-rules" }.map { "${it.path}:detekt" })
 }
