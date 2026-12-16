@@ -41,6 +41,7 @@ class EkamStoreCoreTest {
     data class RunDrop(val id: String) : TestIntent
     data object RunRetryable : TestIntent
     data object RunCrashing : TestIntent
+    data object RunCallbackFailure : TestIntent
     data class Finished(val label: String) : TestIntent
     data class ChildUpdated(val value: Int) : TestIntent
     data class Recovered(val msg: String) : TestIntent
@@ -73,6 +74,14 @@ class EkamStoreCoreTest {
       override val concurrencyKey = "boom"
       override val concurrencyPolicy = ConcurrencyPolicy.Concurrent
     }
+    data object CallbackFailureJob : TestCommand {
+      override val concurrencyKey = "callback_failure"
+      override val concurrencyPolicy = ConcurrencyPolicy.Concurrent
+      override val retryPolicy = RetryPolicy(
+        maxAttempts = 2,
+        shouldRetry = { throw IllegalArgumentException("retry predicate failed") },
+      )
+    }
   }
 
   private sealed interface TestEffect : EkamEffect {
@@ -91,6 +100,7 @@ class EkamStoreCoreTest {
       is TestIntent.RunDrop -> state.withCommand(TestCommand.DropJob(intent.id))
       TestIntent.RunRetryable -> state.withCommand(TestCommand.FlakyJob)
       TestIntent.RunCrashing -> state.withCommand(TestCommand.BoomJob)
+      TestIntent.RunCallbackFailure -> state.withCommand(TestCommand.CallbackFailureJob)
       is TestIntent.Finished -> state.copy(log = state.log + intent.label)
         .withEffect(TestEffect.Toast(intent.label))
       is TestIntent.ChildUpdated -> state.copy(childValue = intent.value).noChange()
@@ -303,6 +313,51 @@ class EkamStoreCoreTest {
     store.send(TestIntent.Finished("second"))
     assertEquals(listOf("second"), store.state.value.log)
     assertEquals(2, receivedIntents)
+    store.close()
+  }
+
+  @Test
+  fun `retry predicate and error callback failures are reported without escaping command job`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    var observedFailure: Throwable? = null
+    val observer = object : StoreObserver {
+      override fun onUnhandledError(storeName: String, command: EkamCommand, throwable: Throwable) {
+        observedFailure = throwable
+      }
+    }
+    val handler = object : EffectHandler<TestCommand, TestIntent> {
+      override suspend fun handle(command: TestCommand, emit: suspend (TestIntent) -> Unit) {
+        if (command == TestCommand.CallbackFailureJob) error("original command failure")
+      }
+
+      override fun onError(command: TestCommand, throwable: Throwable): TestIntent? {
+        if (command == TestCommand.CallbackFailureJob) {
+          throw IllegalStateException("error callback failed")
+        }
+        return null
+      }
+    }
+    val store = EkamStore(
+      name = "CallbackFailureStore",
+      initialState = TestState(),
+      reducer = reducer,
+      effectHandler = handler,
+      parentScope = this,
+      dispatchers = TestDispatchers(dispatcher),
+      clock = FixedClock(),
+      observers = listOf(observer),
+      enableInspector = false,
+    )
+
+    store.dispatch(TestIntent.RunCallbackFailure)
+    advanceUntilIdle()
+
+    val failure = requireNotNull(observedFailure)
+    assertEquals("original command failure", failure.message)
+    assertEquals(2, failure.suppressed.size)
+    assertEquals("retry predicate failed", failure.suppressed[0].message)
+    assertEquals("error callback failed", failure.suppressed[1].message)
+    assertTrue(store.state.value.log.isEmpty())
     store.close()
   }
 
