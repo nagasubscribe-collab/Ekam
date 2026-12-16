@@ -12,6 +12,7 @@
   - [5. Customizing All 15 Platform Ports](tutorials/05-customizing-platform-ports.md)
   - [6. Gradle Plugins, BOM & Catalog](tutorials/06-gradle-bom-and-publishing.md)
   - [7. Dependency Injection (Hilt, Koin, Manual)](tutorials/07-dependency-injection.md)
+  - [8. Detekt, Android Lint & Architecture Rules](tutorials/08-static-analysis-and-architecture.md)
 
 - **Integrations & Quality Rules**
   - [Hilt Platform Bindings](integrations/hilt.md)
