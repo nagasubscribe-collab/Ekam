@@ -556,19 +556,25 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
         notifyObservers { it.onUnhandledError(name, command, cause) }
         return
       } catch (t: Throwable) {
-        val canRetry = try {
-          retry != null && attempt < maxAttempts && retry.shouldRetry(t)
-        } catch (cancellation: CancellationException) {
-          throw cancellation
-        } catch (policyFailure: Exception) {
-          // A faulty retry predicate must not escape the command supervisor or hide the
-          // original command failure. Preserve it as diagnostic context and fail terminally.
-          if (policyFailure !== t) t.addSuppressed(policyFailure)
+        val retryPolicy = retry
+        val canRetry = if (retryPolicy == null || attempt >= maxAttempts) {
           false
+        } else {
+          try {
+            retryPolicy.shouldRetry(t)
+          } catch (cancellation: CancellationException) {
+            throw cancellation
+          } catch (policyFailure: Exception) {
+            // A faulty retry predicate must not escape the command supervisor or hide the
+            // original command failure. Preserve it as diagnostic context and fail terminally.
+            if (policyFailure !== t) t.addSuppressed(policyFailure)
+            false
+          }
         }
         val durationMillis = elapsedCommandMillis(attemptStartedAtNanos)
         if (canRetry) {
-          val effectiveDelayMs = retry.computeDelayMs(delayMs)
+          val activeRetryPolicy = requireNotNull(retryPolicy)
+          val effectiveDelayMs = activeRetryPolicy.computeDelayMs(delayMs)
           notifyCommandEvent(
             scheduled,
             CommandOutcome.Retried,
@@ -577,7 +583,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
             detail = "Attempt $attempt failed (${t.message}); retrying in ${effectiveDelayMs}ms",
           )
           if (effectiveDelayMs > 0L) delay(effectiveDelayMs)
-          delayMs = (delayMs * retry.backoffMultiplier).toLong().coerceAtMost(retry.maxDelayMs)
+          delayMs = (delayMs * activeRetryPolicy.backoffMultiplier).toLong().coerceAtMost(activeRetryPolicy.maxDelayMs)
           attempt++
         } else {
           notifyCommandTerminal(
