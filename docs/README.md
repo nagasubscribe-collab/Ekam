@@ -4,17 +4,30 @@ Welcome to the official documentation for **Ekam MVI 1.0** — a modular, Kotlin
 
 ## Recommended Learning Path
 
-1. [Core Concepts](core-concepts.md) — Understand Store, State, Intent, Command, Effect, and MVI vs MVVM.
-2. [Getting Started](getting-started.md) — Add Ekam to Gradle, bootstrap EkamPlatform, and run the local test suite.
-3. [Tutorial 1: Build Your First Feature](tutorials/01-first-feature.md).
-4. [Tutorial 2: Flows, Concurrency & Child Stores](tutorials/02-concurrency-and-flows.md).
-5. [Tutorial 3: Process Death & Time-Travel](tutorials/03-process-death-and-debugging.md).
-6. [Tutorial 4: Testing Pyramid](tutorials/04-testing-pyramid.md).
-7. [Tutorial 5: Customizing Platform Ports](tutorials/05-customizing-platform-ports.md).
-8. [Tutorial 6: Gradle Plugins, BOM & Catalog](tutorials/06-gradle-bom-and-publishing.md).
-9. [Tutorial 7: Dependency Injection](tutorials/07-dependency-injection.md).
-10. [Tutorial 8: Static Analysis & Architecture Rules](tutorials/08-static-analysis-and-architecture.md).
-11. [AI Coding Tools Guide](ai-tools/AI_CODING_TOOLS_GUIDE.md).
+### Stage 1 — Fundamentals (start here if you are new to MVI or Ekam)
+
+1. [Ekam Fundamentals](fundamentals/README.md) — A guided beginner path with four short lessons.
+2. [1. The Ekam Mental Model](fundamentals/01-mental-model.md) — Store, State, Intent, Reducer, Transition, and the event loop.
+3. [2. State, Intent, Reducer & Transition](fundamentals/02-state-intent-reducer.md) — Immutable snapshots and pure state updates.
+4. [3. Commands, EffectHandlers & Effects](fundamentals/03-commands-and-effects.md) — Async work, result intents, concurrency, and one-shot events.
+5. [4. Compose, ViewModel & Lifecycle](fundamentals/04-compose-and-lifecycle.md) — Lifecycle-aware collection and ownership.
+6. [Core Concepts reference](core-concepts.md) — Concise glossary and decision guide.
+
+### Stage 2 — Build and operate real features
+
+7. [Getting Started](getting-started.md) — Add Ekam to Gradle, bootstrap EkamPlatform, and run local tests.
+8. [Tutorial 1: Build Your First Feature](tutorials/01-first-feature.md).
+9. [Tutorial 2: Flows, Concurrency & Child Stores](tutorials/02-concurrency-and-flows.md).
+10. [Tutorial 3: Process Death & Time-Travel](tutorials/03-process-death-and-debugging.md).
+11. [Tutorial 4: Testing Pyramid](tutorials/04-testing-pyramid.md).
+
+### Stage 3 — Production integration and tooling
+
+12. [Tutorial 5: Customizing Platform Ports](tutorials/05-customizing-platform-ports.md).
+13. [Tutorial 6: Gradle Plugins, BOM & Catalog](tutorials/06-gradle-bom-and-publishing.md).
+14. [Tutorial 7: Dependency Injection](tutorials/07-dependency-injection.md).
+15. [Tutorial 8: Static Analysis & Architecture Rules](tutorials/08-static-analysis-and-architecture.md).
+16. [AI Coding Tools Guide](ai-tools/AI_CODING_TOOLS_GUIDE.md).
 
 ## Integrations and Quality Gates
 
