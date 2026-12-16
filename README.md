@@ -562,9 +562,9 @@ Browse the interactive documentation live at **[nagasubscribe-collab.github.io/E
 - [ ] **Studio transition-to-command correlation** — relate transition events to command lifecycle events.
 - [ ] **Studio slow-client stress coverage** — exercise bounded per-client queue saturation under a deliberately slow reader.
 - [x] **Optional Studio dependency guard** — CI recursively checks standard consumer project-dependency graphs and fails if they pull in the inspector runtime or desktop UI.
-- [ ] **Optional `:ekam-hilt` Module** — initial singleton `EkamPlatform` provider and `EkamPlatformConfigurer` set multibinding are proposed in [PR #50](https://github.com/nagasubscribe-collab/Ekam/pull/50); per-port bindings and observer/interceptor multibindings remain to be completed.
+- [ ] **Optional `:ekam-hilt` Module** — singleton bindings for all resolved ports plus `StoreObserver` and `EkamNetworkInterceptor` set multibindings, including a Hilt component test, are proposed in [PR #50](https://github.com/nagasubscribe-collab/Ekam/pull/50).
 - [ ] **Kotlin Multiplatform (`iosMain` / `desktopMain`)** for `:ekam-core` and `:ekam-testing` (currently 100% pure Kotlin JVM).
-- [ ] **Android Lint / Detekt Rule Pack** — vendor-import boundary guard and positive/negative fixtures are proposed in [PR #51](https://github.com/nagasubscribe-collab/Ekam/pull/51); Detekt Gradle wiring, immutable-state rules, and Android Lint custom checks remain.
+- [ ] **Android Lint / Detekt Rule Pack** — custom immutable-state rules, Gradle integration, vendor-import boundaries, CI, and positive/negative lint fixtures are proposed in [PR #51](https://github.com/nagasubscribe-collab/Ekam/pull/51).
 - [ ] **Ready-Made Adapter Artifacts** (`ekam-adapter-firebase`, `ekam-adapter-launchdarkly`, `ekam-adapter-sentry`) with isolated vendor SDK dependencies and adapter tests.
 - [ ] **Maven Central Publishing** for `com.ekam.mvi:ekam-*`, including Central Portal bundle validation, signing, and release automation.
 
