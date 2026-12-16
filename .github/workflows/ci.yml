@@ -52,7 +52,7 @@ jobs:
         run: python3 -m unittest scripts/test_architecture_boundaries.py && python3 scripts/verify_architecture_boundaries.py
 
       - name: Run Detekt and custom Android Lint rule tests
-        run: gradle --no-daemon :ekam-detekt-rules:test :ekam-lint:test detektAll
+        run: gradle --no-daemon :ekam-detekt-rules:test :ekam-lint:test detektAll lint
 
       - name: Run JVM and Android unit tests
         run: |
