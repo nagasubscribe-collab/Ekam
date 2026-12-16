@@ -3,6 +3,7 @@ package com.ekam.mvi.core
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
@@ -13,8 +14,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -49,7 +48,9 @@ class Ekam2Store<S : EkamState, I : EkamIntent, E : EkamEffect> internal constru
   private val latestJobs = ConcurrentHashMap<String, Job>()
   private val dropKeys = ConcurrentHashMap.newKeySet<String>()
   // Keep lane mutexes for the store lifetime: removing a mutex while waiters exist can split a lane.
-  private val sequentialLocks = ConcurrentHashMap<String, Mutex>()
+  private val sequentialQueues = ConcurrentHashMap<String, Channel<TaskDescriptor<I>>>()
+  private val sequentialWorkers = ConcurrentHashMap<String, Job>()
+  private val taskIdSequence = AtomicLong(0L)
   private val mutableState = MutableStateFlow(initialState)
 
   /** Current immutable state snapshot. */
@@ -113,7 +114,9 @@ class Ekam2Store<S : EkamState, I : EkamIntent, E : EkamEffect> internal constru
     val handler = handlers[intent.javaClass]
       ?: handlers.entries.firstOrNull { it.key.isInstance(intent) }?.value
       ?: return
-    val transition = TransitionScope<S, I, E>(mutableState.value).apply {
+    val transition = TransitionScope<S, I, E>(mutableState.value) {
+      name + "-task-" + taskIdSequence.incrementAndGet()
+    }.apply {
       handler.handle(this, intent)
     }
     val nextSequence = transitionSequence.incrementAndGet()
@@ -139,9 +142,10 @@ class Ekam2Store<S : EkamState, I : EkamIntent, E : EkamEffect> internal constru
         latestJobs.remove(task.concurrencyKey)?.cancel(
           CancellationException("Superseded by a newer task for '" + task.concurrencyKey + "'."),
         )
-        val job = launchTask(task)
+        val job = launchTask(task, start = CoroutineStart.LAZY)
         latestJobs[task.concurrencyKey] = job
         job.invokeOnCompletion { latestJobs.remove(task.concurrencyKey, job) }
+        job.start()
       }
       ConcurrencyPolicy.Drop -> {
         if (!dropKeys.add(task.concurrencyKey)) {
@@ -150,48 +154,62 @@ class Ekam2Store<S : EkamState, I : EkamIntent, E : EkamEffect> internal constru
           launchTask(task) { dropKeys.remove(task.concurrencyKey) }
         }
       }
-      ConcurrencyPolicy.Sequential -> {
-        val mutex = sequentialLocks.computeIfAbsent(task.concurrencyKey) { Mutex() }
-        launchTask(task, mutex = mutex)
+      ConcurrencyPolicy.Sequential -> enqueueSequential(task)
+    }
+  }
+
+  private fun enqueueSequential(task: TaskDescriptor<I>) {
+    val key = task.concurrencyKey
+    val lane = sequentialQueues.computeIfAbsent(key) { Channel(Channel.UNLIMITED) }
+    if (sequentialWorkers[key] == null) {
+      val worker = scope.launch(runtime.dispatchers.default) {
+        for (queued in lane) executeTask(queued)
+      }
+      sequentialWorkers[key] = worker
+      worker.invokeOnCompletion {
+        sequentialWorkers.remove(key, worker)
+        sequentialQueues.remove(key, lane)
       }
     }
+    lane.trySend(task)
   }
 
   private fun launchTask(
     task: TaskDescriptor<I>,
-    mutex: Mutex? = null,
+    start: CoroutineStart = CoroutineStart.DEFAULT,
     after: () -> Unit = {},
-  ): Job = scope.launch(runtime.dispatchers.default) {
+  ): Job = scope.launch(runtime.dispatchers.default, start = start) {
     try {
-      val run: suspend () -> Unit = {
-        var attempt = 1
-        var baseDelay = task.retryPolicy?.initialDelayMs ?: 0L
-        while (true) {
-          publishTask(task, TaskLifecycleOutcome.STARTED, attempt)
-          try {
-            task.execute { result -> send(result) }
-            publishTask(task, TaskLifecycleOutcome.COMPLETED, attempt)
-            break
-          } catch (cancelled: CancellationException) {
-            publishTask(task, TaskLifecycleOutcome.CANCELLED, attempt)
-            throw cancelled
-          } catch (failure: Exception) {
-            val retry = task.retryPolicy
-            if (retry == null || attempt >= retry.maxAttempts || !retry.shouldRetry(failure)) {
-              publishTask(task, TaskLifecycleOutcome.FAILED, attempt)
-              break
-            }
-            publishTask(task, TaskLifecycleOutcome.RETRIED, attempt)
-            delay(retry.computeDelayMs(baseDelay))
-            baseDelay = (baseDelay.toDouble() * retry.backoffMultiplier)
-              .coerceAtMost(retry.maxDelayMs.toDouble()).toLong()
-            attempt++
-          }
-        }
-      }
-      if (mutex == null) run() else mutex.withLock { run() }
+      executeTask(task)
     } finally {
       after()
+    }
+  }
+
+  private suspend fun executeTask(task: TaskDescriptor<I>) {
+    var attempt = 1
+    var baseDelay = task.retryPolicy?.initialDelayMs ?: 0L
+    while (true) {
+      publishTask(task, TaskLifecycleOutcome.STARTED, attempt)
+      try {
+        task.execute { result -> send(result) }
+        publishTask(task, TaskLifecycleOutcome.COMPLETED, attempt)
+        break
+      } catch (cancelled: CancellationException) {
+        publishTask(task, TaskLifecycleOutcome.CANCELLED, attempt)
+        throw cancelled
+      } catch (failure: Exception) {
+        val retry = task.retryPolicy
+        if (retry == null || attempt >= retry.maxAttempts || !retry.shouldRetry(failure)) {
+          publishTask(task, TaskLifecycleOutcome.FAILED, attempt)
+          break
+        }
+        publishTask(task, TaskLifecycleOutcome.RETRIED, attempt)
+        delay(retry.computeDelayMs(baseDelay))
+        baseDelay = (baseDelay.toDouble() * retry.backoffMultiplier)
+          .coerceAtMost(retry.maxDelayMs.toDouble()).toLong()
+        attempt++
+      }
     }
   }
 
@@ -233,12 +251,12 @@ class Ekam2Store<S : EkamState, I : EkamIntent, E : EkamEffect> internal constru
 /** Scope available to a matched intent handler. */
 class TransitionScope<S : EkamState, I : EkamIntent, E : EkamEffect> internal constructor(
   initialState: S,
+  private val taskIdFactory: () -> String,
 ) {
   internal var currentState: S = initialState
     private set
   internal val effects = mutableListOf<E>()
   internal val tasks = mutableListOf<TaskDescriptor<I>>()
-  private var taskSequence = 0L
 
   /** Current state after any earlier [reduce] calls in this transition. */
   val state: S
@@ -261,9 +279,8 @@ class TransitionScope<S : EkamState, I : EkamIntent, E : EkamEffect> internal co
     retryPolicy: RetryPolicy? = null,
     block: suspend TaskScope<I>.() -> Unit,
   ) {
-    taskSequence += 1
     val descriptor = TaskDescriptor(
-      id = "task-" + taskSequence,
+      id = taskIdFactory(),
       typeName = key,
       concurrencyKey = key,
       concurrencyPolicy = policy,
