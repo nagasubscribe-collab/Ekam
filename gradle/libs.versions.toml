@@ -36,6 +36,7 @@ moshiKotlin = "1.15.2"
 moshiKotlinCodegen = "1.15.2"
 datastorePreferences = "1.1.7"
 robolectric = "4.16.1"
+hilt = "2.57.1"
 firebaseBom = "35.1.0"
 secretsGradlePlugin = "2.0.1"
 googleServices = "4.5.0"
@@ -135,4 +136,3 @@ ekam-android-feature = { id = "ekam.android.feature", version.ref = "ekam" }
 ekam-android-application = { id = "ekam.android.application", version.ref = "ekam" }
 ekam-maven-publish = { id = "ekam.maven.publish", version.ref = "ekam" }
 
-hilt = "2.59.2"
