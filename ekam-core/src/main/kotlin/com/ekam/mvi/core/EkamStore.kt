@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
@@ -125,15 +127,18 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
 
   private var liveHeadState: S = initialState
 
-  // Lossless in-process queue: one-shot effects must not be silently dropped when UI collection lags.
+  // Bounded in-process queue. Overflow is reported to observers rather than blocking the
+  // serialized reducer actor; transient UI effects are not a durable messaging mechanism.
   private val _effects = Channel<E>(Channel.BUFFERED)
 
   /**
-   * Bounded in-process one-shot effect [Flow] backed by a buffered, single-consumer [Channel].
+   * Bounded in-process, at-most-once one-shot effect [Flow] backed by a [Channel].
    *
-   * Effects remain queued until consumed or the store is closed. Multiple collectors compete for
-   * events; they do not each receive a copy. Collect in Jetpack Compose via
-   * `store.CollectEffects { ... }` using one lifecycle-aware collector.
+   * Effects remain queued only while buffer capacity is available and until consumed or the store
+   * is closed. If the buffer is full, the effect is dropped and [StoreObserver.onEffectDropped]
+   * is notified. Multiple collectors compete for events; they do not each receive a copy.
+   * Effects are not durable across process death and must not represent business-critical work.
+   * Collect in Jetpack Compose via `store.CollectEffects { }` using one lifecycle-aware collector.
    */
   val effects: Flow<E> = _effects.receiveAsFlow()
 
@@ -227,8 +232,11 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
             }
             queued.ack?.complete(Unit)
           } catch (ce: CancellationException) {
-            queued.ack?.cancel(ce)
-            throw ce
+            // A callback or reducer may throw CancellationException without cancelling this actor.
+            // Fail that intent's acknowledgement, but only terminate the actor when its own Job
+            // has actually been cancelled (for example by close() or parent-scope cancellation).
+            queued.ack?.completeExceptionally(ce)
+            currentCoroutineContext().ensureActive()
           } catch (t: Throwable) {
             queued.ack?.completeExceptionally(t)
           }
@@ -558,10 +566,25 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
         notifyObservers { it.onUnhandledError(name, command, cause) }
         return
       } catch (t: Throwable) {
-        val canRetry = retry != null && attempt < maxAttempts && retry.shouldRetry(t)
+        val retryPolicy = retry
+        val canRetry = if (retryPolicy == null || attempt >= maxAttempts) {
+          false
+        } else {
+          try {
+            retryPolicy.shouldRetry(t)
+          } catch (cancellation: CancellationException) {
+            throw cancellation
+          } catch (policyFailure: Exception) {
+            // A faulty retry predicate must not escape the command supervisor or hide the
+            // original command failure. Preserve it as diagnostic context and fail terminally.
+            if (policyFailure !== t) t.addSuppressed(policyFailure)
+            false
+          }
+        }
         val durationMillis = elapsedCommandMillis(attemptStartedAtNanos)
         if (canRetry) {
-          val effectiveDelayMs = retry.computeDelayMs(delayMs)
+          val activeRetryPolicy = requireNotNull(retryPolicy)
+          val effectiveDelayMs = activeRetryPolicy.computeDelayMs(delayMs)
           notifyCommandEvent(
             scheduled,
             CommandOutcome.Retried,
@@ -570,7 +593,7 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
             detail = "Attempt $attempt failed (${t.message}); retrying in ${effectiveDelayMs}ms",
           )
           if (effectiveDelayMs > 0L) delay(effectiveDelayMs)
-          delayMs = (delayMs * retry.backoffMultiplier).toLong().coerceAtMost(retry.maxDelayMs)
+          delayMs = (delayMs * activeRetryPolicy.backoffMultiplier).toLong().coerceAtMost(activeRetryPolicy.maxDelayMs)
           attempt++
         } else {
           notifyCommandTerminal(
@@ -580,8 +603,17 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
             durationMillis = durationMillis,
             detail = t.message ?: t::class.simpleName.orEmpty(),
           )
+          val recoveryIntent = try {
+            effectHandler.onError(command, t)
+          } catch (cancellation: CancellationException) {
+            throw cancellation
+          } catch (callbackFailure: Exception) {
+            // Error recovery is an application callback. Keep its failure attached to the
+            // original command exception so observers receive the complete failure context.
+            if (callbackFailure !== t) t.addSuppressed(callbackFailure)
+            null
+          }
           notifyObservers { it.onUnhandledError(name, command, t) }
-          val recoveryIntent = effectHandler.onError(command, t)
           if (recoveryIntent != null) {
             sendFromInternal(recoveryIntent)
           }
