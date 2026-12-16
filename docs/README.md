@@ -13,7 +13,13 @@ Welcome to the official documentation for **Ekam MVI 1.0** — a modular, Kotlin
 7. [Tutorial 5: Customizing Platform Ports](tutorials/05-customizing-platform-ports.md).
 8. [Tutorial 6: Gradle Plugins, BOM & Catalog](tutorials/06-gradle-bom-and-publishing.md).
 9. [Tutorial 7: Dependency Injection](tutorials/07-dependency-injection.md).
-10. [AI Coding Tools Guide](ai-tools/AI_CODING_TOOLS_GUIDE.md).
+10. [Tutorial 8: Static Analysis & Architecture Rules](tutorials/08-static-analysis-and-architecture.md).
+11. [AI Coding Tools Guide](ai-tools/AI_CODING_TOOLS_GUIDE.md).
+
+## Integrations and Quality Gates
+
+- [Hilt integration](integrations/hilt.md) — singleton platform and individual port bindings, configurer contributions, and `StoreObserver` / `EkamNetworkInterceptor` set multibindings.
+- [Detekt and Android Lint integration](integrations/static-analysis.md) — immutable-state checks and vendor-import boundaries.
 
 ## Ekam Studio and Runtime Tooling
 
@@ -31,4 +37,4 @@ Start the desktop client with `./gradlew :studio:desktop:run`. The host must exp
 
 ## GitHub Pages
 
-The static documentation site is deployed by `.github/workflows/pages.yml`. Configure **Settings → Pages → Build and deployment → GitHub Actions**. After documentation changes are merged to the configured deployment branch, the workflow publishes the contents of `docs/`.
+The static documentation site is deployed by `.github/workflows/pages.yml`. Configure **Settings → Pages → Build and deployment → GitHub Actions**. After documentation changes are merged to `main`, the workflow validates required tutorials and integration guides, uploads the `docs/` directory, and deploys it to GitHub Pages. A pull request updates the site only after it is merged; opening a PR does not publish it.
