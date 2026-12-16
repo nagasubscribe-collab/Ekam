@@ -31,7 +31,7 @@ Imagine a small specialty coffee shop:
 | **`Reducer`** | The Manager updating the order board | Pure, instant rule: `oldState + intent -> newState` (+ optional work tickets) |
 | **`Command`** | A kitchen ticket (*"Brew 1 Latte"*) | A description of background work to execute (API call, DB write, AI prompt) |
 | **`EffectHandler`** | The Barista operating the espresso machine | Actually performs the async `Command` and sends a result `Intent` back |
-| **`Effect`** | Calling *"Order #42 ready!"* once over the speaker | A one-time UI event (Snackbar, Toast, Navigate, Haptic) that shouldn't repeat on rotation |
+| **`Effect`** | Calling *"Order #42 ready!"* once over the speaker | A transient, in-process UI event (Snackbar, Toast, Navigate, Haptic) delivered to one collector at most once |
 | **`Store`** | The entire coffee shop workflow | Connects Screen, Reducer, EffectHandler, and observers in one clean loop |
 
 ---
@@ -144,7 +144,7 @@ If you've built Android apps with standard Jetpack `ViewModel` + `MutableStateFl
 | Multiple `MutableStateFlow`s (`isLoading`, `error`, `items`) that can get out of sync | One immutable `State` data class + `Loadable<T>` | Impossible states like `isLoading = true && error != null` vanish |
 | ViewModel calls `viewModelScope.launch { ... }` and mutates state inline | Pure synchronous `Reducer` emits typed `Command` → `EffectHandler` runs it | 100% pure unit tests + safe Time-Travel debugging |
 | Manual `var searchJob: Job? = null` to cancel stale searches | `override val concurrencyPolicy = ConcurrencyPolicy.Latest` | Zero race conditions or double-tap checkout bugs |
-| `SharedFlow` or `Boolean` flags for Snackbars/Navigation | Buffered `Channel` `EkamEffect` + `store.CollectEffects { }` | Delivered once, never lost on rotation, never replays twice |
+| `SharedFlow` or `Boolean` flags for Snackbars/Navigation | Bounded `Channel` `EkamEffect` + `store.CollectEffects { }` | Buffers short collector gaps within capacity; overflow is reported, delivery is at-most-once and not durable |
 
 ---
 
