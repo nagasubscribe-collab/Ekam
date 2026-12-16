@@ -5,28 +5,14 @@ build:
 config:
   validation: true
 
-comments:
+# Only Ekam's architecture-specific rules are enabled for this initial rollout.
+# General style/complexity policy can be expanded separately after a baseline is agreed.
+ekam:
   active: true
-  CommentOverPrivateProperty:
-    active: false
-
-complexity:
-  active: true
-  LongMethod:
+  EkamStateImmutability:
     active: true
-    threshold: 60
-
-naming:
-  active: true
-
-potential-bugs:
-  active: true
 
 style:
-  active: true
-  ReturnCount:
-    active: true
-    max: 3
   ForbiddenImport:
     active: true
     imports:
