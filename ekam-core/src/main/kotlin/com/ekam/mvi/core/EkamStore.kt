@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -764,7 +766,9 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
 
   private suspend fun collectEventSourceSafely(source: EventSource<I>) {
     val retry = source.retryPolicy
-    source.observe()
+    // Invoke the provider inside the upstream flow so synchronous provider failures are
+    // handled by the same retry and terminal-error pipeline as collection-time failures.
+    flow { emitAll(source.observe()) }
       .onCompletion { cause ->
         if (cause == null && retry != null) throw EventSourceCompletedException(source.name)
       }
@@ -781,8 +785,17 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
       }
       .catch { failure ->
         if (failure is CancellationException) throw failure
+        val recoveryIntent = try {
+          source.onError?.invoke(failure)
+        } catch (cancellation: CancellationException) {
+          throw cancellation
+        } catch (callbackFailure: Exception) {
+          // A faulty recovery mapper must not suppress the original source failure or escape
+          // the source collector without diagnostics.
+          if (callbackFailure !== failure) failure.addSuppressed(callbackFailure)
+          null
+        }
         notifyObservers { it.onEventSourceError(name, source.name, failure) }
-        val recoveryIntent = source.onError?.invoke(failure)
         if (recoveryIntent != null) dispatch(recoveryIntent)
       }
       .collect { intent -> sendFromInternal(intent) }

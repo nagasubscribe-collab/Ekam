@@ -1,8 +1,10 @@
 package com.ekam.mvi.core
 
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
@@ -360,6 +362,104 @@ class EkamStoreCoreTest {
     assertTrue(store.state.value.log.isEmpty())
     store.close()
   }
+
+  @Test
+  fun `event source provider and recovery callback failures are reported without stopping the store`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    var observedFailure: Throwable? = null
+    val observer = object : StoreObserver {
+      override fun onEventSourceError(storeName: String, sourceName: String, throwable: Throwable) {
+        observedFailure = throwable
+      }
+    }
+    val source = eventSource<TestIntent>(
+      name = "synchronous-provider-failure",
+      mode = SubscriptionMode.AlwaysActive,
+      onError = { throw IllegalStateException("recovery mapper failed") },
+      provider = { throw IllegalArgumentException("provider failed before returning a Flow") },
+    )
+    val store = EkamStore(
+      name = "EventSourceFailureStore",
+      initialState = TestState(),
+      reducer = reducer,
+      parentScope = this,
+      dispatchers = TestDispatchers(dispatcher),
+      clock = FixedClock(),
+      eventSources = listOf(source),
+      observers = listOf(observer),
+      enableInspector = false,
+    )
+
+    runCurrent()
+
+    val failure = requireNotNull(observedFailure)
+    assertEquals("provider failed before returning a Flow", failure.message)
+    assertEquals(1, failure.suppressed.size)
+    assertEquals("recovery mapper failed", failure.suppressed.single().message)
+
+    store.send(TestIntent.Finished("intent-actor-alive"))
+    assertEquals(listOf("intent-actor-alive"), store.state.value.log)
+    store.close()
+  }
+
+
+  @Test
+  fun `WhileSubscribed event source stops after timeout and restarts for a new collector`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    var starts = 0
+    var stops = 0
+    val source = eventSource<TestIntent>(
+      name = "lifecycle-source",
+      mode = SubscriptionMode.WhileSubscribed(stopTimeoutMs = 100L),
+      provider = {
+        flow {
+          starts++
+          try {
+            awaitCancellation()
+          } finally {
+            stops++
+          }
+        }
+      },
+    )
+    val store = EkamStore(
+      name = "EventSourceLifecycleStore",
+      initialState = TestState(),
+      reducer = reducer,
+      parentScope = this,
+      dispatchers = TestDispatchers(dispatcher),
+      clock = FixedClock(),
+      eventSources = listOf(source),
+      enableInspector = false,
+    )
+
+    val firstCollector = launch(dispatcher) { store.state.collect {} }
+    runCurrent()
+    assertEquals(1, starts)
+    assertEquals(0, stops)
+
+    firstCollector.cancel()
+    runCurrent()
+    advanceTimeBy(99L)
+    runCurrent()
+    assertEquals(0, stops)
+    advanceTimeBy(1L)
+    runCurrent()
+    assertEquals(1, stops)
+
+    val secondCollector = launch(dispatcher) { store.state.collect {} }
+    runCurrent()
+    assertEquals(2, starts)
+    assertEquals(1, stops)
+
+    secondCollector.cancel()
+    runCurrent()
+    advanceTimeBy(100L)
+    runCurrent()
+    assertEquals(2, stops)
+    store.close()
+  }
+
 
   @Test
   fun `Tier-1 SimpleEkamStore connects cleanly to parent and TimeTravel exports AI JSON`() = runTest {
