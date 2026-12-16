@@ -34,7 +34,7 @@ data class AdrDocument(
  * @property mviKotlin Support summary for MVIKotlin.
  * @property mobius Support summary for Spotify Mobius.
  * @property flowMvi Support summary for FlowMVI.
- * @property ekam Support summary for Ekam MVI 1.0.
+ * @property ekam Historical support summary for the Ekam MVI 1.0 baseline.
  */
 data class FrameworkBenchmarkRow(
   val capability: String,
@@ -47,8 +47,8 @@ data class FrameworkBenchmarkRow(
 )
 
 /**
- * Static in-app catalog containing Ekam's 11 Architecture Decision Records (`ADR-001` through
- * `ADR-011`), the Top-5 MVI benchmark matrix, and the copyable `AGENTS.md` LLM playbook summary.
+ * Static in-app catalog containing Ekam's 14 Architecture Decision Records (`ADR-001` through
+ * `ADR-014`), the historical MVI benchmark matrix, and the copyable `AGENTS.md` playbook summary.
  */
 object EkamAdrCatalog {
   /** Ordered list of all accepted Ekam Architecture Decision Records. */
@@ -273,6 +273,72 @@ android { namespace = "com.acme.feature.checkout" }""",
   .whenUser("Searches Ethiopia") { searchFor("Ethiopia") }
   .thenVerify("Shows Yirgacheffe") { assertBeanVisible("Yirgacheffe") }""",
     ),
+    AdrDocument(
+      id = "ADR-012",
+      title = "Versioned Developer-Tooling Protocol",
+      status = "Accepted",
+      chosen = "Session-scoped, versioned wire envelopes with stable event IDs and monotonic sequence numbers; adapters serialize runtime observations.",
+      context = "Studio, Flow, Inspector, and AI tooling need a shared evidence contract without coupling core to desktop UI, transports, serializers, or LLM providers.",
+      pros = listOf(
+        "One versioned wire contract can serve multiple tooling clients.",
+        "Stable IDs and sequence numbers support ordering and future causal correlation.",
+        "Core remains platform-neutral and does not serialize arbitrary application objects.",
+      ),
+      cons = listOf(
+        "The protocol is distinct from runtime events and requires an explicit adapter.",
+        "The initial protocol does not imply a complete live transport.",
+      ),
+      alternativesRejected = "Independent product-specific event models; direct serialization of arbitrary state; tooling dependencies in core.",
+      contractSnippet = """// Runtime StoreEvent -> adapter -> versioned wire envelope
+data class ToolingEnvelope(
+  val protocolVersion: Int,
+  val eventId: String,
+  val sequence: Long,
+)""",
+    ),
+    AdrDocument(
+      id = "ADR-013",
+      title = "2.0-Native Child-Store Composition",
+      status = "Accepted for 2.0",
+      chosen = "Explicit closeable child connection with state projection, effect mapping, ownership (OWNED/BORROWED), cancellation, and close-and-join semantics.",
+      context = "Child composition must define lifecycle and routing rather than rely on implicit collectors or ownership.",
+      pros = listOf(
+        "State reaches the parent only through its serialized intent path.",
+        "One-shot child effects have an explicit mapping or are intentionally consumed.",
+        "Ownership and deterministic shutdown are visible at the connection boundary.",
+      ),
+      cons = listOf(
+        "Callers must provide explicit state and effect mappings.",
+        "A child has one active parent connection at a time.",
+      ),
+      alternativesRejected = "Implicit effect forwarding; implicit child ownership; merging child persistence or time-travel history into the parent.",
+      contractSnippet = """parent.connectChildStore(
+  child = child,
+  ownership = ChildStoreOwnership.OWNED,
+  mapStateToParentIntent = { Intent.ChildChanged(it) },
+  mapEffectToParentIntent = { null },
+)""",
+    ),
+    AdrDocument(
+      id = "ADR-014",
+      title = "Ekam 2.0 Public Architecture Ratification",
+      status = "Accepted for 2.0",
+      chosen = "One progressive DSL; no public command generic; pure synchronous reducers; extensible runtime events; runtime/wire separation; immutable injectable runtime; separate retry policies; platform-neutral persistence.",
+      context = "The 2.0 architecture required explicit project-owner decisions for its public authoring model and runtime boundaries.",
+      pros = listOf(
+        "A single authoring model scales from simple stores to advanced workflows.",
+        "Internal typed task descriptors preserve scheduler diagnostics without exposing a command generic.",
+        "Runtime configuration and persistence remain injectable and platform-neutral.",
+      ),
+      cons = listOf(
+        "The approved direction still requires compile-tested signatures and a complete runtime acceptance matrix.",
+        "Samples and documentation must migrate to the implemented 2.0 API, not illustrative placeholders.",
+      ),
+      alternativesRejected = "Separate simple/advanced APIs; public command generic; suspending reducers; sealed public event root; mutable global runtime configuration; Android types in core.",
+      contractSnippet = """// Approved architecture direction (illustrative, not a finalized API)
+EkamRuntime(config = EkamStoreConfig(...))
+  .store<State, Intent, Effect> { /* progressive DSL */ }""",
+    ),
   )
 
   val benchmarkRows: List<FrameworkBenchmarkRow> = listOf(
@@ -289,17 +355,15 @@ android { namespace = "com.acme.feature.checkout" }""",
   )
 
   val llmPlaybookSummary: String = """
-# AGENTS.md — Ekam MVI 1.0 Golden Rules
-1. Follow the 3-file feature layout: <Feature>Contract.kt, <Feature>Store.kt, <Feature>Screen.kt.
-2. Put plugins { alias(libs.plugins.ekam.android.feature) } in every new feature module.
-3. Keep State 100% immutable (no MutableList/var). Use Loadable<T> and PagedState<T>.
-4. Keep Reducer.reduce() pure and synchronous. Emit typed EkamCommands with explicit ConcurrencyPolicy:
-   - Search / Filter -> Latest
-   - Checkout / Submit / LoadNextPage -> Drop
-   - Ordered Cart Mutations -> Sequential
-   - Independent Telemetry -> Concurrent
-5. Use Channel-backed EkamEffects for navigation/snackbars via store.CollectEffects { }. Keep dialogs/banners in State.
-6. Never import vendor SDKs (Firebase, LaunchDarkly, Sentry, OkHttp) in feature screens—consume EkamPlatform ports.
-7. Verify every feature with StoreTestHarness (Layer 1) + BDD EkamComposeRobot on Robolectric (Layer 2).
+# AGENTS.md — Ekam MVI 2.0 Architecture Rules
+1. Treat ADR-014 as the authority for the approved 2.0 public architecture; do not copy 1.0 APIs into new examples.
+2. Use one progressive store-authoring DSL for both simple and advanced features; its production signatures must be taken from the implemented API, not invented from this summary.
+3. Keep state immutable and reducers synchronous and pure. A matched intent handler produces one logical state transition; keep I/O, suspension, dispatchers, clocks, and coroutine launches outside reducers.
+4. Do not expose a public command generic. Keep typed task descriptors and scheduling details internal to the runtime.
+5. Keep public runtime events extensible. Adapt runtime events to the separately versioned ADR-012 tooling wire protocol; change the wire version only when its serialized contract changes.
+6. Inject immutable EkamRuntime / EkamStoreConfig. Do not require mutable process-global configuration.
+7. Keep task retry and event-source retry policies distinct. Keep core persistence platform-neutral and Android SavedStateHandle integration in :ekam-android.
+8. Child stores use the explicit ADR-013 connection contract: state projection, effect mapping, ownership, cancellation, and shutdown.
+9. Do not claim APIs are stable until compile-tested. Verify behavior with focused deterministic tests and the complete CI matrix.
   """.trimIndent()
 }

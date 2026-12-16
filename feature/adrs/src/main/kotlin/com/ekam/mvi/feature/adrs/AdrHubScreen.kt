@@ -55,7 +55,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 private enum class AdrHubTab(val label: String) {
-  Adrs("ADRs (001–011)"),
+  Adrs("ADRs (001–014)"),
   Benchmark("Top-5 Matrix"),
   LlmGuide("LLM Playbook"),
 }
@@ -126,7 +126,7 @@ fun AdrHubFeatureRoot(
               value = searchQuery,
               onValueChange = { searchQuery = it },
               singleLine = true,
-              label = { Text("Filter ADR-001..011 (e.g., Channel, AI, BOM, Robot)") },
+              label = { Text("Filter ADR-001..014 (e.g., runtime, child stores, persistence)") },
               leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search ADRs") },
               shape = RoundedCornerShape(14.dp),
               modifier = Modifier.fillMaxWidth().testTag("adrs_search_input"),
@@ -150,8 +150,8 @@ fun AdrHubFeatureRoot(
               modifier = Modifier.fillMaxWidth(),
             ) {
               Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Ekam 1.0 vs Top 5 MVI Frameworks", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text("Scroll horizontally to compare Orbit, Mavericks, MVIKotlin, Mobius, FlowMVI, and Ekam 1.0.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Historical Ekam 1.0 Baseline vs Top 5 MVI Frameworks", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Scroll horizontally to compare Orbit, Mavericks, MVIKotlin, Mobius, FlowMVI, and Ekam 1.0 baseline.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                 val scroll = rememberScrollState()
                 Column(modifier = Modifier.horizontalScroll(scroll), verticalArrangement = Arrangement.spacedBy(6.dp)) {
