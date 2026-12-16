@@ -38,7 +38,7 @@ class EkamStateDetector : Detector(), SourceCodeScanner {
             )
           }
           if (Regex("\\b(Mutable(List|Set|Map|Collection|Iterable)|ArrayList|HashSet|HashMap)\\b")
-              .containsMatchIn(field.type.canonicalText)) {
+              .containsMatchIn("$fieldSource ${field.type.canonicalText}")) {
             context.report(
               ISSUE, field, context.getNameLocation(field),
               "EkamState must expose read-only collection types.",
