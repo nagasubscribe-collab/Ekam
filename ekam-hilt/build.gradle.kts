@@ -1,7 +1,7 @@
 plugins {
   alias(libs.plugins.ekam.android.library)
   alias(libs.plugins.ekam.maven.publish)
-  alias(libs.plugins.kotlin.kapt)
+  id("org.jetbrains.kotlin.kapt")
 }
 
 android {
