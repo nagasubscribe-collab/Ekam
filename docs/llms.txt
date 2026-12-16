@@ -14,6 +14,14 @@
 - [Getting Started (5 Minutes)](https://nagasubscribe-collab.github.io/Ekam/getting-started.md): Gradle BOM / convention plugin setup, `EkamPlatform` bootstrap, and local test verification.
 - [Frequently Asked Questions (FAQ)](https://nagasubscribe-collab.github.io/Ekam/faq.md): Thorough answers covering Compose lifecycle, FIFO ordering, concurrency policies, retries, process death, release config, 401 refresh, testing, and LLM usage.
 
+## Fundamentals (Beginner Learning Path)
+
+- [Ekam Fundamentals — Start Here](https://nagasubscribe-collab.github.io/Ekam/fundamentals/README.md): Guided beginner sequence before building a feature.
+- [Fundamentals 1: The Ekam Mental Model](https://nagasubscribe-collab.github.io/Ekam/fundamentals/01-mental-model.md): MVI, unidirectional flow, Store responsibilities, and the roles of core types.
+- [Fundamentals 2: State, Intent, Reducer & Transition](https://nagasubscribe-collab.github.io/Ekam/fundamentals/02-state-intent-reducer.md): Immutable state modeling and pure synchronous state transitions.
+- [Fundamentals 3: Commands, EffectHandlers & Effects](https://nagasubscribe-collab.github.io/Ekam/fundamentals/03-commands-and-effects.md): Async work, result intents, concurrency policies, retries, and one-shot UI events.
+- [Fundamentals 4: Compose, ViewModel & Lifecycle](https://nagasubscribe-collab.github.io/Ekam/fundamentals/04-compose-and-lifecycle.md): Lifecycle-aware state/effect collection and Store ownership.
+
 ## Tutorials
 
 - [Tutorial 1: Build Your First Feature](https://nagasubscribe-collab.github.io/Ekam/tutorials/01-first-feature.md): Tier-1 `ekamStore { }` vs Tier-2 3-file feature layout (`Contract`, `Store`, `Screen`), `Loadable<T>`, `PagedState<T>`.
