@@ -236,6 +236,45 @@ class EkamStoreCoreTest {
   }
 
   @Test
+  fun `event source provider and recovery callback failures are reported without stopping the store`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    var observedFailure: Throwable? = null
+    val observer = object : StoreObserver {
+      override fun onEventSourceError(storeName: String, sourceName: String, throwable: Throwable) {
+        observedFailure = throwable
+      }
+    }
+    val source = eventSource<TestIntent>(
+      name = "synchronous-provider-failure",
+      mode = SubscriptionMode.AlwaysActive,
+      onError = { throw IllegalStateException("recovery mapper failed") },
+      provider = { throw IllegalArgumentException("provider failed before returning a Flow") },
+    )
+    val store = EkamStore(
+      name = "EventSourceFailureStore",
+      initialState = TestState(),
+      reducer = reducer,
+      parentScope = this,
+      dispatchers = TestDispatchers(dispatcher),
+      clock = FixedClock(),
+      eventSources = listOf(source),
+      observers = listOf(observer),
+      enableInspector = false,
+    )
+
+    runCurrent()
+
+    val failure = requireNotNull(observedFailure)
+    assertEquals("provider failed before returning a Flow", failure.message)
+    assertEquals(1, failure.suppressed.size)
+    assertEquals("recovery mapper failed", failure.suppressed.single().message)
+
+    store.send(TestIntent.Finished("intent-actor-alive"))
+    assertEquals(listOf("intent-actor-alive"), store.state.value.log)
+    store.close()
+  }
+
+  @Test
   fun `Tier-1 SimpleEkamStore connects cleanly to parent and TimeTravel exports AI JSON`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val clock = FixedClock()
