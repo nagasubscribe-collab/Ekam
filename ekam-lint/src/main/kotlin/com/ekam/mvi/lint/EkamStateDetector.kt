@@ -20,7 +20,15 @@ class EkamStateDetector : Detector(), SourceCodeScanner {
       override fun visitClass(node: UClass) {
         val source = node.sourcePsi?.text ?: return
         val header = source.substringBefore("{")
-        if (!Regex(":([^\\n{]*\\bEkamState\\b)").containsMatchIn(header)) return
+        // Only inspect classes that directly implement EkamState. A generic type parameter
+        // bound such as StoreTestScope<S : EkamState> is not an EkamState implementation.
+        val implementsEkamState = node.uastSuperTypes.any { superType ->
+          superType.asSourceString()
+            .substringAfterLast('.')
+            .substringBefore('<')
+            .trim() == "EkamState"
+        }
+        if (!implementsEkamState) return
 
         if (!Regex("\\bdata\\s+class\\b").containsMatchIn(header)) {
           context.report(
