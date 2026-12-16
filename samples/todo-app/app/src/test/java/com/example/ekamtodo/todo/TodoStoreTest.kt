@@ -72,11 +72,7 @@ class TodoStoreTest {
     val store = createTodoStore(
       parentScope = this,
       repository = repository,
-      dispatchers = com.ekam.mvi.core.EkamDispatchers(
-        main = dispatcher,
-        io = dispatcher,
-        default = dispatcher,
-      ),
+      dispatchers = TestEkamDispatchers(dispatcher),
     )
 
     store.test(this) {
@@ -107,6 +103,7 @@ class TodoStoreTest {
     assertTrue(failure is IllegalStateException)
     assertFalse(repository.getTodos().single().done)
   }
+
   @Test
   fun `sequential repository mutations preserve submission order`() = runTest {
     var nextId = 0
