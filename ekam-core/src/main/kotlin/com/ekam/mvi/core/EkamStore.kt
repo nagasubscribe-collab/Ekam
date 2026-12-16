@@ -123,17 +123,19 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
 
   private var liveHeadState: S = initialState
 
-  // Lossless in-process queue: one-shot effects must not be silently dropped when UI collection lags.
+  // Bounded in-process queue. Overflow is reported to observers rather than blocking the
+  // serialized reducer actor; transient UI effects are not a durable messaging mechanism.
   private val _effects = Channel<E>(Channel.BUFFERED)
 
   /**
-   * Bounded in-process one-shot effect [Flow] backed by a buffered, single-consumer [Channel].
+   * Bounded in-process, at-most-once one-shot effect [Flow] backed by a [Channel].
    *
-   * Effects remain queued until consumed or the store is closed. Multiple collectors compete for
-   * events; they do not each receive a copy. Collect in Jetpack Compose via
-   * `store.CollectEffects { ... }` using one lifecycle-aware collector.
+   * Effects remain queued only while buffer capacity is available and until consumed or the store
+   * is closed. If the buffer is full, the effect is dropped and [StoreObserver.onEffectDropped]
+   * is notified. Multiple collectors compete for events; they do not each receive a copy.
+   * Effects are not durable across process death and must not represent business-critical work.
+   * Collect in Jetpack Compose via `store.CollectEffects { }` using one lifecycle-aware collector.
    */
-  val effects: Flow<E> = _effects.receiveAsFlow()
 
   private val _isTimeTraveling = MutableStateFlow(false)
 
