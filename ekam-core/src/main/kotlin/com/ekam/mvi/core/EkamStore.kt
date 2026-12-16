@@ -633,16 +633,18 @@ open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
 
   /**
    * Diagnostic observers must not interrupt state reduction or command lifecycle.
-   * Catch ordinary callback exceptions while allowing cancellation and JVM Errors to propagate.
+   *
+   * Observer callbacks are synchronous, non-suspending extension points. A CancellationException
+   * thrown by an observer is therefore a callback failure, not cancellation of the store actor;
+   * isolate it like any other Exception. Actual coroutine cancellation is still observed at the
+   * actor's suspension points. JVM Errors are intentionally not swallowed.
    */
   private inline fun notifyObservers(callback: (StoreObserver) -> Unit) {
     allObservers.forEach { observer ->
       try {
         callback(observer)
-      } catch (cancellation: CancellationException) {
-        throw cancellation
       } catch (_: Exception) {
-        // Ordinary observer failures are isolated from the store's core execution path.
+        // Observer failures are isolated from the store's core execution path.
       }
     }
   }
