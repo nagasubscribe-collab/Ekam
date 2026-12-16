@@ -271,7 +271,7 @@ class EkamStoreCoreTest {
 
     assertTrue("Expected bounded buffer overflow to be observable", droppedEffects.isNotEmpty())
     assertEquals(totalEffects, deliveredEffects.size + droppedEffects.size)
-    assertEquals(totalEffects, (deliveredEffects + droppedEffects).map { it.message }.toSet().size)
+    assertEquals(totalEffects, (deliveredEffects + droppedEffects).map { (it as TestEffect.Toast).message }.toSet().size)
   }
 
   @Test
