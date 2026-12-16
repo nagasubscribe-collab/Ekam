@@ -48,6 +48,13 @@ tasks.register("verifyStudioOptionalDependencies") {
 }
 
 subprojects {
+  plugins.withId("com.android.application") {
+    project.dependencies.add("lintChecks", project(":ekam-lint"))
+  }
+  plugins.withId("com.android.library") {
+    project.dependencies.add("lintChecks", project(":ekam-lint"))
+  }
+
   if (path != ":ekam-detekt-rules") {
     apply(plugin = "dev.detekt")
     dependencies {
