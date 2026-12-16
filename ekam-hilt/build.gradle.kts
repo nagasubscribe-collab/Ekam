@@ -15,4 +15,7 @@ dependencies {
 
   testImplementation(libs.junit)
   testImplementation(libs.robolectric)
+  testImplementation(libs.hilt.android.testing)
+  testImplementation(libs.androidx.runner)
+  kaptTest(libs.hilt.compiler)
 }
