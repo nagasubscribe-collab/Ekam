@@ -1,6 +1,10 @@
 # Hilt integration
 
-The optional `:ekam-hilt` artifact keeps Hilt out of `:ekam-core`, `:ekam-platform`, and the normal Android runtime graph. Add it only in an app that already uses Hilt.
+The optional `:ekam-hilt` Android library adapts Ekam's existing platform builder to Hilt. Hilt is confined to this optional artifact; it is not added to `:ekam-core` or `:ekam-platform`.
+
+## Add the dependency
+
+Use the same version as your other Ekam artifacts:
 
 ```kotlin
 dependencies {
@@ -8,21 +12,28 @@ dependencies {
 }
 ```
 
+The artifact uses Hilt's `SingletonComponent` and KAPT for Hilt code generation.
+
 ## Inject the platform or an individual port
 
-The library provides one application-scoped `EkamPlatform` and singleton bindings for every resolved platform port (clock, dispatchers, analytics, crash reporting, logging, performance tracing, key-value storage, flags, sessions, experiments, connectivity, HTTP, updates, reviews, work scheduling, on-device AI, and navigation).
+Ekam provides one application-scoped `EkamPlatform`. Every resolved platform port is also exposed as a singleton binding, so a class can depend on the narrow interface it needs instead of the full platform registry.
 
 ```kotlin
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
   @Inject lateinit var platform: EkamPlatform
   @Inject lateinit var analytics: EkamAnalytics
+  @Inject lateinit var connectivity: EkamConnectivity
 }
 ```
 
-## Override ports
+Individual bindings include `EkamClock`, `EkamDispatchers`, `EkamAnalytics`, `EkamCrashReporter`, `EkamLogger`, `EkamPerformanceTracer`, `EkamKeyValueStore`, `EkamFeatureFlags`, `EkamSessionProvider`, `EkamExperiments`, `EkamConnectivity`, `EkamHttpClient`, `EkamAppUpdater`, `EkamAppReviewer`, `EkamWorkScheduler`, `EkamOnDeviceAi`, and `EkamNavigator`.
 
-Contribute a configurer into Hilt's set. Unspecified ports keep their existing Ekam defaults.
+These bindings delegate to the same `EkamPlatform` instance; they do not create parallel port instances. The nullable demo-only `demoHttpClient` helper is not a separately injectable port.
+
+## Override platform ports through a configurer
+
+Contribute an `EkamPlatformConfigurer` into Hilt's set. Each configurer receives the existing builder; any port you leave untouched keeps its Ekam default.
 
 ```kotlin
 @Module
@@ -30,29 +41,57 @@ Contribute a configurer into Hilt's set. Unspecified ports keep their existing E
 object AppEkamBindings {
   @Provides
   @IntoSet
-  fun analyticsConfigurer(analytics: AppAnalytics): EkamPlatformConfigurer =
-    EkamPlatformConfigurer { builder -> builder.analytics = analytics }
+  fun analyticsConfigurer(analytics: EkamAnalytics): EkamPlatformConfigurer =
+    EkamPlatformConfigurer { builder ->
+      builder.analytics = analytics
+    }
 }
 ```
 
-Configurers run synchronously while the singleton platform is created. Do not perform IO or retain an Activity context in them.
+Keep configurers synchronous and limited to assigning port implementations. Do not perform network or disk IO while the singleton platform is being assembled.
 
-## Store observers and network interceptors
+## Contribute StoreObservers
 
-Applications can add any number of observers and interceptors with `@IntoSet`:
+Ekam contributes its three standard observers (analytics, crash breadcrumbs, and performance) to the `Set<StoreObserver>` binding. Applications can add their own observers with `@IntoSet`:
 
 ```kotlin
 @Module
 @InstallIn(SingletonComponent::class)
-abstract class AppEkamContributions {
-  @Binds @IntoSet
-  abstract fun observer(observer: AppStoreObserver): StoreObserver
-
-  @Binds @IntoSet
-  abstract fun interceptor(interceptor: AppNetworkInterceptor): EkamNetworkInterceptor
+abstract class AppEkamObserverModule {
+  @Binds
+  @IntoSet
+  abstract fun bindStoreObserver(observer: AppStoreObserver): StoreObserver
 }
 ```
 
-Inject `Set<StoreObserver>` when creating a store. The set includes Ekam's three standard observers plus application contributions. Inject `Set<EkamNetworkInterceptor>` to compose the app's middleware chain into its chosen HTTP client. The Hilt adapter exposes this extension point without silently replacing Ekam's default demo-routing HTTP client.
+Inject the set when constructing a store and pass it to the store's observer configuration. The Hilt adapter contributes the standard observers; it does not silently configure every store instance.
 
-See the [platform ports guide](../tutorials/05-customizing-platform-ports.md) for port contracts and implementation guidance.
+## Contribute network interceptors
+
+The adapter declares an empty-capable `Set<EkamNetworkInterceptor>` multibinding. Add app interceptors using `@IntoSet`:
+
+```kotlin
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class AppNetworkModule {
+  @Binds
+  @IntoSet
+  abstract fun bindNetworkInterceptor(
+    interceptor: AppNetworkInterceptor,
+  ): EkamNetworkInterceptor
+}
+```
+
+Inject the set and compose it into the HTTP client implementation your application chooses. The Hilt adapter intentionally does not replace Ekam's default demo-routing HTTP client automatically; changing that routing behavior implicitly would be surprising for existing applications.
+
+## Verify the integration
+
+The `:ekam-hilt` module includes a Robolectric/Hilt component test that checks singleton identity between the platform and every injected port, and verifies the observer and interceptor set contributions.
+
+Run it from the repository root:
+
+```bash
+./gradlew :ekam-hilt:testDebugUnitTest
+```
+
+For complete examples comparing Hilt, Koin, and manual dependency injection, see [Tutorial 7: Dependency Injection](../tutorials/07-dependency-injection.md).
