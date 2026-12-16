@@ -1,5 +1,6 @@
 package com.ekam.mvi.feature.lab
 
+import android.annotation.SuppressLint
 import com.ekam.mvi.core.ConcurrencyPolicy
 import com.ekam.mvi.core.EkamCommand
 import com.ekam.mvi.core.EkamEffect
@@ -41,6 +42,7 @@ data class ConcurrencyRunItem(
  * Intentionally holds a mutable [ArrayList] ONLY when triggered via the StrictMode demo
  * so developers can observe `StrictModeValidator` catching state-immutability bugs live.
  */
+@SuppressLint("EkamStateImmutability") // Deliberately invalid state used to demonstrate the runtime StrictMode validator.
 data class StrictModeDemoState(
   val badList: ArrayList<String> = arrayListOf("mutated-in-place"),
 ) : EkamState
