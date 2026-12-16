@@ -39,7 +39,7 @@ class EkamStateImmutabilityRule(
       .forEach { report(it, "EkamState properties must use val, not var.") }
 
     constructorParameters
-      .filter { it.hasValOrVar() && it.typeReference?.text?.let(::isMutableCollection) == true }
+      .filter { it.valOrVarKeyword != null && it.typeReference?.text?.let(::isMutableCollection) == true }
       .forEach { report(it, "EkamState must expose read-only List, Set, and Map types.") }
 
     classOrObject.declarations.filterIsInstance<KtProperty>()
