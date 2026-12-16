@@ -16,6 +16,7 @@ class EkamStateDetectorTest : LintDetectorTest() {
         package pkg
         interface EkamState
         data class ScreenState(val title: String, val items: List<String>) : EkamState
+        class GenericTestScope<S : EkamState>(val state: S)
       """.trimIndent()),
     ).testModes(TestMode.DEFAULT).run().expectClean()
   }
