@@ -4,6 +4,13 @@
   - [Getting Started (5 Min)](getting-started.md)
   - [FAQ (In-Depth Q&A)](faq.md)
 
+- **Ekam Fundamentals (Beginner Path)**
+  - [Fundamentals Overview](fundamentals/README.md)
+  - [1. The Ekam Mental Model](fundamentals/01-mental-model.md)
+  - [2. State, Intent, Reducer & Transition](fundamentals/02-state-intent-reducer.md)
+  - [3. Commands, EffectHandlers & Effects](fundamentals/03-commands-and-effects.md)
+  - [4. Compose, ViewModel & Lifecycle](fundamentals/04-compose-and-lifecycle.md)
+
 - **Step-by-Step Tutorials**
   - [1. Build Your First Feature](tutorials/01-first-feature.md)
   - [2. Flows, Concurrency & Child Stores](tutorials/02-concurrency-and-flows.md)
