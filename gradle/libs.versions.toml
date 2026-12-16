@@ -45,7 +45,7 @@ googleid = "1.1.1"
 workRuntimeKtx = "2.10.0"
 mlkitGenaiPrompt = "1.0.0-beta4"
 composeMultiplatform = "1.13.0"
-detekt = "2.0.0-alpha.7"
+detekt = "2.0.0-alpha.6"
 lint = "31.1.1"
 
 
