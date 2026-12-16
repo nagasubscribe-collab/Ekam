@@ -509,6 +509,117 @@ class EkamStoreCoreTest {
   }
 
   @Test
+  fun `BORROWED child remains usable after connection close`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val child = ekamStore<CounterState, CounterIntent, NoEffect>(
+      name = "BorrowedChild",
+      initialState = CounterState(1),
+      scope = backgroundScope,
+      dispatchers = TestDispatchers(dispatcher),
+      enableInspector = false,
+    ) {
+      on<CounterIntent.Inc> { reduce { copy(n = n + 1) } }
+    }
+    val parent = EkamStore(
+      name = "BorrowedParent",
+      initialState = TestState(),
+      reducer = reducer,
+      parentScope = backgroundScope,
+      dispatchers = TestDispatchers(dispatcher),
+      enableInspector = false,
+    )
+    val connection = parent.connectChildStore(
+      child = child,
+      ownership = ChildStoreOwnership.BORROWED,
+      mapStateToParentIntent = { TestIntent.ChildUpdated(it.n) },
+      mapEffectToParentIntent = { null },
+    )
+
+    connection.closeAndJoin()
+    assertTrue(connection.isClosed)
+    child.dispatch(CounterIntent.Inc)
+    runCurrent()
+    assertEquals(2, child.state.value.n)
+
+    parent.close()
+    child.close()
+  }
+
+  @Test
+  fun `OWNED child closes with connection and repeated close is safe`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val child = ekamStore<CounterState, CounterIntent, NoEffect>(
+      name = "OwnedChild",
+      initialState = CounterState(1),
+      scope = backgroundScope,
+      dispatchers = TestDispatchers(dispatcher),
+      enableInspector = false,
+    ) {
+      on<CounterIntent.Inc> { reduce { copy(n = n + 1) } }
+    }
+    val parent = EkamStore(
+      name = "OwnedParent",
+      initialState = TestState(),
+      reducer = reducer,
+      parentScope = backgroundScope,
+      dispatchers = TestDispatchers(dispatcher),
+      enableInspector = false,
+    )
+    val connection = parent.connectChildStore(
+      child = child,
+      ownership = ChildStoreOwnership.OWNED,
+      mapStateToParentIntent = { TestIntent.ChildUpdated(it.n) },
+      mapEffectToParentIntent = { null },
+    )
+
+    connection.close()
+    connection.close()
+    connection.closeAndJoin()
+    child.dispatch(CounterIntent.Inc)
+    runCurrent()
+    assertEquals(1, child.state.value.n)
+    assertTrue(connection.isClosed)
+    parent.close()
+  }
+
+  @Test
+  fun `child projection failures are reported without cancelling parent store`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val failures = mutableListOf<Throwable>()
+    val child = ekamStore<CounterState, CounterIntent, NoEffect>(
+      name = "FailingProjectionChild",
+      initialState = CounterState(1),
+      scope = backgroundScope,
+      dispatchers = TestDispatchers(dispatcher),
+      enableInspector = false,
+    ) {
+      on<CounterIntent.Inc> { reduce { copy(n = n + 1) } }
+    }
+    val parent = EkamStore(
+      name = "ProjectionFailureParent",
+      initialState = TestState(),
+      reducer = reducer,
+      parentScope = backgroundScope,
+      dispatchers = TestDispatchers(dispatcher),
+      enableInspector = false,
+    )
+    parent.connectChildStore(
+      child = child,
+      ownership = ChildStoreOwnership.BORROWED,
+      mapStateToParentIntent = { error("projection failed") },
+      mapEffectToParentIntent = { null },
+      onFailure = { failures += it },
+    )
+    runCurrent()
+    assertEquals(1, failures.size)
+
+    parent.send(TestIntent.Finished("parent-still-active"))
+    assertEquals(listOf("parent-still-active"), parent.state.value.log)
+    parent.close()
+    child.close()
+  }
+
+  @Test
   fun `PagedState and Loadable helpers compute pagination transitions cleanly`() {
     val initial = PagedState<String>().beginInitial()
     assertTrue(initial.initialLoad.isLoading)
