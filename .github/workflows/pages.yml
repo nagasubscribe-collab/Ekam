@@ -1,31 +1,23 @@
 name: Deploy Ekam MVI Docs to GitHub Pages
-
 on:
   push:
-    branches: ["main", "master"]
-    paths:
-      - "docs/**"
-      - ".github/workflows/pages.yml"
+    branches: ["main"]
+    paths: ["docs/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
-
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-# Never cancel an in-progress production Pages deployment
 concurrency:
-  group: "pages"
+  group: github-pages
   cancel-in-progress: false
-
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Verify static docs site
+      - uses: actions/checkout@v4
+      - name: Verify docs site
         run: |
           test -f ./docs/index.html
           test -f ./docs/robots.txt
@@ -38,22 +30,20 @@ jobs:
           test -f ./docs/tooling/STATE_SNAPSHOT_BRIDGE.md
           test -f ./docs/tooling/READ_ONLY_TIME_TRAVEL.md
           touch ./docs/.nojekyll
-
-      - name: Setup GitHub Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
         with:
-          path: "./docs"
-
+          path: ./docs
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
+      - id: deployment
         uses: actions/deploy-pages@v4

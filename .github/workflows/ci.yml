@@ -1,78 +1,165 @@
 name: CI
-
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   workflow_dispatch:
-
 permissions:
   contents: read
-
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
-
 jobs:
-  test:
-    name: Gradle unit tests
+  core:
+    name: Core and JVM modules
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-
+    timeout-minutes: 35
     steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '21', cache: gradle }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '9.3.1' }
+      - name: Test core, flow, AI, inspector runtime, and Studio
+        run: |
+          gradle --no-daemon --stacktrace \
+            :ekam-core:test :ekam-flow-model:test :ekam-ai-api:test \
+            :ekam-inspector-runtime:test :studio:desktop:test
+      - name: Upload JVM test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-test-reports
+          path: '**/build/test-results/**/*.xml'
+          if-no-files-found: ignore
+          retention-days: 7
+  platform:
+    name: Android platform and integrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
+          cache: gradle
+      - uses: android-actions/setup-android@v4
         with:
           accept-android-sdk-licenses: true
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
-
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '9.3.1' }
       - name: Prepare debug keystore
         shell: bash
         run: |
           if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
             base64 -d debug.keystore.base64 > debug.keystore
           fi
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '9.3.1'
-
-      - name: Run JVM and Android unit tests
+      - name: Test platform, Hilt, Android, and testing modules
         run: |
-          gradle --no-daemon --refresh-dependencies --stacktrace \
-            :ekam-core:test \
-            :ekam-flow-model:test \
-            :ekam-ai-api:test \
-            :ekam-inspector-runtime:test \
-            :studio:desktop:test \
-            :ekam-platform:testDebugUnitTest \
-            :ekam-hilt:testDebugUnitTest \
-            :ekam-android:testDebugUnitTest \
-            :ekam-testing:testDebugUnitTest \
-            :feature:inspector:testDebugUnitTest \
-            :feature:roastops:testDebugUnitTest \
-            :app:testDebugUnitTest \
-            verifyStudioOptionalDependencies
-
-      - name: Test standalone Todo sample against checked-out Ekam source
-        run: |
-          gradle --no-daemon --stacktrace -p samples/todo-app \
-            :app:testDebugUnitTest \
-            :app:assembleDebug
-
-      - name: Print test reports on failure
+          gradle --no-daemon --stacktrace \
+            :ekam-platform:testDebugUnitTest :ekam-hilt:testDebugUnitTest \
+            :ekam-android:testDebugUnitTest :ekam-testing:testDebugUnitTest
+      - name: Upload Android test reports
         if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: platform-test-reports
+          path: '**/build/test-results/**/*.xml'
+          if-no-files-found: ignore
+          retention-days: 7
+  showcase:
+    name: Showcase features and app
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '21', cache: gradle }
+      - uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: true
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '9.3.1' }
+      - name: Prepare debug keystore
         shell: bash
         run: |
-          find . -path '*/build/test-results/*/TEST-*.xml' -type f -print -exec cat {} +
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+      - name: Test showcase features and app
+        run: |
+          gradle --no-daemon --stacktrace \
+            :feature:inspector:testDebugUnitTest :feature:roastops:testDebugUnitTest \
+            :app:testDebugUnitTest
+      - name: Upload showcase test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: showcase-test-reports
+          path: '**/build/test-results/**/*.xml'
+          if-no-files-found: ignore
+          retention-days: 7
+  sample:
+    name: Standalone Todo sample
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '21', cache: gradle }
+      - uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: true
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '9.3.1' }
+      - name: Test Todo sample against checked-out Ekam source and build APK
+        run: |
+          gradle --no-daemon --stacktrace -p samples/todo-app \
+            :app:testDebugUnitTest :app:assembleDebug
+      - name: Upload Todo sample test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: todo-sample-test-reports
+          path: 'samples/todo-app/**/build/test-results/**/*.xml'
+          if-no-files-found: ignore
+          retention-days: 7
+  architecture:
+    name: Architecture boundaries
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '21', cache: gradle }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '9.3.1' }
+      - name: Verify consumer dependency boundaries
+        run: gradle --no-daemon --stacktrace verifyStudioOptionalDependencies
+  ci-summary:
+    name: CI summary (required)
+    if: always()
+    needs: [core, platform, showcase, sample, architecture]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require all validation jobs
+        env:
+          CORE: ${{ needs.core.result }}
+          PLATFORM: ${{ needs.platform.result }}
+          SHOWCASE: ${{ needs.showcase.result }}
+          SAMPLE: ${{ needs.sample.result }}
+          ARCHITECTURE: ${{ needs.architecture.result }}
+        run: |
+          printf 'core=%s platform=%s showcase=%s sample=%s architecture=%s\n' "$CORE" "$PLATFORM" "$SHOWCASE" "$SAMPLE" "$ARCHITECTURE"
+          for result in "$CORE" "$PLATFORM" "$SHOWCASE" "$SAMPLE" "$ARCHITECTURE"; do
+            if [ "$result" != success ]; then
+              echo "::error::A required validation job did not succeed."
+              exit 1
+            fi
+          done

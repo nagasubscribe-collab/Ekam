@@ -1,5 +1,6 @@
 package com.ekam.mvi.feature.roastops
 
+import com.ekam.mvi.core.ChildStoreOwnership
 import com.ekam.mvi.core.EffectHandler
 import com.ekam.mvi.core.EkamRuntimeConfig
 import com.ekam.mvi.core.EkamError
@@ -438,8 +439,9 @@ class RoastOpsStoreHolder(
       observers = platform.defaultObservers() +
         if (EkamRuntimeConfig.enableInspectorByDefault) listOf(EkamToolingRuntime.observer) else emptyList(),
     ).also { parent ->
-      parent.connectChild(
+      parent.connectChildStore(
         child = filterChildStore,
+        ownership = ChildStoreOwnership.OWNED,
         mapStateToParentIntent = { childState ->
           if (childState.selectedRoast != parent.state.value.activeRoastFilter) {
             RoastOpsContract.Intent.RoastFilterSelected(childState.selectedRoast)
@@ -447,10 +449,13 @@ class RoastOpsStoreHolder(
             null
           }
         },
+        mapEffectToParentIntent = { null },
       )
-      parent.connectChild(
+      parent.connectChildStore(
         child = appUpdateChildStore,
+        ownership = ChildStoreOwnership.OWNED,
         mapStateToParentIntent = { RoastOpsContract.Intent.UpdateChildStateChanged(it) },
+        mapEffectToParentIntent = { null },
       )
     }
 

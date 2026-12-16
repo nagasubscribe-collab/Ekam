@@ -1,17 +1,12 @@
 name: Build Demo Artifacts
-
 on:
-  # Demo APKs are on-demand; release-artifacts.yml builds the release copies.
   workflow_dispatch:
-
 permissions:
   contents: read
   packages: read
-
 concurrency:
-  group: demo-artifacts-${{ github.event.pull_request.number || github.ref }}
+  group: demo-artifacts-${{ github.ref }}
   cancel-in-progress: true
-
 jobs:
   android-demos:
     name: Build Android demo APKs
@@ -20,19 +15,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "21"
+        with: { distribution: temurin, java-version: "21", cache: gradle }
       - uses: android-actions/setup-android@v4
         with:
           accept-android-sdk-licenses: true
           packages: "platform-tools platforms;android-36 build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "9.3.1"
-      # The showcase app intentionally uses a repository-root debug.keystore
-      # for its debug build. Generate the standard Android debug key on the
-      # ephemeral runner instead of committing a private signing key.
+        with: { gradle-version: "9.3.1" }
       - name: Generate Android debug keystore
         run: keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
       - name: Build showcase APK
@@ -40,13 +29,12 @@ jobs:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gradle --no-daemon --stacktrace :app:assembleDebug
-      - name: Build standalone Todo sample APK
+      - name: Build Todo sample APK
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gradle --no-daemon --stacktrace -p samples/todo-app assembleDebug
       - name: Stage APKs
-        shell: bash
         run: |
           mkdir -p demo-apks
           cp app/build/outputs/apk/debug/*.apk demo-apks/ekam-showcase-debug.apk

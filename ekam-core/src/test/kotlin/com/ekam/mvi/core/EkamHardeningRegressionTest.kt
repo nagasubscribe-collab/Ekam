@@ -1242,7 +1242,7 @@ class EkamHardeningRegressionTest {
     runCurrent()
 
     assertEquals(listOf(7), child.state.value.log)
-    assertEquals("", parent.state.value.status)
+    assertEquals("idle", parent.state.value.status)
 
     parent.close()
     child.close()
@@ -1290,6 +1290,7 @@ class EkamHardeningRegressionTest {
 
     assertEquals("forwarded:9", parent.state.value.status)
     parent.close()
+    child.close()
   }
 
   @Test
