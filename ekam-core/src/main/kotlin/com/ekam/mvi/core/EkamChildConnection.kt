@@ -1,7 +1,6 @@
 package com.ekam.mvi.core
 
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.joinAll
 import java.util.concurrent.atomic.AtomicBoolean
 

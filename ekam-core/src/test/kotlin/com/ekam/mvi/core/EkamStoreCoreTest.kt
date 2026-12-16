@@ -613,7 +613,8 @@ class EkamStoreCoreTest {
     runCurrent()
     assertEquals(1, failures.size)
 
-    parent.send(TestIntent.Finished("parent-still-active"))
+    parent.dispatch(TestIntent.Finished("parent-still-active"))
+    runCurrent()
     assertEquals(listOf("parent-still-active"), parent.state.value.log)
     parent.close()
     child.close()
