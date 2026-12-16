@@ -1,0 +1,43 @@
+build:
+  maxIssues: 0
+  excludeCorrectable: false
+
+config:
+  validation: true
+
+comments:
+  active: true
+  CommentOverPrivateProperty:
+    active: false
+
+complexity:
+  active: true
+  LongMethod:
+    active: true
+    threshold: 60
+
+naming:
+  active: true
+
+potential-bugs:
+  active: true
+
+ekam:
+  active: true
+  EkamStateImmutability:
+    active: true
+
+style:
+  active: true
+  ReturnCount:
+    active: true
+    max: 3
+  ForbiddenImport:
+    active: true
+    imports:
+      - value: 'com.google.firebase.*'
+        reason: 'Vendor SDKs belong in optional adapter modules.'
+      - value: 'com.launchdarkly.*'
+        reason: 'Vendor SDKs belong in optional adapter modules.'
+      - value: 'io.sentry.*'
+        reason: 'Vendor SDKs belong in optional adapter modules.'
