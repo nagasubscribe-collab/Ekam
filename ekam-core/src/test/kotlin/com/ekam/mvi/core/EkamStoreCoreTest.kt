@@ -608,7 +608,10 @@ class EkamStoreCoreTest {
       ownership = ChildStoreOwnership.BORROWED,
       mapStateToParentIntent = { error("projection failed") },
       mapEffectToParentIntent = { null },
-      onFailure = { failures += it },
+      onFailure = {
+        failures += it
+        throw IllegalStateException("diagnostic callback failed")
+      },
     )
     runCurrent()
     assertEquals(1, failures.size)
