@@ -57,6 +57,7 @@ jobs:
             :ekam-inspector-runtime:test \
             :studio:desktop:test \
             :ekam-platform:testDebugUnitTest \
+            :ekam-hilt:testDebugUnitTest \
             :ekam-android:testDebugUnitTest \
             :ekam-testing:testDebugUnitTest \
             :feature:inspector:testDebugUnitTest \
