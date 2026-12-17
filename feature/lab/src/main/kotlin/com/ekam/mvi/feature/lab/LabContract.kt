@@ -20,14 +20,14 @@ enum class LabBench(val label: String) {
 }
 
 /** Terminal or active execution status of a simulated job on the Concurrency Race Track. */
-enum class JobRunStatus { Running, Completed, Cancelled, Dropped }
+enum class JobRunStatus { Running, Completed, Cancelled, Dropped, Failed }
 
 /**
  * Single row displayed in the Concurrency Race Track swimlane list.
  *
  * @property id Monotonic job identifier assigned when dispatched.
  * @property policy [ConcurrencyPolicy] active when this job was launched.
- * @property status Current [JobRunStatus] (`Running`, `Completed`, `Cancelled`, or `Dropped`).
+ * @property status Current [JobRunStatus] (`Running`, `Completed`, `Cancelled`, `Dropped`, or `Failed`).
  * @property note Human-readable explanation of the job's outcome.
  */
 data class ConcurrencyRunItem(

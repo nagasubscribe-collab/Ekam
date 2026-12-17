@@ -197,6 +197,7 @@ private fun ConcurrencyBenchCard(state: LabContract.State, holder: LabStoreHolde
               JobRunStatus.Completed -> Color(0xFF34D399)
               JobRunStatus.Cancelled -> MaterialTheme.colorScheme.tertiary
               JobRunStatus.Dropped -> Color(0xFFFB7185)
+              JobRunStatus.Failed -> MaterialTheme.colorScheme.error
             }
             Surface(
               color = MaterialTheme.colorScheme.surfaceContainerHigh,

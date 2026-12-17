@@ -255,6 +255,7 @@ class LabStoreHolder(
             )
           } catch (ce: CancellationException) {
             throw ce
+          }
         }
 
         LabContract.Command.ExecuteHttpProbe -> {
