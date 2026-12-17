@@ -1,5 +1,6 @@
 package com.ekam.mvi.core
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
@@ -9,6 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /** Compile-and-behavior test for the canonical, consumer-visible Ekam 2.0 API. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class Ekam2PublicApiTest {
   private data class State(val count: Int = 0) : EkamState
   private sealed interface Intent : EkamIntent {

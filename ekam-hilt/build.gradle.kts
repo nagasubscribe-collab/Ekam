@@ -8,6 +8,12 @@ android {
   namespace = "com.ekam.mvi.hilt"
 }
 
+tasks.withType<Test>().configureEach {
+  // Robolectric's default repo1.maven.org endpoint is intermittently unavailable on hosted runners.
+  // Keep the runtime SDK fetch on Maven Central's canonical endpoint for deterministic CI.
+  systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+}
+
 dependencies {
   api(projects.ekamPlatform)
   implementation(libs.hilt.android)
