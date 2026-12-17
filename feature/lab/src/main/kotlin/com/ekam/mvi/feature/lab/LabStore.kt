@@ -4,7 +4,6 @@ import androidx.lifecycle.SavedStateHandle
 import com.ekam.mvi.android.SavedStateHandleBridge
 import com.ekam.mvi.core.ChildStoreOwnership
 import com.ekam.mvi.core.ConcurrencyPolicy
-import com.ekam.mvi.core.EffectHandler
 import com.ekam.mvi.core.EkamExperimentalApi
 import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.EkamResult
@@ -15,13 +14,9 @@ import com.ekam.mvi.core.TaskLifecycleEvent
 import com.ekam.mvi.core.TaskLifecycleOutcome
 import com.ekam.mvi.core.StrictModeValidator
 import com.ekam.mvi.core.NoEffect
-import com.ekam.mvi.core.Reducer
 import com.ekam.mvi.core.SubscriptionMode
 import com.ekam.mvi.core.ekamStore
 import com.ekam.mvi.core.eventSource
-import com.ekam.mvi.core.noChange
-import com.ekam.mvi.core.transition
-import com.ekam.mvi.core.withCommand
 import com.ekam.mvi.platform.EkamHttpMethod
 import com.ekam.mvi.platform.EkamHttpRequest
 import com.ekam.mvi.platform.EkamPlatform
@@ -104,195 +99,6 @@ class LabStoreHolder(
   private val pendingTaskJobIds = ConcurrentLinkedQueue<Int>()
   private val taskJobIds = ConcurrentHashMap<String, Int>()
 
-  private val reducer = Reducer<LabContract.State, LabContract.Intent, LabContract.Command, LabContract.Effect> { state, intent ->
-    when (intent) {
-      is LabContract.Intent.SelectBench ->
-        state.copy(activeBench = intent.bench).noChange()
-
-      is LabContract.Intent.SelectPolicy ->
-        state.copy(selectedPolicy = intent.policy).noChange()
-
-      LabContract.Intent.FireSingleJob -> {
-        val id = state.nextJobId
-        pendingTaskJobIds.add(id)
-        val item = ConcurrencyRunItem(id, state.selectedPolicy, JobRunStatus.Running, "Started (${state.selectedPolicy.name})")
-        state.copy(
-          nextJobId = id + 1,
-          runs = (state.runs + item).takeLast(14),
-        ).withCommand(LabContract.Command.RunSimulatedJob(id, state.selectedPolicy))
-      }
-
-      LabContract.Intent.FireBurstFiveJobs -> {
-        var nextId = state.nextJobId
-        val newRuns = mutableListOf<ConcurrencyRunItem>()
-        val cmds = mutableListOf<LabContract.Command>()
-        repeat(5) {
-          val id = nextId++
-          pendingTaskJobIds.add(id)
-          newRuns += ConcurrencyRunItem(id, state.selectedPolicy, JobRunStatus.Running, "Burst #$id queued")
-          cmds += LabContract.Command.RunSimulatedJob(id, state.selectedPolicy)
-        }
-        transition(
-          state = state.copy(nextJobId = nextId, runs = (state.runs + newRuns).takeLast(16)),
-          commands = cmds,
-        )
-      }
-
-      LabContract.Intent.ClearRuns ->
-        state.copy(runs = emptyList()).noChange()
-
-      is LabContract.Intent.JobFinished -> {
-        val updated = state.runs.map { item ->
-          if (item.id == intent.jobId) item.copy(status = intent.status, note = intent.note) else item
-        }
-        state.copy(runs = updated).noChange()
-      }
-
-      is LabContract.Intent.UpdateDraftTitle ->
-        state.copy(draft = state.draft.copy(draftTitle = intent.title)).noChange()
-
-      LabContract.Intent.IncrementDraftCounter ->
-        state.copy(draft = state.draft.copy(persistedCounter = state.draft.persistedCounter + 1)).noChange()
-
-      LabContract.Intent.IncrementTransientTicks ->
-        state.copy(draft = state.draft.copy(transientSessionTicks = state.draft.transientSessionTicks + 1, transientBannerVisible = true)).noChange()
-
-      LabContract.Intent.SimulateProcessDeath -> {
-        SavedStateHandleBridge.save(simulatedHandle, ProcessDeathDraftSaver, state.draft)
-        val savedKeys = ProcessDeathDraftSaver.save(state.draft).keys.toList()
-        val restored = SavedStateHandleBridge.restore(simulatedHandle, ProcessDeathDraftSaver, ProcessDeathDraftState())
-        transition(
-          state = state.copy(draft = restored, lastSavedBundleKeys = savedKeys),
-          effects = listOf(LabContract.Effect.ShowMessage("Process killed & restored! Persisted draft kept; transient ticks reset to 0.")),
-        )
-      }
-
-      is LabContract.Intent.ChildMetricUpdated ->
-        state.copy(
-          childMetricValue = intent.value,
-          childEventLog = (state.childEventLog + "MetricChild -> ${intent.value}").takeLast(8),
-        ).noChange()
-
-      is LabContract.Intent.ChildFilterUpdated ->
-        state.copy(
-          childFilterTag = intent.tag,
-          childEventLog = (state.childEventLog + "FilterChild -> ${intent.tag}").takeLast(8),
-        ).noChange()
-
-      LabContract.Intent.ToggleTicker ->
-        state.copy(tickerEnabled = !state.tickerEnabled).noChange()
-
-      is LabContract.Intent.TickerBeat ->
-        if (state.tickerEnabled) state.copy(tickerCount = state.tickerCount + 1).noChange() else state.noChange()
-
-      LabContract.Intent.RunHttpProbe ->
-        state.copy(lastNetworkTestResult = "Executing EkamHttpClient request...")
-          .withCommand(LabContract.Command.ExecuteHttpProbe)
-
-      is LabContract.Intent.HttpProbeResult ->
-        state.copy(lastNetworkTestResult = intent.summary).noChange()
-
-      LabContract.Intent.TriggerHandledCrash ->
-        state.withCommand(LabContract.Command.ExecuteCrashingCommand)
-
-      LabContract.Intent.TriggerReviewCheck ->
-        state.withCommand(LabContract.Command.ExecuteReviewCheck)
-
-      is LabContract.Intent.ReviewCheckResult ->
-        transition(
-          state = state.copy(lastReviewStatus = intent.summary),
-          effects = listOf(LabContract.Effect.ShowMessage(intent.summary)),
-        )
-
-      LabContract.Intent.EnqueueBackgroundSync ->
-        state.withCommand(LabContract.Command.ExecuteBackgroundSync)
-
-      LabContract.Intent.TriggerStrictModeCheck -> {
-        val warnings = StrictModeValidator(enabled = true, clock = platform.clock).inspectState("StrictModeDemo", StrictModeDemoState())
-        val msg = warnings.firstOrNull()?.let { "${it.message}\nFix: ${it.fixHint}" }
-          ?: "No violations detected"
-        transition(
-          state = state.copy(lastStrictModeWarning = msg),
-          effects = listOf(LabContract.Effect.ShowMessage("StrictMode caught mutable ArrayList in state!")),
-        )
-      }
-
-      is LabContract.Intent.StrictModeDetected ->
-        state.copy(lastStrictModeWarning = intent.message).noChange()
-
-      is LabContract.Intent.AiStateChanged ->
-        state.copy(aiState = intent.aiState).noChange()
-
-      is LabContract.Intent.ClassifyInputChanged ->
-        state.copy(classifyInput = intent.text).noChange()
-    }
-  }
-
-  private val handler = object : EffectHandler<LabContract.Command, LabContract.Intent> {
-    override suspend fun handle(
-      command: LabContract.Command,
-      emit: suspend (LabContract.Intent) -> Unit,
-    ) {
-      when (command) {
-        is LabContract.Command.RunSimulatedJob -> {
-          try {
-            val workMs = when (command.concurrencyPolicy) {
-              ConcurrencyPolicy.Latest -> 450L
-              ConcurrencyPolicy.Sequential -> 260L
-              ConcurrencyPolicy.Drop -> 520L
-              ConcurrencyPolicy.Concurrent -> 320L
-            }
-            delay(workMs)
-            emit(
-              LabContract.Intent.JobFinished(
-                jobId = command.jobId,
-                policy = command.concurrencyPolicy,
-                status = JobRunStatus.Completed,
-                note = "Completed in ${workMs}ms",
-              ),
-            )
-          } catch (ce: CancellationException) {
-            throw ce
-          }
-        }
-
-        LabContract.Command.ExecuteHttpProbe -> {
-          val res = platform.httpClient.execute(EkamHttpRequest(url = "ekam://lab/ping", method = EkamHttpMethod.GET))
-          val summary = when (res) {
-            is EkamResult.Success -> "HTTP ${res.value.statusCode} OK (${res.value.latencyMs}ms) • ${res.value.body}"
-            is EkamResult.Failure -> "FAILED [${res.error.code}]: ${res.error.message}"
-          }
-          platform.logger.i("LabHttpProbe", summary)
-          emit(LabContract.Intent.HttpProbeResult(summary))
-        }
-
-        LabContract.Command.ExecuteCrashingCommand -> {
-          error("Simulated EffectHandler IllegalStateException (captured by CrashBreadcrumbObserver)")
-        }
-
-        LabContract.Command.ExecuteReviewCheck -> {
-          val res = platform.appReviewer.recordQualifyingAction("lab_manual_trigger")
-          val text = when (res) {
-            is ReviewPromptResult.Triggered -> "Review Prompt Triggered! (${res.totalQualifyingActions} actions)"
-            is ReviewPromptResult.ThrottledMinActions -> "Throttled: needs ${res.requiredActions} actions (${res.currentActions}/${res.requiredActions})"
-            is ReviewPromptResult.ThrottledCooldown -> "Throttled: cooldown active (${res.remainingHours}h remaining)"
-          }
-          emit(LabContract.Intent.ReviewCheckResult(text))
-        }
-
-        LabContract.Command.ExecuteBackgroundSync -> {
-          val id = "lab_sync_${platform.clock.nowEpochMillis() % 10000L}"
-          platform.workScheduler.enqueueUnique(
-            EkamWorkRequest(uniqueName = id, taskType = "LabTelemetrySync", payload = mapOf("source" to "lab")),
-          )
-        }
-      }
-    }
-
-    override fun onError(command: LabContract.Command, throwable: Throwable): LabContract.Intent =
-      LabContract.Intent.HttpProbeResult("Crash safely recovered by onError(): ${throwable.message}")
-  }
-
   val store: EkamStore<LabContract.State, LabContract.Intent, LabContract.Effect> =
     ekamStore<LabContract.State, LabContract.Intent, LabContract.Effect>(
       name = "EkamLabStore",
@@ -312,21 +118,207 @@ class LabStoreHolder(
       ),
       onStatePersisted = { next -> SavedStateHandleBridge.save(simulatedHandle, ProcessDeathDraftSaver, next.draft) },
     ) {
-      on<LabContract.Intent> { intent ->
-        val transition = reducer.reduce(state, intent)
-        reduce { transition.state }
-        transition.effects.forEach(::effect)
-        transition.commands.forEach { command ->
-          runAsync(key = command.concurrencyKey, policy = command.concurrencyPolicy, retryPolicy = command.retryPolicy) {
-            try {
-              handler.handle(command) { result -> send(result) }
-            } catch (cancelled: CancellationException) {
-              throw cancelled
-            } catch (failure: Exception) {
-              handler.onError(command, failure)?.let { send(it) }
+      on<LabContract.Intent.SelectBench> { intent ->
+        reduce { copy(activeBench = intent.bench) }
+      }
+      on<LabContract.Intent.SelectPolicy> { intent ->
+        reduce { copy(selectedPolicy = intent.policy) }
+      }
+      on<LabContract.Intent.FireSingleJob> {
+        val id = state.nextJobId
+        val policy = state.selectedPolicy
+        pendingTaskJobIds.add(id)
+        reduce {
+          copy(
+            nextJobId = id + 1,
+            runs = (runs + ConcurrencyRunItem(
+              id, policy, JobRunStatus.Running, "Started (${policy.name})",
+            )).takeLast(14),
+          )
+        }
+        runAsync(key = "lab_track_${policy.name}", policy = policy) {
+          val workMs = when (policy) {
+            ConcurrencyPolicy.Latest -> 450L
+            ConcurrencyPolicy.Sequential -> 260L
+            ConcurrencyPolicy.Drop -> 520L
+            ConcurrencyPolicy.Concurrent -> 320L
+          }
+          delay(workMs)
+          send(LabContract.Intent.JobFinished(
+            jobId = id,
+            policy = policy,
+            status = JobRunStatus.Completed,
+            note = "Completed in ${workMs}ms",
+          ))
+        }
+      }
+      on<LabContract.Intent.FireBurstFiveJobs> {
+        val policy = state.selectedPolicy
+        val firstId = state.nextJobId
+        val ids = (firstId until firstId + 5).toList()
+        ids.forEach(pendingTaskJobIds::add)
+        reduce {
+          copy(
+            nextJobId = firstId + 5,
+            runs = (runs + ids.map { id ->
+              ConcurrencyRunItem(id, policy, JobRunStatus.Running, "Burst #$id queued")
+            }).takeLast(16),
+          )
+        }
+        ids.forEach { id ->
+          runAsync(key = "lab_track_${policy.name}", policy = policy) {
+            val workMs = when (policy) {
+              ConcurrencyPolicy.Latest -> 450L
+              ConcurrencyPolicy.Sequential -> 260L
+              ConcurrencyPolicy.Drop -> 520L
+              ConcurrencyPolicy.Concurrent -> 320L
             }
+            delay(workMs)
+            send(LabContract.Intent.JobFinished(
+              jobId = id,
+              policy = policy,
+              status = JobRunStatus.Completed,
+              note = "Completed in ${workMs}ms",
+            ))
           }
         }
+      }
+      on<LabContract.Intent.ClearRuns> { reduce { copy(runs = emptyList()) } }
+      on<LabContract.Intent.JobFinished> { intent ->
+        reduce {
+          copy(runs = runs.map { item ->
+            if (item.id == intent.jobId) item.copy(status = intent.status, note = intent.note) else item
+          })
+        }
+      }
+      on<LabContract.Intent.UpdateDraftTitle> { intent ->
+        reduce { copy(draft = draft.copy(draftTitle = intent.title)) }
+      }
+      on<LabContract.Intent.IncrementDraftCounter> {
+        reduce { copy(draft = draft.copy(persistedCounter = draft.persistedCounter + 1)) }
+      }
+      on<LabContract.Intent.IncrementTransientTicks> {
+        reduce {
+          copy(draft = draft.copy(
+            transientSessionTicks = draft.transientSessionTicks + 1,
+            transientBannerVisible = true,
+          ))
+        }
+      }
+      on<LabContract.Intent.SimulateProcessDeath> {
+        val draftSnapshot = state.draft
+        SavedStateHandleBridge.save(simulatedHandle, ProcessDeathDraftSaver, draftSnapshot)
+        val savedKeys = ProcessDeathDraftSaver.save(draftSnapshot).keys.toList()
+        val restored = SavedStateHandleBridge.restore(
+          simulatedHandle, ProcessDeathDraftSaver, ProcessDeathDraftState(),
+        )
+        reduce { copy(draft = restored, lastSavedBundleKeys = savedKeys) }
+        effect(LabContract.Effect.ShowMessage(
+          "Process killed & restored! Persisted draft kept; transient ticks reset to 0.",
+        ))
+      }
+      on<LabContract.Intent.ChildMetricUpdated> { intent ->
+        reduce {
+          copy(
+            childMetricValue = intent.value,
+            childEventLog = (childEventLog + "MetricChild -> ${intent.value}").takeLast(8),
+          )
+        }
+      }
+      on<LabContract.Intent.ChildFilterUpdated> { intent ->
+        reduce {
+          copy(
+            childFilterTag = intent.tag,
+            childEventLog = (childEventLog + "FilterChild -> ${intent.tag}").takeLast(8),
+          )
+        }
+      }
+      on<LabContract.Intent.ToggleTicker> { reduce { copy(tickerEnabled = !tickerEnabled) } }
+      on<LabContract.Intent.TickerBeat> {
+        if (state.tickerEnabled) reduce { copy(tickerCount = tickerCount + 1) }
+      }
+      on<LabContract.Intent.RunHttpProbe> {
+        reduce { copy(lastNetworkTestResult = "Executing EkamHttpClient request...") }
+        runAsync(key = "lab_http_probe") {
+          try {
+            val response = platform.httpClient.execute(
+              EkamHttpRequest(url = "ekam://lab/ping", method = EkamHttpMethod.GET),
+            )
+            val summary = when (response) {
+              is EkamResult.Success -> "HTTP ${response.value.statusCode} OK (${response.value.latencyMs}ms) • ${response.value.body}"
+              is EkamResult.Failure -> "FAILED [${response.error.code}]: ${response.error.message}"
+            }
+            platform.logger.i("LabHttpProbe", summary)
+            send(LabContract.Intent.HttpProbeResult(summary))
+          } catch (cancelled: CancellationException) {
+            throw cancelled
+          } catch (failure: Exception) {
+            send(LabContract.Intent.HttpProbeResult(
+              "Crash safely recovered: ${failure.message}",
+            ))
+          }
+        }
+      }
+      on<LabContract.Intent.HttpProbeResult> { intent ->
+        reduce { copy(lastNetworkTestResult = intent.summary) }
+      }
+      on<LabContract.Intent.TriggerHandledCrash> {
+        runAsync(key = "lab_handled_crash") {
+          try {
+            error("Simulated async failure (captured by task failure observer)")
+          } catch (cancelled: CancellationException) {
+            throw cancelled
+          } catch (failure: Exception) {
+            send(LabContract.Intent.HttpProbeResult(
+              "Crash safely recovered: ${failure.message}",
+            ))
+          }
+        }
+      }
+      on<LabContract.Intent.TriggerReviewCheck> {
+        runAsync(key = "lab_review_check") {
+          val result = platform.appReviewer.recordQualifyingAction("lab_manual_trigger")
+          val summary = when (result) {
+            is ReviewPromptResult.Triggered -> "Review Prompt Triggered! (${result.totalQualifyingActions} actions)"
+            is ReviewPromptResult.ThrottledMinActions -> "Throttled: needs ${result.requiredActions} actions (${result.currentActions}/${result.requiredActions})"
+            is ReviewPromptResult.ThrottledCooldown -> "Throttled: cooldown active (${result.remainingHours}h remaining)"
+          }
+          send(LabContract.Intent.ReviewCheckResult(summary))
+        }
+      }
+      on<LabContract.Intent.ReviewCheckResult> { intent ->
+        reduce { copy(lastReviewStatus = intent.summary) }
+        effect(LabContract.Effect.ShowMessage(intent.summary))
+      }
+      on<LabContract.Intent.EnqueueBackgroundSync> {
+        runAsync(key = "lab_background_sync") {
+          val id = "lab_sync_${platform.clock.nowEpochMillis() % 10000L}"
+          platform.workScheduler.enqueueUnique(
+            EkamWorkRequest(
+              uniqueName = id,
+              taskType = "LabTelemetrySync",
+              payload = mapOf("source" to "lab"),
+            ),
+          )
+        }
+      }
+      on<LabContract.Intent.TriggerStrictModeCheck> {
+        val warnings = StrictModeValidator(
+          enabled = true, clock = platform.clock,
+        ).inspectState("StrictModeDemo", StrictModeDemoState())
+        val message = warnings.firstOrNull()?.let { "${it.message}\nFix: ${it.fixHint}" }
+          ?: "No violations detected"
+        reduce { copy(lastStrictModeWarning = message) }
+        effect(LabContract.Effect.ShowMessage("StrictMode caught mutable ArrayList in state!"))
+      }
+      on<LabContract.Intent.StrictModeDetected> { intent ->
+        reduce { copy(lastStrictModeWarning = intent.message) }
+      }
+      on<LabContract.Intent.AiStateChanged> { intent ->
+        reduce { copy(aiState = intent.aiState) }
+      }
+      on<LabContract.Intent.ClassifyInputChanged> { intent ->
+        reduce { copy(classifyInput = intent.text) }
       }
     }.also { parent ->
       parent.connectChildStore(
