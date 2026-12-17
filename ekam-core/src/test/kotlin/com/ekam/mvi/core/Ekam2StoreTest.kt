@@ -960,7 +960,7 @@ class EkamStoreTest {
             mapStateToParentIntent = { null },
             mapEffectToParentIntent = { null },
           )
-        }.getOrNull()
+        }
       }
       val close = async(kotlinx.coroutines.Dispatchers.Default) {
         start.await()
