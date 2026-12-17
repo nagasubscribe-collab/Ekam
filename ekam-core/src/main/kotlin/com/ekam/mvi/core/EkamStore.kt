@@ -813,7 +813,7 @@ internal open class LegacyEkamStore<S : EkamState, I : EkamIntent, C : EkamComma
    * shutdown responsibility to the connection; [ChildStoreOwnership.BORROWED] only detaches.
    */
   fun <CS : EkamState, CI : EkamIntent, CC : EkamCommand, CE : EkamEffect> connectChildStore(
-    child: EkamStore<CS, CI, CC, CE>,
+    child: LegacyEkamStore<CS, CI, CC, CE>,
     ownership: ChildStoreOwnership,
     mapStateToParentIntent: (CS) -> I?,
     mapEffectToParentIntent: (CE) -> I?,

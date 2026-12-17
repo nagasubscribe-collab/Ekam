@@ -98,7 +98,7 @@ class SimpleStoreBuilder<S : EkamState, I : EkamIntent, E : EkamEffect> {
  * @param block DSL block registering intent handlers via [SimpleStoreBuilder.on].
  * @return A configured [EkamStore] ready to collect in Compose or compose via [EkamStore.connectChildStore].
  */
-fun <S : EkamState, I : EkamIntent, E : EkamEffect> legacyLegacyEkamStore(
+internal fun <S : EkamState, I : EkamIntent, E : EkamEffect> legacyEkamStore(
   name: String,
   initialState: S,
   scope: CoroutineScope,

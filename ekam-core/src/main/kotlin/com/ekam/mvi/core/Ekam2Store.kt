@@ -318,7 +318,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
           break
         }
         publishTask(task, TaskLifecycleOutcome.RETRIED, attempt)
-        delay(retry.computeDelayMs(baseDelay))
+        delay(requireNotNull(retry).computeDelayMs(baseDelay))
         baseDelay = (baseDelay.toDouble() * retry.backoffMultiplier)
           .coerceAtMost(retry.maxDelayMs.toDouble()).toLong()
         attempt++
