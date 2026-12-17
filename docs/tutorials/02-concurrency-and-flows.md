@@ -1,6 +1,6 @@
-# Tutorial 2: Flows, Concurrency & Child Stores in Ekam 2.0
+# Tutorial 2: Flows, Concurrency & Child Stores in Ekam 1.0
 
-Ekam 2.0 keeps one serialized transition loop while allowing typed asynchronous tasks and external event streams around it.
+Ekam 1.0 keeps one serialized transition loop while allowing typed asynchronous tasks and external event streams around it.
 
 ## 1. Choose a task policy
 
