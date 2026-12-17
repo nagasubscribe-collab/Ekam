@@ -699,7 +699,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     storeJob.cancelAndJoin()
     connections.forEach { it.closeAndJoin() }
     persistenceWorkerJob?.join()
-    observerWorkerJob.join()
+    observerWorkerJob?.join()
     synchronized(childConnectionsLock) {
       closingChildConnections.removeAll(connections.toSet())
     }
