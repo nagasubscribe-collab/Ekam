@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -59,6 +60,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   private val queue = Channel<QueuedIntent<I>>(config.intentBufferCapacity)
   private val effectQueue = Channel<E>(config.effectBufferCapacity)
   private val eventQueue = Channel<StoreEvent>(config.eventBufferCapacity)
+  private val storeId = UUID.randomUUID().toString()
   private val closed = AtomicBoolean(false)
   private val onCloseInvoked = AtomicBoolean(false)
   private val mutableDroppedEventCount = MutableStateFlow(0L)
@@ -104,7 +106,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   private val observers: List<StoreObserver> = runtime.observers
 
   init {
-    notifyObservers { it.onStoreCreated(name, initialState) }
+    notifyObservers { it.onStoreCreated(name, storeId, initialState) }
     scope.launch {
       try {
         for (queued in queue) {
@@ -147,7 +149,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
       }
       closeChannels()
       if (onCloseInvoked.compareAndSet(false, true)) {
-        notifyObservers { it.onStoreClosed(name) }
+        notifyObservers { it.onStoreClosed(name, storeId) }
         try {
           onClose?.invoke()
         } catch (_: Exception) {
@@ -220,7 +222,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
       }
       mostSpecific.single().value
     }
-    notifyObservers { it.onIntentReceived(name, intent) }
+    notifyObservers { it.onIntentReceived(name, storeId, intent) }
     val previousState = mutableState.value
     val reducerStartedAtNanos = System.nanoTime()
     val transition = TransitionScope<S, I, E>(previousState) {
@@ -242,6 +244,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
       commands = transition.tasks.map { "${it.typeName}[${it.concurrencyPolicy.name}]" },
       effects = transition.effects.map { it.toString() },
       reducerDurationMicros = reducerDurationMicros,
+      storeId = storeId,
     )
     notifyObservers { it.onTransition(trace) }
     if (transition.currentState != previousState) {
@@ -487,6 +490,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
           outcome = policyOutcome,
           commandId = task.id,
           attempt = attempt,
+          storeId = storeId,
         ),
       )
     }
