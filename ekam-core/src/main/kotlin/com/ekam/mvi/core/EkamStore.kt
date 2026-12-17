@@ -71,10 +71,6 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   private val sequentialWorkers = ConcurrentHashMap<String, Job>()
   private val taskIdSequence = AtomicLong(0L)
   private val mutableState = MutableStateFlow(initialState)
-  // Synchronous handlers always operate on the live head; time travel only changes the UI-facing projection.
-  private var liveHeadState: S = initialState
-  private val mutableIsTimeTraveling = MutableStateFlow(false)
-  private val mutableTimeTravelCursor = MutableStateFlow<Int?>(null)
   private val stateLock = Any()
   private val childConnectionsLock = Any()
   private val childConnectionAttached = AtomicBoolean(false)
@@ -105,44 +101,10 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   /** Number of one-shot effects dropped because the bounded effect queue was full or closed. */
   val droppedEffectCount: StateFlow<Long> = mutableDroppedEffectCount.asStateFlow()
 
-  /** Whether the UI-facing state currently displays a historical snapshot. */
-  val isTimeTraveling: StateFlow<Boolean> = mutableIsTimeTraveling.asStateFlow()
-
-  /** Selected historical trace index, or null while displaying live state. */
-  val activeCursorIndex: StateFlow<Int?> = mutableTimeTravelCursor.asStateFlow()
-
-  /** Inspector timeline, available only when [EkamStoreConfig.enableInspector] is enabled. */
-  val timeTravelObserver: TimeTravelObserver? =
-    if (config.enableInspector) TimeTravelObserver(name).also {
-      it.recordInitial(initialState, runtime.clock.nowEpochMillis())
-    } else null
-
-  private val strictModeValidator: StrictModeValidator? =
-    if (config.enableStrictMode) StrictModeValidator(
-      enabled = true,
-      clock = runtime.clock,
-      onWarning = { warning -> notifyObservers { it.onStrictModeWarning(warning) } },
-    ) else null
-
-  private val observers: List<StoreObserver> = buildList {
-    addAll(runtime.observers)
-    timeTravelObserver?.let(::add)
-    strictModeValidator?.let(::add)
-  }.distinct()
-
-  private val inspectorHandle: InspectableStoreHandle? = timeTravelObserver?.let { observer ->
-    InspectableStoreHandle(
-      storeName = name,
-      observer = observer,
-      isTimeTraveling = isTimeTraveling,
-      activeCursorIndex = activeCursorIndex,
-      timeTravelTo = ::timeTravelTo,
-      resumeLive = ::resumeLive,
-    )
-  }
+  private val observers: List<StoreObserver> = runtime.observers
 
   init {
-    inspectorHandle?.let(EkamInspectorRegistry::register)
+    notifyObservers { it.onStoreCreated(name, initialState) }
     scope.launch {
       try {
         for (queued in queue) {
@@ -182,7 +144,9 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
           }
         }
         children.forEach(EkamChildConnection::close)
-        inspectorHandle?.let(EkamInspectorRegistry::unregister)
+      }
+      if (onCloseInvoked.compareAndSet(false, true)) {
+        notifyObservers { it.onStoreClosed(name) }
       }
       closeChannels()
       if (onCloseInvoked.compareAndSet(false, true)) {
@@ -239,7 +203,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
             intentType = intent.javaClass.simpleName,
           ),
         )
-        if (config.enableStrictMode) {
+        if (config.failOnUnhandledIntent) {
           throw IllegalArgumentException("No Ekam 1.0 handler registered for intent '" + intent.javaClass.name + "'.")
         }
         return
@@ -268,8 +232,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     }
     val reducerDurationMicros = (System.nanoTime() - reducerStartedAtNanos) / 1_000L
     val nextSequence = transitionSequence.incrementAndGet()
-    liveHeadState = transition.currentState
-    if (!mutableIsTimeTraveling.value) mutableState.value = transition.currentState
+    mutableState.value = transition.currentState
     val trace = TraceEntry(
       index = nextSequence.toInt(),
       storeName = name,
@@ -557,32 +520,6 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     }
   }
 
-  /**
-   * Displays a recorded immutable state snapshot without replaying reducers or side effects.
-   * New live intents continue to update the hidden live head until [resumeLive] is called.
-   */
-  fun timeTravelTo(traceIndex: Int): Boolean {
-    synchronized(stateLock) {
-      val entry = timeTravelObserver?.entries?.value?.firstOrNull { it.index == traceIndex } ?: return false
-      @Suppress("UNCHECKED_CAST")
-      val snapshot = entry.stateSnapshot as S
-      mutableIsTimeTraveling.value = true
-      mutableTimeTravelCursor.value = traceIndex
-      mutableState.value = snapshot
-      return true
-    }
-  }
-
-  /** Restores the latest live state after historical inspection. */
-  fun resumeLive() {
-    synchronized(stateLock) {
-      if (!mutableIsTimeTraveling.value) return
-      mutableIsTimeTraveling.value = false
-      mutableTimeTravelCursor.value = null
-      mutableState.value = liveHeadState
-    }
-  }
-
   private fun closeChannels() {
     queue.close()
     effectQueue.close()
@@ -676,7 +613,6 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
       }
     }
     children.forEach(EkamChildConnection::close)
-    inspectorHandle?.let(EkamInspectorRegistry::unregister)
     storeJob.cancel()
     closeChannels()
   }
