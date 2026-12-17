@@ -134,7 +134,7 @@ interface StoreObserver {
   fun onCommandEvent(event: CommandTraceEvent) {}
 
   /** Called when an [EkamCommand] fails with an unhandled [throwable] after exhausting retries. */
-  fun onUnhandledError(storeName: String, command: EkamCommand, throwable: Throwable) {}
+  internal fun onUnhandledError(storeName: String, command: EkamCommand, throwable: Throwable) {}
 
   /** Called when a 2.0 async task terminates after exhausting its retry policy. */
   fun onTaskFailure(storeName: String, taskId: String, taskType: String, throwable: Throwable) {}
