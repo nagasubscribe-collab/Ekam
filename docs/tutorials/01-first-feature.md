@@ -1,327 +1,117 @@
-# Tutorial 1: Build Your First Feature
+# Tutorial 1: Build Your First Ekam 2.0 Feature
 
-In this tutorial you will build a complete **Task Search & Quick-Add** feature using both Ekam tiers:
-- **Part A**: A 12-line **Tier 1** filter store (`ekamStore { }`)
-- **Part B**: A full **Tier 2** production feature using Ekam's canonical **3-file layout** (`TasksContract.kt`, `TasksStore.kt`, `TasksScreen.kt`)
+Build a small task-list feature using the canonical 2.0 store. The same DSL handles synchronous state changes, UI effects, and asynchronous repository work.
 
----
-
-## Part A: Tier 1 Lightweight Store (`ekamStore { }`)
-
-When a screen or child widget only manages local state (chips, sort order, form steps) with no complex async commands, use `ekamStore`:
+## 1. Define immutable contracts
 
 ```kotlin
-package com.myapp.feature.tasks
+data class Task(val id: String, val title: String, val done: Boolean = false)
 
-import com.ekam.mvi.core.*
-import kotlinx.coroutines.CoroutineScope
-
-enum class TaskFilter { All, Active, Done }
-
-data class FilterState(
-  val selected: TaskFilter = TaskFilter.All,
+data class TasksState(
+  val tasks: List<Task> = emptyList(),
+  val draft: String = "",
+  val isLoading: Boolean = false,
 ) : EkamState
 
-sealed interface FilterIntent : EkamIntent {
-  data class Select(val filter: TaskFilter) : FilterIntent
+sealed interface TasksIntent : EkamIntent {
+  data class DraftChanged(val value: String) : TasksIntent
+  data object AddClicked : TasksIntent
+  data object Load : TasksIntent
+  data class Loaded(val tasks: List<Task>) : TasksIntent
+  data class Added(val task: Task) : TasksIntent
 }
 
-fun createTaskFilterStore(scope: CoroutineScope) =
-  ekamStore<FilterState, FilterIntent, NoEffect>(
-    name = "TaskFilterStore",
-    initialState = FilterState(),
+sealed interface TasksEffect : EkamEffect {
+  data class ShowMessage(val text: String) : TasksEffect
+}
+```
+
+## 2. Implement the store
+
+```kotlin
+fun createTasksStore(
+  scope: CoroutineScope,
+  repository: TasksRepository,
+): EkamStore<TasksState, TasksIntent, TasksEffect> =
+  ekamStore(
+    name = "TasksStore",
+    initialState = TasksState(),
     scope = scope,
   ) {
-    on<FilterIntent.Select> { intent ->
-      reduce { copy(selected = intent.filter) }
-    }
-  }
-```
-
-> **Tip:** Need a one-shot toast or haptic from `ekamStore`? Pass a real `Effect` type instead of `NoEffect` and call `emitEffect(MyEffect.HapticTick)` inside `on<...>`.
-
----
-
-## Part B: Tier 2 Full Production Feature (The 3-File Rule)
-
-For screens with network calls, retries, concurrency rules, analytics, and process-death recovery, organize every feature into **3 predictable files**:
-
-```text
-feature/tasks/src/main/kotlin/com/myapp/feature/tasks/
-├── TasksContract.kt   # Immutable State, Intents, Commands, Effects, StateSaver
-├── TasksStore.kt      # Pure Reducer, EffectHandler, EkamViewModel
-└── TasksScreen.kt     # Stateless Jetpack Compose UI + Modifier.testTag(...)
-```
-
-### File 1: `TasksContract.kt`
-
-Define all contracts in one sealed namespace so humans and AI assistants can understand the entire feature in a single glance:
-
-```kotlin
-package com.myapp.feature.tasks
-
-import com.ekam.mvi.core.*
-import com.ekam.mvi.platform.AnalyticsEvent
-import com.ekam.mvi.platform.TrackableIntent
-
-data class TaskItem(val id: String, val title: String, val completed: Boolean)
-
-object TasksContract {
-  data class State(
-    val query: String = "",
-    val tasks: Loadable<List<TaskItem>> = Loadable.Idle,
-    val isSubmitting: Boolean = false,
-  ) : EkamState
-
-  sealed interface Intent : EkamIntent {
-    data class QueryChanged(val query: String) : Intent
-    data class AddTaskClicked(val title: String) : Intent, TrackableIntent {
-      override fun toAnalyticsEvent() = AnalyticsEvent(
-        name = "task_add_clicked",
-        params = mapOf("length" to title.length),
-      )
-    }
-    // Internal async result intents emitted by EffectHandler
-    data class TasksLoaded(val items: List<TaskItem>) : Intent
-    data class LoadFailed(val error: EkamError) : Intent
-    data class TaskAdded(val item: TaskItem) : Intent
-  }
-
-  sealed interface Command : EkamCommand {
-    data class SearchTasks(val query: String) : Command {
-      override val concurrencyKey = "tasks_search"
-      override val concurrencyPolicy = ConcurrencyPolicy.Latest // Cancel stale typing
-      override val retryPolicy = RetryPolicy(maxAttempts = 2, initialDelayMs = 200L)
+    on<TasksIntent.DraftChanged> { intent ->
+      reduce { copy(draft = intent.value) }
     }
 
-    data class CreateTask(val title: String) : Command {
-      override val concurrencyKey = "tasks_create"
-      override val concurrencyPolicy = ConcurrencyPolicy.Drop // Prevent duplicate taps
-    }
-  }
-
-  sealed interface Effect : EkamEffect {
-    data class ShowSnackbar(val message: String) : Effect
-  }
-
-  /** Survives OS process death without risking TransactionTooLargeException. */
-  object Saver : StateSaver<State> {
-    override fun save(state: State): Map<String, Any?> = mapOf(
-      "query" to state.query,
-    )
-
-    override fun restore(saved: Map<String, Any?>, fallback: State): State =
-      fallback.copy(query = saved["query"] as? String ?: fallback.query)
-  }
-}
-```
-
-### File 2: `TasksStore.kt`
-
-Keep the **Reducer 100% pure and synchronous**, and isolate all I/O inside the **EffectHandler**:
-
-```kotlin
-package com.myapp.feature.tasks
-
-import androidx.lifecycle.SavedStateHandle
-import com.ekam.mvi.android.EkamViewModel
-import com.ekam.mvi.core.*
-import com.ekam.mvi.platform.EkamHttpMethod
-import com.ekam.mvi.platform.EkamHttpRequest
-import com.ekam.mvi.platform.EkamPlatform
-
-class TasksReducer : Reducer<TasksContract.State, TasksContract.Intent, TasksContract.Command, TasksContract.Effect> {
-  override fun reduce(
-    state: TasksContract.State,
-    intent: TasksContract.Intent,
-  ): Transition<TasksContract.State, TasksContract.Command, TasksContract.Effect> = when (intent) {
-    is TasksContract.Intent.QueryChanged -> state.copy(
-      query = intent.query,
-      tasks = state.tasks.toLoading(), // Keeps previous items visible while refreshing!
-    ).withCommand(TasksContract.Command.SearchTasks(intent.query))
-
-    is TasksContract.Intent.TasksLoaded -> state.copy(
-      tasks = Loadable.Success(intent.items),
-    ).noChange()
-
-    is TasksContract.Intent.LoadFailed -> state.copy(
-      tasks = state.tasks.toFailure(intent.error),
-      isSubmitting = false,
-    ).withEffect(TasksContract.Effect.ShowSnackbar(intent.error.message))
-
-    is TasksContract.Intent.AddTaskClicked -> state.copy(
-      isSubmitting = true,
-    ).withCommand(TasksContract.Command.CreateTask(intent.title))
-
-    is TasksContract.Intent.TaskAdded -> {
-      val updated = state.tasks.dataOrNull().orEmpty() + intent.item
-      state.copy(
-        tasks = Loadable.Success(updated),
-        isSubmitting = false,
-      ).withEffect(TasksContract.Effect.ShowSnackbar("Added '${intent.item.title}'"))
-    }
-  }
-}
-
-class TasksEffectHandler(
-  private val platform: EkamPlatform,
-) : EffectHandler<TasksContract.Command, TasksContract.Intent> {
-
-  override suspend fun handle(
-    command: TasksContract.Command,
-    emit: suspend (TasksContract.Intent) -> Unit,
-  ) {
-    when (command) {
-      is TasksContract.Command.SearchTasks -> {
-        val result = platform.httpClient.execute(
-          EkamHttpRequest(url = "https://api.myapp.com/tasks?q=${command.query}"),
-        )
-        when (result) {
-          is EkamResult.Success -> emit(TasksContract.Intent.TasksLoaded(parseTasks(result.value.body)))
-          is EkamResult.Failure -> emit(TasksContract.Intent.LoadFailed(result.error))
+    on<TasksIntent.AddClicked> {
+      val title = state.draft.trim()
+      if (title.isBlank()) {
+        effect(TasksEffect.ShowMessage("Enter a task first"))
+      } else {
+        runAsync(key = "tasks_create", policy = ConcurrencyPolicy.Sequential) {
+          val created = repository.create(title)
+          send(TasksIntent.Added(created))
         }
       }
+    }
 
-      is TasksContract.Command.CreateTask -> {
-        val result = platform.httpClient.execute(
-          EkamHttpRequest(
-            url = "https://api.myapp.com/tasks",
-            method = EkamHttpMethod.POST,
-            body = """{"title":"${command.title}"}""",
-          ),
-        )
-        when (result) {
-          is EkamResult.Success -> emit(
-            TasksContract.Intent.TaskAdded(TaskItem(id = "new", title = command.title, completed = false)),
-          )
-          is EkamResult.Failure -> emit(TasksContract.Intent.LoadFailed(result.error))
+    on<TasksIntent.Added> { result ->
+      reduce { copy(tasks = listOf(result.task) + tasks, draft = "") }
+      effect(TasksEffect.ShowMessage("Task added"))
+    }
+
+    on<TasksIntent.Load> {
+      reduce { copy(isLoading = true) }
+      runAsync(key = "tasks_load", policy = ConcurrencyPolicy.Latest) {
+        send(TasksIntent.Loaded(repository.load()))
+      }
+    }
+
+    on<TasksIntent.Loaded> { result ->
+      reduce { copy(tasks = result.tasks, isLoading = false) }
+    }
+  }
+```
+
+The handler is synchronous. It may read the current immutable state and compose one transition with `reduce` and `effect`. All repository I/O happens in `runAsync`. The task returns a typed result intent with `send`, which re-enters the serialized store actor.
+
+In a real feature, model repository failures as explicit result intents and decide which failures are retryable. Do not retry non-idempotent writes without an idempotency strategy.
+
+## 3. Collect state and effects
+
+In Compose, collect the state as lifecycle-aware UI state:
+
+```kotlin
+@Composable
+fun TasksScreen(store: EkamStore<TasksState, TasksIntent, TasksEffect>) {
+  val state by store.state.collectAsStateWithLifecycle()
+
+  // Keep one lifecycle-aware effect collector for this store.
+  // Effects are single-consumer: multiple collectors compete, they do not receive copies.
+  val lifecycleOwner = LocalLifecycleOwner.current
+  LaunchedEffect(store, lifecycleOwner) {
+    lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+      store.effects.collect { effect ->
+        when (effect) {
+          is TasksEffect.ShowMessage -> showSnackbar(effect.text)
         }
       }
     }
   }
 
-  /** Centralized crash shield: any uncaught exception becomes a safe Intent! */
-  override fun onError(command: TasksContract.Command, throwable: Throwable): TasksContract.Intent =
-    TasksContract.Intent.LoadFailed(
-      EkamError(code = "UNEXPECTED", message = throwable.message ?: "Unexpected error", cause = throwable),
-    )
-
-  private fun parseTasks(json: String): List<TaskItem> = emptyList() // Replace with kotlinx.serialization
-}
-
-class TasksViewModel(
-  platform: EkamPlatform,
-  savedStateHandle: SavedStateHandle,
-) : EkamViewModel<TasksContract.State, TasksContract.Intent, TasksContract.Command, TasksContract.Effect>(
-  storeName = "TasksStore",
-  defaultInitialState = TasksContract.State(),
-  reducer = TasksReducer(),
-  effectHandler = TasksEffectHandler(platform),
-  savedStateHandle = savedStateHandle,
-  stateSaver = TasksContract.Saver,
-  dispatchers = platform.dispatchers,
-  clock = platform.clock,
-  bootstrapCommands = listOf(TasksContract.Command.SearchTasks("")),
-  observers = platform.defaultObservers(),
-)
-```
-
-### File 3: `TasksScreen.kt`
-
-Bind the store in Jetpack Compose with **two one-liners** (`collectState()` and `CollectEffects`) plus `RenderLoadable`:
-
-```kotlin
-package com.myapp.feature.tasks
-
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
-import com.ekam.mvi.android.CollectEffects
-import com.ekam.mvi.android.RenderLoadable
-import com.ekam.mvi.android.collectState
-import com.ekam.mvi.core.EkamStore
-
-@Composable
-fun TasksScreen(
-  store: EkamStore<TasksContract.State, TasksContract.Intent, TasksContract.Command, TasksContract.Effect>,
-) {
-  val state by store.collectState()
-  val snackbarHostState = remember { SnackbarHostState() }
-
-  store.CollectEffects { effect ->
-    when (effect) {
-      is TasksContract.Effect.ShowSnackbar -> snackbarHostState.showSnackbar(effect.message)
-    }
-  }
-
-  Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { padding ->
-    Column(
-      modifier = Modifier
-        .fillMaxSize()
-        .padding(padding)
-        .padding(16.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      OutlinedTextField(
-        value = state.query,
-        onValueChange = { store.dispatch(TasksContract.Intent.QueryChanged(it)) },
-        label = { Text("Search tasks") },
-        modifier = Modifier
-          .fillMaxWidth()
-          .testTag("tasks_search_input"),
-      )
-
-      RenderLoadable(
-        loadable = state.tasks,
-        onLoading = { previous ->
-          LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-          previous?.let { TaskList(it) }
-        },
-        onFailure = { error, _ ->
-          Text("Error: ${error.message}", color = MaterialTheme.colorScheme.error)
-        },
-        onSuccess = { items ->
-          TaskList(items)
-        },
-      )
-    }
-  }
-}
-
-@Composable
-private fun TaskList(items: List<TaskItem>) {
-  LazyColumn(modifier = Modifier.testTag("tasks_list")) {
-    items(items, key = { it.id }) { task ->
-      ListItem(headlineContent = { Text(task.title) })
-    }
-  }
+  // Render from state and dispatch typed intents from UI callbacks.
 }
 ```
 
-### Working with Pagination (`PagedState<T>`)
+The snippet shows the collection boundary; adapt snackbar presentation to the host app's scaffold and state-hoisting conventions. Keep one collector per store for one-shot effects.
 
-For infinite-scroll feeds, replace `Loadable<List<T>>` with Ekam's built-in `PagedState<T>` and pair it with `ConcurrencyPolicy.Drop` on `LoadNextPage`:
+## 4. Close with the owner
 
-```kotlin
-// In State:
-val feed: PagedState<CoffeeBean> = PagedState()
+A ViewModel or feature owner should close the store when its lifecycle ends. Use `closeAndJoin()` when deterministic cleanup of tasks and owned child stores is required. Do not close stores from a composable body or recomposition callback.
 
-// In Reducer:
-is Intent.LoadMore -> if (state.feed.canLoadMore) {
-  state.copy(feed = state.feed.beginAppend())
-    .withCommand(Command.FetchPage(cursor = state.feed.nextCursor))
-} else {
-  state.noChange()
-}
+## Key rules
 
-is Intent.PageAppended -> state.copy(
-  feed = state.feed.onAppendLoaded(intent.items, intent.nextCursor),
-).noChange()
-```
-
-Next up: **[Tutorial 2: Flows, Concurrency & Child Stores](02-concurrency-and-flows.md)**.
+- State is immutable; state updates happen only through `reduce`.
+- I/O and suspension stay inside `runAsync`.
+- Every async result returns as a typed intent.
+- Effects are transient, bounded, and single-consumer.
+- The public store type is `EkamStore<State, Intent, Effect>`; there is no command generic.

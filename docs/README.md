@@ -1,4 +1,6 @@
-# Ekam MVI 1.0 Documentation
+# Ekam MVI Documentation
+
+> The legacy pages below still contain some 1.0 material. For the canonical 2.0 API and current migration status, start with the [Ekam 2.0 guide](ekam-2.0.md) and [production acceptance matrix](architecture/EKAM_2_0_ACCEPTANCE_MATRIX.md).
 
 Welcome to the official documentation for **Ekam MVI 1.0** — a modular, Kotlin-Flows-powered, **LLM-first** Android MVI framework built for Jetpack Compose.
 
