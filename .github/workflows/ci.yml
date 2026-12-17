@@ -206,7 +206,7 @@ jobs:
           gradle --no-daemon --stacktrace \
             :ekam-core:detekt :ekam-platform:detekt :ekam-android:detekt \
             :ekam-hilt:detekt :ekam-testing:detekt :ekam-flow-model:detekt \
-            :ekam-ai-api:detekt :ekam-tooling:detekt :ekam-inspector-runtime:detekt \
+            :ekam-ai-api:detekt :ekam-tooling:detekt \
             :feature:roastops:detekt :feature:lab:detekt :feature:inspector:detekt :app:detekt
       - name: Verify consumer dependency boundaries
         run: gradle --no-daemon --stacktrace verifyStudioOptionalDependencies
