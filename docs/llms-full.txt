@@ -6,7 +6,7 @@
 
 Ekam 1.0 uses one progressive authoring model:
 - Public store type: EkamStore<S, I, E> — state, intent, effect; exactly three generic parameters.
-- Factory: ekamStore<S, I, E>(name, initialState, scope, ...).
+- Factory: effect-enabled `ekamStore<S, I, E>(...)`; effect-free `ekamStore<S, I>(...)` returns `EkamStore<S, I, Nothing>` and requires no public no-effect marker.
 - Synchronous intent handlers: on<Intent> { ... }.
 - State updates: reduce { copy(...) }.
 - One-shot UI events: effect(value).
