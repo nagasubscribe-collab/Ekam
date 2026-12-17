@@ -933,4 +933,51 @@ class EkamStoreTest {
   }
 
 
+
+  @Test
+  fun `parent close racing child attachment never leaks an owned child`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    repeat(12) { index ->
+      val child = ekamStore<CounterState, CounterIntent, CounterEffect>(
+        name = "racing-child-$index",
+        initialState = CounterState(),
+        scope = this,
+        runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+      ) { }
+      val parent = ekamStore<CounterState, CounterIntent, CounterEffect>(
+        name = "racing-parent-$index",
+        initialState = CounterState(),
+        scope = this,
+        runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+      ) { }
+      val start = CompletableDeferred<Unit>()
+      val attach = async(kotlinx.coroutines.Dispatchers.Default) {
+        start.await()
+        runCatching {
+          parent.connectChildStore(
+            child = child,
+            ownership = ChildStoreOwnership.OWNED,
+            mapStateToParentIntent = { null },
+            mapEffectToParentIntent = { null },
+          )
+        }.getOrNull()
+      }
+      val close = async(kotlinx.coroutines.Dispatchers.Default) {
+        start.await()
+        parent.close()
+      }
+
+      start.complete(Unit)
+      attach.await()
+      close.await()
+      parent.closeAndJoin()
+      child.closeAndJoin()
+
+      assertFalse(parent.lifecycleJob.isActive)
+      assertFalse(child.lifecycleJob.isActive)
+      assertFalse(child.childConnectionAttached.get())
+    }
+  }
+
+
 }

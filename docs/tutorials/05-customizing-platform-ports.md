@@ -407,18 +407,18 @@ Every remaining port follows the exact same clean pattern:
 
 ## 8. Writing Your Own Cross-Cutting `StoreObserver`
 
-Want to add custom telemetry (e.g., slow-reducer alerts to Slack/Datadog or audit trails) across **every** store in your app without touching reducers? Implement `StoreObserver`:
+Want to add custom telemetry (e.g., slow-transition alerts to Slack/Datadog or audit trails) across **every** store in your app without touching reducers? Implement `StoreObserver`:
 
 ```kotlin
-class SlowReducerAlertObserver(
+class SlowTransitionAlertObserver(
   private val logger: EkamLogger,
   private val thresholdMicros: Long = 8_000L, // 8ms (half a 60fps frame)
 ) : StoreObserver {
   override fun onTransition(entry: TraceEntry) {
     if (entry.reducerDurationMicros > thresholdMicros) {
       logger.w(
-        tag = "SlowReducer",
-        message = "${entry.storeName} took ${entry.reducerDurationMicros}µs on ${entry.intentSummary}",
+        tag = "SlowTransition",
+        message = "Transition in ${entry.storeName} took ${entry.reducerDurationMicros}µs on ${entry.intentSummary}",
       )
     }
   }

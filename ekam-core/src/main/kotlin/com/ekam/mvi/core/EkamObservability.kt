@@ -6,31 +6,31 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /**
- * Lifecycle outcome recorded for an [EkamCommand] executed by [EkamStore].
+ * Lifecycle outcome recorded for an asynchronous task executed by [EkamStore].
  */
 enum class CommandOutcome {
-  /** Command was handed to the concurrency scheduler. */
+  /** Task was handed to the concurrency scheduler. */
   Scheduled,
 
-  /** Command entered [EffectHandler.handle] for an attempt. */
+  /** Task work began for an attempt. */
   Started,
 
-  /** Command completed normally inside [EffectHandler.handle]. */
+  /** Task work completed normally. */
   Executed,
 
   /** Command was cancelled for a reason other than Latest supersession. */
   Cancelled,
 
-  /** In-flight command was cancelled because a newer [ConcurrencyPolicy.Latest] command arrived on the same key. */
+  /** In-flight task was cancelled because newer [ConcurrencyPolicy.Latest] work arrived on the same key. */
   CancelledByLatest,
 
-  /** Incoming command was ignored because a [ConcurrencyPolicy.Drop] command was already active on the same key. */
+  /** Incoming task was ignored because [ConcurrencyPolicy.Drop] work was already active on the same key. */
   DroppedWhileBusy,
 
-  /** Command failed on an intermediate attempt and was scheduled for backoff retry via [RetryPolicy]. */
+  /** Task failed on an intermediate attempt and was scheduled for backoff retry via [RetryPolicy]. */
   Retried,
 
-  /** Command terminated with an uncaught exception after exhausting any configured retries. */
+  /** Task terminated with an uncaught exception after exhausting any configured retries. */
   Failed,
 }
 
@@ -48,7 +48,7 @@ data class StateDiffField(
 )
 
 /**
- * Immutable audit record emitted after every [Reducer.reduce] execution inside [EkamStore].
+ * Immutable audit record emitted after every committed synchronous intent transition inside [EkamStore].
  *
  * @property index Monotonically increasing transition sequence number within [TimeTravelObserver].
  * @property storeName Name of the [EkamStore] that produced this transition.
@@ -57,9 +57,9 @@ data class StateDiffField(
  * @property stateSnapshot Exact immutable [EkamState] snapshot captured for time-travel restoration.
  * @property stateSummary String representation of [stateSnapshot].
  * @property diffs Field-by-field differences relative to the prior state.
- * @property commands Summary labels of commands scheduled by this transition.
+ * @property commands Summary labels of asynchronous tasks scheduled by this transition (legacy property name).
  * @property effects Summary labels of one-shot effects emitted by this transition.
- * @property reducerDurationMicros Pure synchronous execution time of [Reducer.reduce] in microseconds.
+ * @property reducerDurationMicros Synchronous handler execution time in microseconds (legacy property name).
  */
 data class TraceEntry(
   val index: Int,
@@ -75,13 +75,13 @@ data class TraceEntry(
 )
 
 /**
- * Telemetry event describing a command scheduling, cancellation, drop, retry, or completion event.
+ * Telemetry event describing an asynchronous task scheduling, cancellation, drop, retry, or completion event.
  *
  * @property storeName Originating [EkamStore.name].
  * @property timestampMs Epoch timestamp in milliseconds.
- * @property commandName Simple class name of the [EkamCommand].
+ * @property commandName Task type label (legacy property name).
  * @property policy [ConcurrencyPolicy] governing this command.
- * @property key [EkamCommand.concurrencyKey] lane identifier.
+ * @property key Task concurrency lane identifier.
  * @property outcome Observed [CommandOutcome].
  * @property detail Optional diagnostic context (e.g., retry delay or error message).
  */
@@ -119,21 +119,21 @@ data class StrictModeWarning(
 
 /**
  * Read-only observer hook for cross-cutting concerns (Time-Travel, Analytics, Crash Breadcrumbs,
- * Performance Tracing, StrictMode validation) without polluting pure [Reducer]s.
+ * Performance Tracing, StrictMode validation) without polluting synchronous intent handlers.
  *
  * All callbacks default to no-ops so observers only implement the events they care about.
  */
 interface StoreObserver {
-  /** Called immediately before an [intent] enters [Reducer.reduce]. */
+  /** Called immediately before an [intent] enters its matching synchronous DSL handler. */
   fun onIntentReceived(storeName: String, intent: EkamIntent) {}
 
-  /** Called after [Reducer.reduce] commits a new state snapshot and builds its [TraceEntry]. */
+  /** Called after the synchronous handler commits a new state snapshot and builds its [TraceEntry]. */
   fun onTransition(entry: TraceEntry) {}
 
-  /** Called whenever a command is scheduled, executed, cancelled, dropped, retried, or fails. */
+  /** Called whenever asynchronous task work is scheduled, executed, cancelled, dropped, retried, or fails. */
   fun onCommandEvent(event: CommandTraceEvent) {}
 
-  /** Called when an [EkamCommand] fails with an unhandled [throwable] after exhausting retries. */
+  /** Called when asynchronous task work fails with an unhandled [throwable] after exhausting retries. */
 
   /** Called when a 2.0 async task terminates after exhausting its retry policy. */
   fun onTaskFailure(storeName: String, taskId: String, taskType: String, throwable: Throwable) {}

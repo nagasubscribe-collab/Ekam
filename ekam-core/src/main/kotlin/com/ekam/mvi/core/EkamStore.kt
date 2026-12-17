@@ -71,7 +71,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   private val sequentialWorkers = ConcurrentHashMap<String, Job>()
   private val taskIdSequence = AtomicLong(0L)
   private val mutableState = MutableStateFlow(initialState)
-  // Reducers always operate on the live head; time travel only changes the UI-facing projection.
+  // Synchronous handlers always operate on the live head; time travel only changes the UI-facing projection.
   private var liveHeadState: S = initialState
   private val mutableIsTimeTraveling = MutableStateFlow(false)
   private val mutableTimeTravelCursor = MutableStateFlow<Int?>(null)

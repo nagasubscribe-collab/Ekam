@@ -1,0 +1,42 @@
+package com.ekam.consumer
+
+import com.ekam.mvi.core.ConcurrencyPolicy
+import com.ekam.mvi.core.EkamEffect
+import com.ekam.mvi.core.EkamIntent
+import com.ekam.mvi.core.EkamState
+import com.ekam.mvi.core.EkamStore
+import com.ekam.mvi.core.ekamStore
+import kotlinx.coroutines.CoroutineScope
+
+data class CounterState(val count: Int = 0) : EkamState
+
+sealed interface CounterIntent : EkamIntent {
+  data object Increment : CounterIntent
+  data class Refreshed(val count: Int) : CounterIntent
+}
+
+sealed interface CounterEffect : EkamEffect {
+  data object ReachedLimit : CounterEffect
+}
+
+/** Compiles only against the Maven-published BOM and core artifact, not repository project dependencies. */
+fun createExternalConsumerStore(scope: CoroutineScope): EkamStore<CounterState, CounterIntent, CounterEffect> =
+  ekamStore(
+    name = "external-consumer",
+    initialState = CounterState(),
+    scope = scope,
+  ) {
+    on<CounterIntent.Increment> {
+      reduce { copy(count = count + 1) }
+      if (state.count == 10) effect(CounterEffect.ReachedLimit)
+    }
+    on<CounterIntent.Refreshed> { result ->
+      reduce { copy(count = result.count) }
+    }
+    on<CounterIntent.Refreshed> {
+      val nextCount = state.count + 1
+      runAsync(key = "refresh", policy = ConcurrencyPolicy.Latest) {
+        send(CounterIntent.Refreshed(nextCount))
+      }
+    }
+  }

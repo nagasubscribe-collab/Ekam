@@ -52,10 +52,10 @@ internal object EkamRuntimeConfig {
 interface EkamState
 
 /**
- * Marker contract for inputs fed into an [EkamStore]'s [Reducer].
+ * Marker contract for inputs handled by an [EkamStore]'s matching `on<Intent>` DSL handler.
  *
- * Intents represent both external user interactions (e.g., `SearchQueryChanged`, `SubmitClicked`)
- * and internal asynchronous result events emitted back by an [EffectHandler] or [EventSource].
+ * Intents represent external user interactions (e.g., `SearchQueryChanged`, `SubmitClicked`)
+ * and typed results sent back by asynchronous `runAsync` tasks or [EventSource] streams.
  */
 interface EkamIntent
 
@@ -73,22 +73,22 @@ interface EkamIntent
 interface EkamEffect
 
 /**
- * Declarative concurrency scheduling strategy applied per [EkamCommand.concurrencyKey] inside
+ * Declarative concurrency scheduling strategy applied to `runAsync` tasks sharing a key inside
  * [EkamStore].
  *
  * Eliminates manual `Job?` cancellation variables and `AtomicBoolean` double-tap locks.
  */
 enum class ConcurrencyPolicy {
   /**
-   * Cancels the active coroutine for the same key and starts the newest command.
-   * Cancellation propagates through the EffectHandler coroutine; underlying I/O is stopped only
+   * Cancels active work for the same key and starts the newest task.
+   * Cancellation propagates through the task coroutine; underlying I/O is stopped only
    * when its client or adapter cooperates with coroutine cancellation.
    */
   Latest,
 
   /**
-   * Queues commands sharing the same key in the order their transitions are processed and runs
-   * them one at a time (FIFO). Closing the store cancels the worker and discards queued commands.
+   * Queues tasks sharing the same key in the order their transitions are processed and runs
+   * them one at a time (FIFO). Closing the store cancels the worker and discards queued tasks.
    */
   Sequential,
 
@@ -100,9 +100,9 @@ enum class ConcurrencyPolicy {
 }
 
 /**
- * Declarative exponential-backoff retry configuration attached to an [EkamCommand].
+ * Declarative exponential-backoff retry configuration attached to a `runAsync` task.
  *
- * When [EffectHandler.handle] throws a non-cancellation exception, [EkamStore] automatically retries
+ * When task work throws a non-cancellation exception, [EkamStore] automatically retries
  * up to [maxAttempts] times using [initialDelayMs] multiplied by [backoffMultiplier] (capped at
  * [maxDelayMs] with optional [jitterFactor]) on each retry, provided [shouldRetry] returns `true`.
  *
@@ -112,7 +112,7 @@ enum class ConcurrencyPolicy {
  *
  * Migration note: applications that previously retried transport exceptions by default must
  * now provide a custom predicate (for example, retrying selected `IOException` or timeout types).
- * Keep the predicate narrow so non-idempotent commands are not repeated accidentally.
+ * Keep the predicate narrow so non-idempotent tasks are not repeated accidentally.
  *
  * @property maxAttempts Total execution attempts including the initial attempt (must be `>= 1`).
  * @property initialDelayMs Delay in milliseconds before the first retry (must be `>= 0`).

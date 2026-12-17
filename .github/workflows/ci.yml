@@ -72,6 +72,12 @@ jobs:
           grep -q '<artifactId>ekam-hilt</artifactId>' ekam-bom/build/publications/mavenBom/pom-default.xml
           grep -q 'ekam = "2.0.0"' gradle/libs.versions.toml
           grep -q 'ekam-hilt = { group = "com.ekam.mvi", name = "ekam-hilt", version.ref = "ekam" }' gradle/libs.versions.toml
+      - name: Publish core and BOM to local Maven for external-consumer verification
+        run: |
+          gradle --no-daemon --stacktrace -Pekam.publish.version=2.0.0 \
+            :ekam-core:publishToMavenLocal :ekam-bom:publishToMavenLocal
+      - name: Compile independent consumer against published 2.0 artifacts
+        run: gradle --no-daemon --stacktrace -p verification/consumer-smoke clean build
       - name: Upload Android test reports
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
