@@ -332,7 +332,7 @@ data class ToolingEnvelope(
       ),
       cons = listOf(
         "The approved direction still requires compile-tested signatures and a complete runtime acceptance matrix.",
-        "Samples and documentation must migrate to the implemented 2.0 API, not illustrative placeholders.",
+        "Samples and documentation must migrate to the implemented 1.0 API, not illustrative placeholders.",
       ),
       alternativesRejected = "Separate simple/advanced APIs; public command generic; suspending reducers; sealed public event root; mutable global runtime configuration; Android types in core.",
       contractSnippet = """// Approved architecture direction (illustrative, not a finalized API)
