@@ -3,7 +3,7 @@
 This matrix is the release gate for the 2.0 redesign. A check is complete only when the implementation exists on the candidate revision and deterministic tests plus consumer builds pass on that exact commit.
 
 **Candidate branch:** `feat/ekam-2.0`  
-**Current candidate:** `2bf638235ae3eff3841878da509df1e1f0837fde`  
+**Current candidate:** `ee386ad4614e1736a8e9c2eff73016fd32fbfea7`  
 **PR:** [#58](https://github.com/nagasubscribe-collab/Ekam/pull/58) (draft; not approved for merge or release)
 
 ## Core runtime
@@ -20,7 +20,7 @@ This matrix is the release gate for the 2.0 redesign. A check is complete only w
 | Persistence and close hooks | Restore ordering, persistence failure and deterministic shutdown tests | Implemented; lifecycle stress review pending |
 | Bounded effects and runtime events | Overflow tests, observable counters and documented single-consumer semantics | Implemented; overflow counters and contract documented |
 | Observer callbacks | Observer isolation and callback contract tests | Implemented; platform adapter migration was fixed in `2bf6382`; latest CI pending |
-| Hilt runtime/observer wiring | Hilt component test proving injected `EkamRuntime` receives platform dispatchers, clock and observer set | Pending; Hilt currently contributes observers but does not yet provide the canonical runtime |
+| Hilt runtime/observer wiring | Hilt component test proving injected `EkamRuntime` receives platform dispatchers, clock and observer set | Implemented; duplicate runtime provider removed and Hilt component test passed on current candidate |
 | Inspector, time travel and strict mode | Registration, historical/live-head separation and warning tests | Implemented in core; latest candidate verification pending |
 | Platform-neutral core | Dependency graph and architecture boundary checks | Architecture-boundary and core jobs passed on prior candidate |
 
@@ -29,9 +29,9 @@ This matrix is the release gate for the 2.0 redesign. A check is complete only w
 | Area | Acceptance evidence | Current assessment |
 |---|---|---|
 | Android ViewModel and SavedState integration | Android module tests against canonical store | Migrated; verify on current candidate |
-| Showcase stores and child composition | Showcase builds/tests against canonical store | Mostly migrated; latest CI had a platform compilation blocker now fixed |
-| Todo sample and repository boundary | Standalone sample unit tests and APK build | Migrated; latest CI was blocked by the platform adapter compile error |
-| Lab and RoastOps | Direct 2.0 DSL with no feature-local legacy reducer/handler adapters | Migration adapters remain; cleanup required |
+| Showcase stores and child composition | Showcase builds/tests against canonical store | Migrated; Showcase feature/app job passed on current candidate |
+| Todo sample and repository boundary | Standalone sample unit tests and APK build | Migrated; standalone sample tests and APK build passed on current candidate |
+| Lab and RoastOps | Direct 2.0 DSL with no feature-local legacy reducer/handler adapters | Directly migrated to the canonical 2.0 DSL; source audit found no feature-local legacy reducer/handler adapters |
 | Legacy authoring implementation | No old command/reducer/handler authoring surface in consumer API | Core legacy types internalized; search all modules and inspect public API dump |
 | Source layout | Canonical implementation in `EkamStore.kt`; legacy implementation isolated | Done |
 
@@ -40,7 +40,7 @@ This matrix is the release gate for the 2.0 redesign. A check is complete only w
 | Area | Acceptance evidence | Current assessment |
 |---|---|---|
 | README and quick start | All snippets compile against the 2.0 source branch | README rewritten for 2.0; compile-check every snippet |
-| Beginner concepts and tutorials | End-to-end learning path with no stale 1.0 API examples | Core concepts/tutorials still require migration |
+| Beginner concepts and tutorials | End-to-end learning path with no stale 1.0 API examples | Core concepts and tutorials 03/04/06/07 updated; remaining tutorials and all snippets still require a complete consistency/compile audit |
 | API reference | Generated or verified against compiled public declarations | Pending |
 | AI skill pack | Skills use canonical names and exact implemented contracts | Skills exist; stale milestone list and examples need cleanup |
 | Architecture decisions | ADRs accurately describe implementation and accepted trade-offs | Review pending |
@@ -50,7 +50,7 @@ This matrix is the release gate for the 2.0 redesign. A check is complete only w
 
 | Gate | Evidence | Current assessment |
 |---|---|---|
-| Full required CI matrix | All required jobs green on exact candidate SHA | Pending |
+| Full required CI matrix | All required jobs green on exact candidate SHA | Passed on `ee386ad`; CI run [#49989727834](https://github.com/nagasubscribe-collab/Ekam/actions/runs/49989727834), all six jobs successful |
 | API/binary compatibility | Kotlin API dump plus JVM/Android ABI review | Pending |
 | Concurrency and lifecycle stress | Repeated deterministic stress tests, no leaks/deadlocks | Pending |
 | Security/privacy | Redaction, diagnostics payload and dependency review | Pending |
@@ -60,9 +60,11 @@ This matrix is the release gate for the 2.0 redesign. A check is complete only w
 
 ## Current validation snapshot
 
-- Previous fully green CI run: [#49985420305](https://github.com/nagasubscribe-collab/Ekam/actions/runs/49985420305), head `3102f7cda96c64b350ced4baab16ca4920ef69a8`. This predates subsequent API cleanup and is not evidence for the current candidate.
-- Candidate `c81c332`: core/JVM passed, but platform compilation failed because the crash observer still referenced the now-internal `EkamCommand`.
-- Fix committed as `2bf638235ae3eff3841878da509df1e1f0837fde`; [CI run #49988112137](https://github.com/nagasubscribe-collab/Ekam/actions/runs/49988112137) is the verification run for that commit. Its result must be checked before marking the adapter migration verified.
+- Current candidate: `ee386ad4614e1736a8e9c2eff73016fd32fbfea7`.
+- Full required CI passed on the exact candidate: [run #49989727834](https://github.com/nagasubscribe-collab/Ekam/actions/runs/49989727834). All six jobs succeeded: core/JVM, Android platform/integrations, Showcase, standalone Todo, architecture boundaries, and required CI summary.
+- The successful run verifies the recent Todo and Showcase removal of obsolete `EkamRuntimeConfig.configure()` calls and the removal of a duplicate Hilt `EkamRuntime` provider.
+- The previous run for `33a79f8` was cancelled after the newer candidate run started; it is not a failure of the current candidate.
+- CI green is necessary but not sufficient for release. The remaining release gates below are still open and must be evidenced on a release candidate.
 
 ## Release rule
 
