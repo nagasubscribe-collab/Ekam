@@ -154,4 +154,8 @@ class TodoViewModel(
   stateSaver = TodoStateSaver,
   runtime = EkamRuntime(dispatchers = DefaultEkamDispatchers, clock = SystemEkamClock),
   block = { todoHandlers(repository) },
-)
+) {
+  init {
+    store.dispatch(TodoIntent.Load)
+  }
+}
