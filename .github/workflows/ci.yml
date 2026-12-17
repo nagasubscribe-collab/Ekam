@@ -73,23 +73,23 @@ jobs:
             :ekam-android:testDebugUnitTest :ekam-testing:testDebugUnitTest
       - name: Verify Ekam 2.0 BOM, catalog, and Hilt publication metadata
         run: |
-          gradle --no-daemon --stacktrace -Pekam.publish.version=2.0.0 \
+          gradle --no-daemon --stacktrace -Pekam.publish.version=1.0.0 \
             :ekam-hilt:generatePomFileForReleasePublication \
             :ekam-ai-api:generatePomFileForMavenPublication \
             :ekam-flow-model:generatePomFileForMavenPublication \
             :ekam-inspector-runtime:generatePomFileForMavenPublication \
             :ekam-bom:generatePomFileForMavenBomPublication \
             :ekam-catalog:generatePomFileForMavenCatalogPublication
-          grep -q '<version>2.0.0</version>' ekam-hilt/build/publications/release/pom-default.xml
+          grep -q '<version>1.0.0</version>' ekam-hilt/build/publications/release/pom-default.xml
           grep -q '<artifactId>ekam-hilt</artifactId>' ekam-bom/build/publications/mavenBom/pom-default.xml
           for module in ekam-ai-api ekam-flow-model ekam-inspector-runtime; do
             grep -q "<artifactId>$module</artifactId>" ekam-bom/build/publications/mavenBom/pom-default.xml
           done
           for module in ekam-ai-api ekam-flow-model ekam-inspector-runtime; do
-            grep -q '<version>2.0.0</version>' "$module/build/publications/maven/pom-default.xml"
+            grep -q '<version>1.0.0</version>' "$module/build/publications/maven/pom-default.xml"
             grep -q "<artifactId>$module</artifactId>" "$module/build/publications/maven/pom-default.xml"
           done
-          grep -q 'ekam = "2.0.0"' gradle/libs.versions.toml
+          grep -q 'ekam = "1.0.0"' gradle/libs.versions.toml
           grep -q 'ekam-hilt = { group = "com.ekam.mvi", name = "ekam-hilt", version.ref = "ekam" }' gradle/libs.versions.toml
           grep -q 'ekam-ai-api = { group = "com.ekam.mvi", name = "ekam-ai-api", version.ref = "ekam" }' gradle/libs.versions.toml
           grep -q 'ekam-flow-model = { group = "com.ekam.mvi", name = "ekam-flow-model", version.ref = "ekam" }' gradle/libs.versions.toml
@@ -98,7 +98,7 @@ jobs:
         run: gradle --no-daemon --stacktrace -p build-logic :convention:publishToMavenLocal
       - name: Publish core and BOM to local Maven for external-consumer verification
         run: |
-          gradle --no-daemon --stacktrace -Pekam.publish.version=2.0.0 \
+          gradle --no-daemon --stacktrace -Pekam.publish.version=1.0.0 \
             :ekam-core:publishToMavenLocal :ekam-bom:publishToMavenLocal \
             :ekam-ai-api:publishToMavenLocal :ekam-flow-model:publishToMavenLocal \
             :ekam-inspector-runtime:publishToMavenLocal
