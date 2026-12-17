@@ -4,6 +4,8 @@ import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.EkamRuntime
 import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.ekamStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,7 +31,7 @@ class TimeTravelControllerTest {
     val store = ekamStore<CounterState, CounterIntent>(
       name = "tooling-counter",
       initialState = CounterState(),
-      scope = this,
+      scope = CoroutineScope(currentCoroutineContext()),
       runtime = EkamRuntime(observers = listOf(controller)),
     ) {
       on<CounterIntent.Increment> { reduce { copy(value = value + 1) } }
