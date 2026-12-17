@@ -1126,4 +1126,76 @@ class EkamStoreTest {
   }
 
 
+
+  @Test
+  fun `state persistence restores before store exposure and writes committed snapshots`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val persisted = CopyOnWriteArrayList<CounterState>()
+    val persistence = object : StatePersistence<CounterState> {
+      override fun restore(defaultState: CounterState): CounterState = defaultState.copy(value = 10)
+      override suspend fun persist(state: CounterState) {
+        persisted += state
+      }
+    }
+    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
+      name = "state-persistence-port",
+      initialState = CounterState(),
+      scope = this,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+      persistence = persistence,
+    ) {
+      on<CounterIntent.Increment> { reduce { copy(value = value + 1) } }
+    }
+
+    assertEquals(10, store.state.value.value)
+    store.send(CounterIntent.Increment)
+    advanceUntilIdle()
+    assertEquals(listOf(CounterState(value = 11)), persisted)
+    store.closeAndJoin()
+  }
+
+  @Test
+  fun `slow persistence cannot stall actor and conflates to latest committed snapshot`() = runTest {
+    val entered = CountDownLatch(1)
+    val release = CountDownLatch(1)
+    val latestPersisted = CompletableDeferred<Unit>()
+    val persisted = CopyOnWriteArrayList<CounterState>()
+    val persistence = object : StatePersistence<CounterState> {
+      override fun restore(defaultState: CounterState): CounterState = defaultState
+      override suspend fun persist(state: CounterState) {
+        if (entered.count == 1L) {
+          entered.countDown()
+          release.await(5, TimeUnit.SECONDS)
+        }
+        persisted += state
+        if (state.value == 3) latestPersisted.complete(Unit)
+      }
+    }
+    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
+      name = "slow-state-persistence",
+      initialState = CounterState(),
+      scope = this,
+      persistence = persistence,
+    ) {
+      on<CounterIntent.Increment> { reduce { copy(value = value + 1) } }
+    }
+
+    try {
+      store.send(CounterIntent.Increment)
+      assertTrue("persistence should have started", entered.await(2, TimeUnit.SECONDS))
+      store.send(CounterIntent.Increment)
+      store.send(CounterIntent.Increment)
+      assertEquals(3, store.state.value.value)
+    } finally {
+      release.countDown()
+    }
+
+    latestPersisted.await()
+    assertEquals(CounterState(value = 1), persisted.first())
+    assertEquals(CounterState(value = 3), persisted.last())
+    assertFalse(persisted.contains(CounterState(value = 2)))
+    store.closeAndJoin()
+  }
+
+
 }
