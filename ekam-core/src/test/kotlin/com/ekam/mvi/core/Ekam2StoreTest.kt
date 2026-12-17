@@ -49,6 +49,17 @@ class EkamStoreTest {
     data object Incremented : CounterEffect
   }
 
+
+  private data class MatchState(val value: Int = 0) : EkamState
+  private interface MatchIntent : EkamIntent
+  private interface ParentMatchIntent : MatchIntent
+  private interface SpecificMatchIntent : ParentMatchIntent
+  private interface LeftMatchIntent : MatchIntent
+  private interface RightMatchIntent : MatchIntent
+  private data object SpecificMatch : SpecificMatchIntent
+  private data object AmbiguousMatch : LeftMatchIntent, RightMatchIntent
+  private data object ExactMatch : MatchIntent
+
   private sealed interface StrictIntent : EkamIntent {
     data object Missing : StrictIntent
   }
@@ -1052,5 +1063,76 @@ class EkamStoreTest {
     assertEquals(2, store.state.value.value)
     store.closeAndJoin()
   }
+
+
+  @Test
+  fun `most specific supertype handler wins regardless of registration order`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val store = ekamStore<MatchState, MatchIntent>(
+      name = "specific-handler",
+      initialState = MatchState(),
+      scope = this,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+    ) {
+      on<ParentMatchIntent> {
+        reduce { copy(value = value + 100) }
+      }
+      on<SpecificMatchIntent> {
+        reduce { copy(value = value + 1) }
+      }
+    }
+
+    store.send(SpecificMatch)
+    assertEquals(1, store.state.value.value)
+    store.closeAndJoin()
+  }
+
+  @Test
+  fun `ambiguous unrelated supertype handlers fail without committing and actor continues`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val store = ekamStore<MatchState, MatchIntent>(
+      name = "ambiguous-handler",
+      initialState = MatchState(),
+      scope = this,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+    ) {
+      on<RightMatchIntent> {
+        reduce { copy(value = value + 200) }
+      }
+      on<LeftMatchIntent> {
+        reduce { copy(value = value + 100) }
+      }
+      on<ExactMatch> {
+        reduce { copy(value = value + 1) }
+      }
+    }
+
+    val failure = runCatching { store.send(AmbiguousMatch) }.exceptionOrNull()
+    assertTrue(failure is IllegalArgumentException)
+    assertTrue(failure?.message.orEmpty().contains("Ambiguous"))
+    assertEquals(0, store.state.value.value)
+
+    store.send(ExactMatch)
+    assertEquals(1, store.state.value.value)
+    store.closeAndJoin()
+  }
+
+  @Test
+  fun `duplicate handler registration is rejected during store construction`() = runTest {
+    val failure = runCatching {
+      ekamStore<CounterState, CounterIntent, CounterEffect>(
+        name = "duplicate-handler",
+        initialState = CounterState(),
+        scope = this,
+      ) {
+        on<CounterIntent.Increment> { reduce { copy(value = value + 1) } }
+        on<CounterIntent.Increment> { reduce { copy(value = value + 2) } }
+      }
+    }.exceptionOrNull()
+
+    assertTrue(failure is IllegalArgumentException)
+    assertTrue(failure?.message.orEmpty().contains("already registered"))
+  }
+
 
 }
