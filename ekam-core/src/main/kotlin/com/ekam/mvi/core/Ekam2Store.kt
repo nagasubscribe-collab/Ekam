@@ -199,7 +199,7 @@ class Ekam2Store<S : EkamState, I : EkamIntent, E : EkamEffect> internal constru
         val attempt = retryIndex.toInt() + 1
         val eligible = retry != null && attempt < retry.maxAttempts && failure !is CancellationException &&
           try { retry.shouldRetry(failure) } catch (_: Exception) { false }
-        if (eligible) delay(retry!!.computeDelayMs(attempt))
+        if (eligible) delay(requireNotNull(retry).computeDelayMs(attempt))
         eligible
       }
       .catch { failure ->
