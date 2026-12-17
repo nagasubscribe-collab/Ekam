@@ -1,7 +1,5 @@
 package com.example.ekamtodo.todo
 
-import com.ekam.mvi.core.ConcurrencyPolicy
-import com.ekam.mvi.core.EkamCommand
 import com.ekam.mvi.core.EkamEffect
 import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.EkamState
@@ -46,28 +44,6 @@ sealed interface TodoIntent : EkamIntent {
   data class Updated(val todo: TodoItem) : TodoIntent
   data class Deleted(val id: String) : TodoIntent
   data class OperationFailed(val operation: TodoRepositoryOperation, val message: String) : TodoIntent
-}
-
-sealed interface TodoCommand : EkamCommand {
-  data object LoadSaved : TodoCommand {
-    override val concurrencyPolicy = ConcurrencyPolicy.Latest
-    override val concurrencyKey = "todo_load"
-  }
-
-  data class Create(val title: String) : TodoCommand {
-    override val concurrencyPolicy = ConcurrencyPolicy.Sequential
-    override val concurrencyKey = "todo_mutations"
-  }
-
-  data class Update(val todo: TodoItem) : TodoCommand {
-    override val concurrencyPolicy = ConcurrencyPolicy.Sequential
-    override val concurrencyKey = "todo_mutations"
-  }
-
-  data class Delete(val id: String) : TodoCommand {
-    override val concurrencyPolicy = ConcurrencyPolicy.Sequential
-    override val concurrencyKey = "todo_mutations"
-  }
 }
 
 sealed interface TodoEffect : EkamEffect {
