@@ -1,17 +1,17 @@
 # Tutorial 6: Build, Versioning, and Publishing
 
-Ekam 1.0 is developed on the `feat/ekam-1.0` branch and is not yet a stable published artifact. The previously published prototype coordinates are superseded and must not be treated as the new 1.0.0 API.
+Ekam 1.0 is developed on the `feat/ekam-2.0` branch and is not yet a stable published artifact. The previously published prototype coordinates are superseded and must not be treated as the new 1.0.0 API.
 
 ## 1. Build the 1.0 source
 
 ```bash
 git clone https://github.com/nagasubscribe-collab/Ekam.git
 cd Ekam
-git checkout feat/ekam-1.0
+git checkout feat/ekam-2.0
 ./gradlew :ekam-core:test
 ```
 
-For Android and consumer validation, use the tasks defined by the repository's current CI workflow. Do not publish a local build as a stable 1.0 artifact.
+For Android and consumer validation, use the tasks defined by the repository's current CI workflow. Do not publish a local build as a stable 1.0.0 artifact.
 
 ## 2. Understand the project modules
 
