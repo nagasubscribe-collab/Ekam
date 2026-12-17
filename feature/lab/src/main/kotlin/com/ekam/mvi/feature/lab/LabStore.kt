@@ -35,6 +35,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 
 /** State for the Lab's child store demonstrating explicit 2.0 state projection. */
 data class LabMetricChildState(val metric: Int = 42) : EkamState
@@ -101,6 +103,9 @@ class LabStoreHolder(
   )
 
 
+  private val pendingTaskJobIds = ConcurrentLinkedQueue<Int>()
+  private val taskJobIds = ConcurrentHashMap<String, Int>()
+
   private val reducer = Reducer<LabContract.State, LabContract.Intent, LabContract.Command, LabContract.Effect> { state, intent ->
     when (intent) {
       is LabContract.Intent.SelectBench ->
@@ -111,6 +116,7 @@ class LabStoreHolder(
 
       LabContract.Intent.FireSingleJob -> {
         val id = state.nextJobId
+        pendingTaskJobIds.add(id)
         val item = ConcurrencyRunItem(id, state.selectedPolicy, JobRunStatus.Running, "Started (${state.selectedPolicy.name})")
         state.copy(
           nextJobId = id + 1,
@@ -124,6 +130,7 @@ class LabStoreHolder(
         val cmds = mutableListOf<LabContract.Command>()
         repeat(5) {
           val id = nextId++
+          pendingTaskJobIds.add(id)
           newRuns += ConcurrencyRunItem(id, state.selectedPolicy, JobRunStatus.Running, "Burst #$id queued")
           cmds += LabContract.Command.RunSimulatedJob(id, state.selectedPolicy)
         }
@@ -247,16 +254,7 @@ class LabStoreHolder(
               ),
             )
           } catch (ce: CancellationException) {
-            backingStore.dispatch(
-              LabContract.Intent.JobFinished(
-                jobId = command.jobId,
-                policy = command.concurrencyPolicy,
-                status = JobRunStatus.Cancelled,
-                note = "Cancelled by newer Latest intent",
-              ),
-            )
             throw ce
-          }
         }
 
         LabContract.Command.ExecuteHttpProbe -> {
@@ -354,26 +352,36 @@ class LabStoreHolder(
 
   private val taskLifecycleJob = scope.launch {
     store.events.collect { event ->
-      if (event is TaskLifecycleEvent &&
-        event.outcome == TaskLifecycleOutcome.DROPPED &&
-        event.taskType.startsWith("lab_track_")
-      ) {
-        val policy = runCatching {
-          ConcurrencyPolicy.valueOf(event.taskType.removePrefix("lab_track_"))
-        }.getOrNull()
-        val running = policy?.let { selected ->
-          store.state.value.runs.lastOrNull { it.policy == selected && it.status == JobRunStatus.Running }
-        }
-        if (running != null) {
+      if (event !is TaskLifecycleEvent || !event.taskType.startsWith("lab_track_")) return@collect
+      val policy = runCatching {
+        ConcurrencyPolicy.valueOf(event.taskType.removePrefix("lab_track_"))
+      }.getOrNull() ?: return@collect
+      when (event.outcome) {
+        TaskLifecycleOutcome.SCHEDULED -> pendingTaskJobIds.poll()?.let { taskJobIds[event.taskId] = it }
+        TaskLifecycleOutcome.DROPPED,
+        TaskLifecycleOutcome.CANCELLED,
+        TaskLifecycleOutcome.FAILED -> {
+          val jobId = taskJobIds.remove(event.taskId) ?: return@collect
+          val status = when (event.outcome) {
+            TaskLifecycleOutcome.DROPPED -> JobRunStatus.Dropped
+            TaskLifecycleOutcome.CANCELLED -> JobRunStatus.Cancelled
+            else -> JobRunStatus.Failed
+          }
           store.dispatch(
             LabContract.Intent.JobFinished(
-              jobId = running.id,
-              policy = running.policy,
-              status = JobRunStatus.Dropped,
-              note = "Dropped duplicate tap while busy",
+              jobId = jobId,
+              policy = policy,
+              status = status,
+              note = when (event.outcome) {
+                TaskLifecycleOutcome.DROPPED -> "Dropped duplicate tap while busy"
+                TaskLifecycleOutcome.CANCELLED -> "Cancelled by a newer task"
+                else -> "Task failed"
+              },
             ),
           )
         }
+        TaskLifecycleOutcome.COMPLETED -> taskJobIds.remove(event.taskId)
+        TaskLifecycleOutcome.STARTED, TaskLifecycleOutcome.RETRIED -> Unit
       }
     }
   }
