@@ -1,10 +1,10 @@
-# Ekam MVI 2.0
+# Ekam MVI 1.0
 
 **A Kotlin MVI runtime for predictable state transitions, structured asynchronous work, and explicit feature composition.**
 
-Ekam 2.0 uses one progressive store API: simple features start with a small typed DSL, and advanced features use the same model with task scheduling, persistence, observability, and child-store composition.
+Ekam 1.0 uses one progressive store API: simple features start with a small typed DSL, and advanced features use the same model with task scheduling, persistence, observability, and child-store composition.
 
-> **Release status:** Ekam 2.0 is under active development on [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58). It is not a stable published release. The existing GitHub Packages artifacts remain 1.0.0; do not use a 1.0.0 dependency expecting the 2.0 API. See the [2.0 release notes draft](docs/releases/2.0.0.md) and [acceptance matrix](docs/architecture/EKAM_2_0_ACCEPTANCE_MATRIX.md).
+> **Release status:** Ekam 1.0 is under active development on [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58). It is not a stable published release. The existing GitHub Packages artifacts remain 1.0.0; the previous prototype artifacts are superseded; use the new 1.0.0 release only after publication. See the [2.0 release notes draft](docs/releases/1.0.0.md) and [acceptance matrix](docs/architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md).
 
 ## Core principles
 
@@ -43,18 +43,18 @@ val counterStore = ekamStore<CounterState, CounterIntent, NoEffect>(
 
 ## Learn the API
 
-- [Ekam 2.0 getting started](docs/ekam-2.0.md)
+- [Ekam 1.0 getting started](docs/ekam-1.0.md)
 - [Core concepts](docs/core-concepts.md)
 - [Tutorials](docs/tutorials/01-first-feature.md)
 - [Hilt integration](docs/integrations/hilt.md)
 - [Runtime and tooling architecture](docs/tooling/DEVELOPER_TOOLING_ARCHITECTURE.md)
 - [Architecture decisions](docs/adr/)
-- [Production acceptance matrix](docs/architecture/EKAM_2_0_ACCEPTANCE_MATRIX.md)
-- [AI engineering skills](docs/ai/EKAM_2_0_AI_SKILLS.md)
+- [Production acceptance matrix](docs/architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md)
+- [AI engineering skills](docs/ai/EKAM_1_0_AI_SKILLS.md)
 
 ## Build from source
 
-Use the 2.0 branch while it is in development:
+Use the 1.0 branch while it is in development:
 
 ```bash
 git clone https://github.com/nagasubscribe-collab/Ekam.git
@@ -67,7 +67,7 @@ Run the Android, showcase, and sample checks using the task groups defined by th
 
 ## Project status
 
-The 2.0 redesign is developed and validated through [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58). The PR remains a draft until all required implementation, consumer migration, documentation, API review, stress testing, and CI gates pass. No stable release is implied by this branch.
+The 1.0 redesign is developed and validated through [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58). The PR remains a draft until all required implementation, consumer migration, documentation, API review, stress testing, and CI gates pass. No stable release is implied by this branch.
 
 ## License
 
