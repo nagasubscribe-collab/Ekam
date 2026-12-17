@@ -27,6 +27,7 @@ import com.ekam.mvi.core.ekamStore
 import com.ekam.mvi.core.EventSource
 import com.ekam.mvi.core.Loadable
 import com.ekam.mvi.core.StateSaver
+import com.ekam.mvi.core.StatePersistence
 import com.ekam.mvi.platform.EkamNavigator
 import com.ekam.mvi.platform.EkamPlatform
 import com.ekam.mvi.platform.EkamRoute
@@ -41,6 +42,27 @@ import kotlinx.coroutines.withContext
  * Navigation route arguments stored in the same [SavedStateHandle].
  */
 object SavedStateHandleBridge {
+  /**
+   * Creates the Android persistence adapter. Restore is synchronous before store construction;
+   * writes are dispatched to [dispatcher] by the core persistence worker.
+   */
+  fun <S : EkamState> persistence(
+    handle: SavedStateHandle,
+    saver: StateSaver<S>,
+    prefix: String = "ekam_",
+    maxBytes: Int = DEFAULT_MAX_BYTES,
+    dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+  ): StatePersistence<S> = object : StatePersistence<S> {
+    override fun restore(defaultState: S): S =
+      this@SavedStateHandleBridge.restore(handle, saver, defaultState, prefix, maxBytes)
+
+    override suspend fun persist(state: S) {
+      withContext(dispatcher) {
+        this@SavedStateHandleBridge.save(handle, saver, state, prefix, maxBytes)
+      }
+    }
+  }
+
   private const val DEFAULT_MAX_BYTES = 32 * 1024
   private const val LEGACY_SCHEMA_VERSION = 1
   private const val SCHEMA_VERSION_KEY = "__ekam_schema_version"
@@ -202,25 +224,22 @@ abstract class EkamViewModel<S : EkamState, I : EkamIntent, E : EkamEffect>(
   block: EkamStoreBuilder<S, I, E>.() -> Unit,
 ) : ViewModel() {
 
-  private val restoredState: S = if (savedStateHandle != null && stateSaver != null) {
-    SavedStateHandleBridge.restore(savedStateHandle, stateSaver, defaultInitialState)
-  } else {
-    defaultInitialState
-  }
+  private val persistence: StatePersistence<S>? =
+    if (savedStateHandle != null && stateSaver != null) {
+      SavedStateHandleBridge.persistence(savedStateHandle, stateSaver)
+    } else {
+      null
+    }
 
   /** Store instance owned by this ViewModel's lifecycle. */
   val store: EkamStore<S, I, E> = ekamStore(
     name = storeName,
-    initialState = restoredState,
+    initialState = defaultInitialState,
     scope = viewModelScope,
     runtime = runtime,
     config = config,
     eventSources = eventSources,
-    onStatePersisted = if (savedStateHandle != null && stateSaver != null) {
-      { nextState -> SavedStateHandleBridge.save(savedStateHandle, stateSaver, nextState) }
-    } else {
-      null
-    },
+    persistence = persistence,
     block = block,
   )
 
