@@ -73,7 +73,7 @@ import java.util.concurrent.atomic.AtomicLong
  *   contains mutable nested objects; the default identity function relies on the immutable-state contract.
  */
 @OptIn(EkamExperimentalApi::class)
-open class EkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEffect>(
+internal open class LegacyEkamStore<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEffect>(
   val name: String,
   initialState: S,
   private val reducer: Reducer<S, I, C, E>,

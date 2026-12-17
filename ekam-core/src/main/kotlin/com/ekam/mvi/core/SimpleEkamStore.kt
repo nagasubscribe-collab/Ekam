@@ -3,7 +3,7 @@ package com.ekam.mvi.core
 import kotlinx.coroutines.CoroutineScope
 
 /**
- * Receiver DSL scope passed to [SimpleStoreBuilder.on] handlers inside Tier-1 [ekamStore] definitions.
+ * Receiver DSL scope passed to [SimpleStoreBuilder.on] handlers inside Tier-1 [legacyEkamStore] definitions.
  *
  * Accumulates synchronous state reductions via [reduce] and one-shot UI effects via [emitEffect],
  * compiling down to the exact same pure [Transition] executed by [EkamStore].
@@ -43,7 +43,7 @@ class SimpleTransitionScope<S : EkamState, E : EkamEffect>(
 }
 
 /**
- * Declarative intent-handler registry backing the Tier-1 [ekamStore] DSL (ADR-008).
+ * Declarative intent-handler registry backing the Tier-1 [legacyEkamStore] DSL (ADR-008).
  *
  * @param S Immutable [EkamState] type.
  * @param I Base [EkamIntent] sealed hierarchy.
@@ -98,7 +98,7 @@ class SimpleStoreBuilder<S : EkamState, I : EkamIntent, E : EkamEffect> {
  * @param block DSL block registering intent handlers via [SimpleStoreBuilder.on].
  * @return A configured [EkamStore] ready to collect in Compose or compose via [EkamStore.connectChildStore].
  */
-fun <S : EkamState, I : EkamIntent, E : EkamEffect> ekamStore(
+fun <S : EkamState, I : EkamIntent, E : EkamEffect> legacyLegacyEkamStore(
   name: String,
   initialState: S,
   scope: CoroutineScope,
@@ -110,9 +110,9 @@ fun <S : EkamState, I : EkamIntent, E : EkamEffect> ekamStore(
   enableStrictMode: Boolean = EkamRuntimeConfig.enableStrictModeByDefault,
   onStatePersisted: ((S) -> Unit)? = null,
   block: SimpleStoreBuilder<S, I, E>.() -> Unit,
-): EkamStore<S, I, NoCommand, E> {
+): LegacyEkamStore<S, I, NoCommand, E> {
   val builder = SimpleStoreBuilder<S, I, E>().apply(block)
-  return EkamStore(
+  return LegacyEkamStore(
     name = name,
     initialState = initialState,
     reducer = builder.buildReducer(),

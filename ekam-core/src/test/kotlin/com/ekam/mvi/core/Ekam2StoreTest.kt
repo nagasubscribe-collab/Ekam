@@ -17,7 +17,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class Ekam2StoreTest {
+class EkamStoreTest {
   private class TestDispatchers(private val dispatcher: TestDispatcher) : EkamDispatchers {
     override val main: CoroutineDispatcher = dispatcher
     override val io: CoroutineDispatcher = dispatcher
@@ -49,7 +49,7 @@ class Ekam2StoreTest {
   @Test
   fun `progressive DSL commits one synchronous transition and emits effect`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val store = ekamStore2<CounterState, CounterIntent, CounterEffect>(
+    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
       name = "counter",
       initialState = CounterState(),
       scope = backgroundScope,
@@ -75,7 +75,7 @@ class Ekam2StoreTest {
   @Test
   fun `async work executes outside reducer and routes typed result back through actor`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val store = ekamStore2<CounterState, CounterIntent, CounterEffect>(
+    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
       name = "counter-load",
       initialState = CounterState(),
       scope = backgroundScope,
@@ -104,7 +104,7 @@ class Ekam2StoreTest {
   @Test
   fun `sequential tasks execute in FIFO order for a shared key`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val store = ekamStore2<CounterState, CounterIntent, CounterEffect>(
+    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
       name = "counter-sequential",
       initialState = CounterState(),
       scope = backgroundScope,
@@ -133,7 +133,7 @@ class Ekam2StoreTest {
   fun `result reducer failure is terminal and does not retry completed async work`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     var executions = 0
-    val store = ekamStore2<CounterState, CounterIntent, CounterEffect>(
+    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
       name = "counter-result-failure",
       initialState = CounterState(),
       scope = backgroundScope,
@@ -159,7 +159,7 @@ class Ekam2StoreTest {
   fun `strict mode reports unhandled intents while non-strict mode remains permissive`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val events = mutableListOf<StoreEvent>()
-    val store = ekamStore2<CounterState, StrictIntent, CounterEffect>(
+    val store = ekamStore<CounterState, StrictIntent, CounterEffect>(
       name = "strict-unhandled",
       initialState = CounterState(),
       scope = backgroundScope,
@@ -185,7 +185,7 @@ class Ekam2StoreTest {
   @Test
   fun `native child composition projects state and closes owned child`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val child = ekamStore2<CounterState, CounterIntent, CounterEffect>(
+    val child = ekamStore<CounterState, CounterIntent, CounterEffect>(
       name = "child-counter",
       initialState = CounterState(),
       scope = backgroundScope,
@@ -193,7 +193,7 @@ class Ekam2StoreTest {
     ) {
       on<CounterIntent.Increment> { reduce { copy(value = value + 5) } }
     }
-    val parent = ekamStore2<CounterState, CounterIntent, CounterEffect>(
+    val parent = ekamStore<CounterState, CounterIntent, CounterEffect>(
       name = "parent-counter",
       initialState = CounterState(),
       scope = backgroundScope,
@@ -220,7 +220,7 @@ class Ekam2StoreTest {
   fun `persistence callback runs after state commit and event sources feed intents`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val persisted = mutableListOf<CounterState>()
-    val store = ekamStore2<CounterState, CounterIntent, CounterEffect>(
+    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
       name = "counter-persistence",
       initialState = CounterState(),
       scope = backgroundScope,
@@ -246,7 +246,7 @@ class Ekam2StoreTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val started = CompletableDeferred<Unit>()
     var firstCancelled = false
-    val store = ekamStore2<CounterState, CounterIntent, CounterEffect>(
+    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
       name = "latest-policy",
       initialState = CounterState(),
       scope = backgroundScope,
@@ -286,7 +286,7 @@ class Ekam2StoreTest {
     val started = CompletableDeferred<Unit>()
     val release = CompletableDeferred<Unit>()
     val events = mutableListOf<StoreEvent>()
-    val store = ekamStore2<CounterState, CounterIntent, CounterEffect>(
+    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
       name = "drop-policy",
       initialState = CounterState(),
       scope = backgroundScope,
@@ -323,7 +323,7 @@ class Ekam2StoreTest {
   fun `retry policy retries failed task within configured attempt limit`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     var attempts = 0
-    val store = ekamStore2<CounterState, CounterIntent, CounterEffect>(
+    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
       name = "retry-policy",
       initialState = CounterState(),
       scope = backgroundScope,
@@ -352,7 +352,7 @@ class Ekam2StoreTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val started = CompletableDeferred<Unit>()
     var cleanedUp = false
-    val store = ekamStore2<CounterState, CounterIntent, CounterEffect>(
+    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
       name = "close-and-join",
       initialState = CounterState(),
       scope = backgroundScope,
@@ -382,7 +382,7 @@ class Ekam2StoreTest {
   fun `tasks receive unique stable identifiers across separate transitions`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val events = mutableListOf<StoreEvent>()
-    val store = ekamStore2<CounterState, CounterIntent, CounterEffect>(
+    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
       name = "counter-task-ids",
       initialState = CounterState(),
       scope = backgroundScope,

@@ -123,7 +123,7 @@ class EkamStoreCoreTest {
         }
       }
 
-      val store = EkamStore(
+      val store = LegacyEkamStore(
         name = "LatestTestStore",
         initialState = TestState(),
         reducer = reducer,
@@ -169,7 +169,7 @@ class EkamStoreCoreTest {
         }
       }
 
-      val store = EkamStore(
+      val store = LegacyEkamStore(
         name = "SeqDropStore",
         initialState = TestState(),
         reducer = reducer,
@@ -219,7 +219,7 @@ class EkamStoreCoreTest {
           TestIntent.Recovered(throwable.message ?: "unknown")
       }
 
-      val store = EkamStore(
+      val store = LegacyEkamStore(
         name = "RetryCrashStore",
         initialState = TestState(),
         reducer = reducer,
@@ -253,7 +253,7 @@ class EkamStoreCoreTest {
     val droppedEffects = mutableListOf<TestEffect>()
     val deliveredEffects = mutableListOf<TestEffect>()
     val totalEffects = 1_000
-    val store = EkamStore(
+    val store = LegacyEkamStore(
       name = "EffectOverflowStore",
       initialState = TestState(),
       reducer = reducer,
@@ -290,7 +290,7 @@ class EkamStoreCoreTest {
   fun `observer CancellationException fails one intent without killing the actor`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     var receivedIntents = 0
-    val store = EkamStore(
+    val store = LegacyEkamStore(
       name = "ObserverCancellationStore",
       initialState = TestState(),
       reducer = reducer,
@@ -339,7 +339,7 @@ class EkamStoreCoreTest {
         return null
       }
     }
-    val store = EkamStore(
+    val store = LegacyEkamStore(
       name = "CallbackFailureStore",
       initialState = TestState(),
       reducer = reducer,
@@ -378,7 +378,7 @@ class EkamStoreCoreTest {
       onError = { throw IllegalStateException("recovery mapper failed") },
       provider = { throw IllegalArgumentException("provider failed before returning a Flow") },
     )
-    val store = EkamStore(
+    val store = LegacyEkamStore(
       name = "EventSourceFailureStore",
       initialState = TestState(),
       reducer = reducer,
@@ -422,7 +422,7 @@ class EkamStoreCoreTest {
         }
       },
     )
-    val store = EkamStore(
+    val store = LegacyEkamStore(
       name = "EventSourceLifecycleStore",
       initialState = TestState(),
       reducer = reducer,
@@ -477,7 +477,7 @@ class EkamStoreCoreTest {
       on<CounterIntent.Inc> { reduce { copy(n = n + 1) } }
     }
 
-    val parent = EkamStore(
+    val parent = LegacyEkamStore(
       name = "ParentTraceStore",
       initialState = TestState(),
       reducer = reducer,
@@ -520,7 +520,7 @@ class EkamStoreCoreTest {
     ) {
       on<CounterIntent.Inc> { reduce { copy(n = n + 1) } }
     }
-    val parent = EkamStore(
+    val parent = LegacyEkamStore(
       name = "BorrowedParent",
       initialState = TestState(),
       reducer = reducer,
@@ -557,7 +557,7 @@ class EkamStoreCoreTest {
     ) {
       on<CounterIntent.Inc> { reduce { copy(n = n + 1) } }
     }
-    val parent = EkamStore(
+    val parent = LegacyEkamStore(
       name = "OwnedParent",
       initialState = TestState(),
       reducer = reducer,
@@ -595,7 +595,7 @@ class EkamStoreCoreTest {
     ) {
       on<CounterIntent.Inc> { reduce { copy(n = n + 1) } }
     }
-    val parent = EkamStore(
+    val parent = LegacyEkamStore(
       name = "ProjectionFailureParent",
       initialState = TestState(),
       reducer = reducer,

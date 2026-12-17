@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicLong
  * contract has no command type parameter: asynchronous work is compiled into internal typed
  * [TaskDescriptor]s by the builder.
  */
-class Ekam2Store<S : EkamState, I : EkamIntent, E : EkamEffect> internal constructor(
+class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal constructor(
   val name: String,
   initialState: S,
   parentScope: CoroutineScope,
@@ -360,7 +360,7 @@ class Ekam2Store<S : EkamState, I : EkamIntent, E : EkamEffect> internal constru
    * Forwarding failures are isolated and reported to [onFailure].
    */
   fun <CS : EkamState, CI : EkamIntent, CE : EkamEffect> connectChildStore(
-    child: Ekam2Store<CS, CI, CE>,
+    child: EkamStore<CS, CI, CE>,
     ownership: ChildStoreOwnership,
     mapStateToParentIntent: (CS) -> I?,
     mapEffectToParentIntent: (CE) -> I?,
@@ -497,7 +497,7 @@ class EkamStoreBuilder<S : EkamState, I : EkamIntent, E : EkamEffect> {
 }
 
 /** Creates a production Ekam 2.0 store from the progressive DSL. */
-fun <S : EkamState, I : EkamIntent, E : EkamEffect> ekamStore2(
+fun <S : EkamState, I : EkamIntent, E : EkamEffect> ekamStore(
   name: String,
   initialState: S,
   scope: CoroutineScope,
@@ -506,10 +506,10 @@ fun <S : EkamState, I : EkamIntent, E : EkamEffect> ekamStore2(
   eventSources: List<EventSource<I>> = emptyList(),
   onStatePersisted: ((S) -> Unit)? = null,
   block: EkamStoreBuilder<S, I, E>.() -> Unit,
-): Ekam2Store<S, I, E> {
+): EkamStore<S, I, E> {
   require(name.isNotBlank()) { "Store name must not be blank." }
   val builder = EkamStoreBuilder<S, I, E>().apply(block)
-  return Ekam2Store(
+  return EkamStore(
     name = name,
     initialState = initialState,
     parentScope = scope,
