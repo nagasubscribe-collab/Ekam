@@ -1,4 +1,4 @@
-# Tutorial 7: Dependency Injection in Ekam 2.0
+# Tutorial 7: Dependency Injection in Ekam 1.0
 
 Ekam core does not require a dependency-injection framework. Construct the runtime explicitly or provide it through Hilt, Koin, or your application's composition root.
 
@@ -43,7 +43,7 @@ class TasksViewModel @Inject constructor(
 }
 ```
 
-The example illustrates runtime injection and the 2.0 DSL; wire persistence through the platform-neutral persistence contract and the Android SavedState adapter when the feature needs process-death restoration.
+The example illustrates runtime injection and the 1.0 DSL; wire persistence through the platform-neutral persistence contract and the Android SavedState adapter when the feature needs process-death restoration.
 
 ## 3. Add application observers
 
@@ -84,4 +84,4 @@ Bind `EkamRuntime` as an application-scoped singleton using the same constructor
 
 The Hilt integration test verifies that the injected runtime receives the exact platform clock and dispatchers and contains the resolved observer set. Add a component-level test for any application-specific multibindings or runtime overrides.
 
-See [Ekam 2.0 Getting Started](../ekam-2.0.md) for the store API and the [acceptance matrix](../architecture/EKAM_2_0_ACCEPTANCE_MATRIX.md) for release status.
+See [Ekam 1.0 Getting Started](../ekam-1.0.md) for the store API and the [acceptance matrix](../architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md) for release status.
