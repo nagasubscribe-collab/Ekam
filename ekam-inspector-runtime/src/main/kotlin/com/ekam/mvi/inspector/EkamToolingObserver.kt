@@ -41,21 +41,21 @@ class EkamToolingObserver(
   private val lastIntentEventByStore = ConcurrentHashMap<String, String>()
   private val lastTransitionEventByStore = ConcurrentHashMap<String, String>()
 
-  override fun onIntentReceived(storeName: String, intent: EkamIntent) {
+  override fun onIntentReceived(storeName: String, storeId: String, intent: EkamIntent) {
     val event = publish(
-      storeId = storeName,
+      storeId = storeId,
       kind = ToolingEventKind.INTENT_RECEIVED,
       payload = ToolingEventPayload.IntentReceived(
         intentType = intent::class.simpleName ?: "Intent",
         summary = intent.toString(),
       ),
     )
-    lastIntentEventByStore[storeName] = event.eventId
+    lastIntentEventByStore[storeId] = event.eventId
   }
 
   override fun onTransition(entry: TraceEntry) {
     val event = publish(
-      storeId = entry.storeName,
+      storeId = entry.storeId,
       kind = ToolingEventKind.TRANSITION_COMMITTED,
       payload = ToolingEventPayload.TransitionCommitted(
         transitionIndex = entry.index.takeIf { it > 0 }?.toLong(),
@@ -63,9 +63,9 @@ class EkamToolingObserver(
         changedFields = entry.diffs.map { it.field },
         reducerDurationMicros = entry.reducerDurationMicros,
       ),
-      correlationId = lastIntentEventByStore[entry.storeName],
+      correlationId = lastIntentEventByStore[entry.storeId],
     )
-    lastTransitionEventByStore[entry.storeName] = event.eventId
+    lastTransitionEventByStore[entry.storeId] = event.eventId
   }
 
   override fun onCommandEvent(event: CommandTraceEvent) {
@@ -80,7 +80,7 @@ class EkamToolingObserver(
       CommandOutcome.Failed -> ToolingEventKind.COMMAND_FAILED
     }
     publish(
-      storeId = event.storeName,
+      storeId = event.storeId,
       kind = kind,
       payload = ToolingEventPayload.CommandLifecycle(
         commandId = event.commandId.ifBlank {
@@ -96,7 +96,7 @@ class EkamToolingObserver(
         durationMillis = event.durationMillis,
         detail = event.detail.takeIf { it.isNotBlank() },
       ),
-      correlationId = lastTransitionEventByStore[event.storeName],
+      correlationId = lastTransitionEventByStore[event.storeId],
       occurredAtEpochMs = event.timestampMs,
     )
   }
@@ -125,7 +125,7 @@ class EkamToolingObserver(
 
   override fun onStrictModeWarning(warning: StrictModeWarning) {
     publish(
-      storeId = warning.storeName,
+      storeId = warning.storeId ?: warning.storeName,
       kind = ToolingEventKind.STRICT_MODE_WARNING,
       payload = ToolingEventPayload.Diagnostic(
         code = "STRICT_MODE_WARNING",
