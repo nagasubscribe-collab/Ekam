@@ -644,8 +644,12 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
 
   /** Cancels this store and suspends until its actor, tasks, owned child stores, and onClose cleanup terminate. */
   suspend fun closeAndJoin() {
-    val connections = synchronized(childConnectionsLock) { childConnections.toList() }
-    close()
+    // Snapshot and close under the same lock used by connectChildStore. Otherwise a connection
+    // can attach after the snapshot but before close() flips the closed flag; the parent would
+    // close that child but fail to join its forwarding collectors and owned child lifecycle.
+    val connections = synchronized(childConnectionsLock) {
+      childConnections.toList().also { close() }
+    }
     storeJob.cancelAndJoin()
     connections.forEach { it.closeAndJoin() }
   }
