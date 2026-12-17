@@ -12,6 +12,7 @@ data class CounterState(val count: Int = 0) : EkamState
 
 sealed interface CounterIntent : EkamIntent {
   data object Increment : CounterIntent
+  data object Refresh : CounterIntent
   data class Refreshed(val count: Int) : CounterIntent
 }
 
@@ -21,7 +22,7 @@ sealed interface CounterEffect : EkamEffect {
 
 /** Compiles only against the Maven-published BOM and core artifact, not repository project dependencies. */
 fun createExternalConsumerStore(scope: CoroutineScope): EkamStore<CounterState, CounterIntent, CounterEffect> =
-  ekamStore(
+  ekamStore<CounterState, CounterIntent, CounterEffect>(
     name = "external-consumer",
     initialState = CounterState(),
     scope = scope,
@@ -33,7 +34,7 @@ fun createExternalConsumerStore(scope: CoroutineScope): EkamStore<CounterState, 
     on<CounterIntent.Refreshed> { result ->
       reduce { copy(count = result.count) }
     }
-    on<CounterIntent.Refreshed> {
+    on<CounterIntent.Refresh> {
       val nextCount = state.count + 1
       runAsync(key = "refresh", policy = ConcurrencyPolicy.Latest) {
         send(CounterIntent.Refreshed(nextCount))

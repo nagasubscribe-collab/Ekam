@@ -956,7 +956,7 @@ class EkamStoreTest {
         runCatching {
           parent.connectChildStore(
             child = child,
-            ownership = ChildStoreOwnership.OWNED,
+            ownership = ChildStoreOwnership.BORROWED,
             mapStateToParentIntent = { null },
             mapEffectToParentIntent = { null },
           )
@@ -971,11 +971,25 @@ class EkamStoreTest {
       attach.await()
       close.await()
       parent.closeAndJoin()
-      child.closeAndJoin()
-
       assertFalse(parent.lifecycleJob.isActive)
+      assertTrue(child.lifecycleJob.isActive)
+
+      val replacementParent = ekamStore<CounterState, CounterIntent, CounterEffect>(
+        name = "replacement-parent-$index",
+        initialState = CounterState(),
+        scope = this,
+        runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+      ) { }
+      val replacement = replacementParent.connectChildStore(
+        child = child,
+        ownership = ChildStoreOwnership.BORROWED,
+        mapStateToParentIntent = { null },
+        mapEffectToParentIntent = { null },
+      )
+      replacement.closeAndJoin()
+      replacementParent.closeAndJoin()
+      child.closeAndJoin()
       assertFalse(child.lifecycleJob.isActive)
-      assertFalse(child.childConnectionAttached.get())
     }
   }
 
