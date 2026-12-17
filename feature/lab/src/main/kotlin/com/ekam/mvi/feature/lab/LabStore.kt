@@ -13,7 +13,6 @@ import com.ekam.mvi.core.EkamRuntime
 import com.ekam.mvi.core.TaskLifecycleEvent
 import com.ekam.mvi.core.TaskLifecycleOutcome
 import com.ekam.mvi.core.StrictModeValidator
-import com.ekam.mvi.core.NoEffect
 import com.ekam.mvi.core.SubscriptionMode
 import com.ekam.mvi.core.ekamStore
 import com.ekam.mvi.core.eventSource
@@ -70,7 +69,7 @@ class LabStoreHolder(
   private val simulatedHandle = SavedStateHandle()
 
   /** Tier-1 `SimpleEkamStore` child store projecting numeric metric updates to [store]. */
-  val metricChildStore = ekamStore<LabMetricChildState, LabMetricChildIntent, NoEffect>(
+  val metricChildStore = ekamStore<LabMetricChildState, LabMetricChildIntent>(
     name = "LabMetricChild",
     initialState = LabMetricChildState(),
     scope = scope,
@@ -80,7 +79,7 @@ class LabStoreHolder(
   }
 
   /** Tier-1 `SimpleEkamStore` child store projecting filter tag selections to [store]. */
-  val filterChildStore = ekamStore<LabFilterChildState, LabFilterChildIntent, NoEffect>(
+  val filterChildStore = ekamStore<LabFilterChildState, LabFilterChildIntent>(
     name = "LabFilterChild",
     initialState = LabFilterChildState(),
     scope = scope,
