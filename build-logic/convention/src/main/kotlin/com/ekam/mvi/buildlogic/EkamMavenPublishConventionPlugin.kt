@@ -13,7 +13,7 @@ import java.net.URI
 
 /**
  * Unified Gradle convention plugin (`ekam.maven.publish`) configuring Maven publications,
- * sources/javadoc JARs, complete Apache 2.0 POM metadata, GPG artifact signing, and remote
+ * sources/javadoc JARs, complete Apache 1.0 POM metadata, GPG artifact signing, and remote
  * repositories (GitHub Packages + optional custom Maven endpoint) across all 4 Ekam module types:
  *
  * - Android libraries (`com.android.library` → `release` variant + `-sources.jar` + `-javadoc.jar`)
@@ -159,7 +159,7 @@ class EkamMavenPublishConventionPlugin : Plugin<Project> {
               configureEkamPom(
                 moduleName = project.name,
                 customName = "Ekam MVI Bill of Materials",
-                customDescription = "Aligned dependency matrix for all Ekam MVI 2.0 framework and runtime modules.",
+                customDescription = "Aligned dependency matrix for all Ekam MVI 1.0 framework and runtime modules.",
               )
             }
           }
@@ -191,7 +191,7 @@ class EkamMavenPublishConventionPlugin : Plugin<Project> {
   private fun MavenPublication.configureEkamPom(
     moduleName: String,
     customName: String = "Ekam MVI - $moduleName",
-    customDescription: String = "Ekam MVI 2.0 — modular Kotlin Android MVI framework ($moduleName)",
+    customDescription: String = "Ekam MVI 1.0 — modular Kotlin Android MVI framework ($moduleName)",
   ) {
     pom {
       name.set(customName)
@@ -199,8 +199,8 @@ class EkamMavenPublishConventionPlugin : Plugin<Project> {
       url.set("https://nagasubscribe-collab.github.io/Ekam/")
       licenses {
         license {
-          name.set("The Apache License, Version 2.0")
-          url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
+          name.set("The Apache License, Version 1.0")
+          url.set("https://www.apache.org/licenses/LICENSE-1.0.txt")
           distribution.set("repo")
         }
       }
