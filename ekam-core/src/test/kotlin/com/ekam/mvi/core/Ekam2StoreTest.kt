@@ -433,20 +433,26 @@ class EkamStoreTest {
     assertEquals(false, EkamInspectorRegistry.stores.value.containsKey("inspector-counter"))
   }
 
+  private data class MutableCounterState(
+    val values: List<String> = mutableListOf("mutable"),
+  ) : EkamState
+
+  private sealed interface MutableCounterIntent : EkamIntent {
+    data object Change : MutableCounterIntent
+  }
+
   @Test
   fun `strict mode emits each transition warning once`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    data class MutableState(val values: List<String> = mutableListOf("mutable")) : EkamState
-    sealed interface MutableIntent : EkamIntent
     val warnings = mutableListOf<StrictModeWarning>()
     val observer = object : StoreObserver {
       override fun onStrictModeWarning(warning: StrictModeWarning) {
         warnings += warning
       }
     }
-    val store = ekamStore<MutableState, MutableIntent, CounterEffect>(
+    val store = ekamStore<MutableCounterState, MutableCounterIntent, CounterEffect>(
       name = "strict-warning-once",
-      initialState = MutableState(),
+      initialState = MutableCounterState(),
       scope = this,
       runtime = EkamRuntime(
         dispatchers = TestDispatchers(dispatcher),
@@ -454,10 +460,10 @@ class EkamStoreTest {
       ),
       config = EkamStoreConfig(enableStrictMode = true),
     ) {
-      on<MutableIntent> { reduce { copy(values = values + "next") } }
+      on<MutableCounterIntent.Change> { reduce { copy(values = values + "next") } }
     }
 
-    store.send(object : MutableIntent {})
+    store.send(MutableCounterIntent.Change)
     assertEquals(1, warnings.count { it.message.contains("mutable") })
     store.closeAndJoin()
   }
