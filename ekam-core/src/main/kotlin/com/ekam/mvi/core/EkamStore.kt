@@ -391,6 +391,23 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
           }
         }
         if (!shouldRetry) {
+          val recoveryIntent = try {
+            task.failureIntent(failure)
+          } catch (cancelled: CancellationException) {
+            throw cancelled
+          } catch (mappingFailure: Exception) {
+            if (mappingFailure !== failure) failure.addSuppressed(mappingFailure)
+            null
+          }
+          if (recoveryIntent != null) {
+            try {
+              send(recoveryIntent)
+            } catch (cancelled: CancellationException) {
+              throw cancelled
+            } catch (dispatchFailure: Exception) {
+              if (dispatchFailure !== failure) failure.addSuppressed(dispatchFailure)
+            }
+          }
           notifyObservers { it.onTaskFailure(name, task.id, task.typeName, failure) }
           publishTask(task, TaskLifecycleOutcome.FAILED, attempt)
           break
@@ -614,6 +631,7 @@ class TransitionScope<S : EkamState, I : EkamIntent, E : EkamEffect> internal co
     key: String,
     policy: ConcurrencyPolicy = ConcurrencyPolicy.Concurrent,
     retryPolicy: RetryPolicy? = null,
+    onFailure: ((Throwable) -> I?)? = null,
     block: suspend TaskScope<I>.() -> Unit,
   ) {
     val descriptor = TaskDescriptor(
@@ -622,6 +640,7 @@ class TransitionScope<S : EkamState, I : EkamIntent, E : EkamEffect> internal co
       concurrencyKey = key,
       concurrencyPolicy = policy,
       retryPolicy = retryPolicy,
+      onFailure = onFailure,
     ) { emit ->
       TaskScope(emit).block()
     }

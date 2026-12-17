@@ -126,6 +126,7 @@ internal class TaskDescriptor<I : EkamIntent>(
   val concurrencyKey: String,
   val concurrencyPolicy: ConcurrencyPolicy,
   val retryPolicy: RetryPolicy?,
+  private val onFailure: ((Throwable) -> I?)?,
   private val work: suspend (emit: suspend (I) -> Unit) -> Unit,
 ) {
   init {
@@ -135,4 +136,6 @@ internal class TaskDescriptor<I : EkamIntent>(
   }
 
   suspend fun execute(emit: suspend (I) -> Unit) = work(emit)
+
+  fun failureIntent(failure: Throwable): I? = onFailure?.invoke(failure)
 }
