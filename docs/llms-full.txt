@@ -59,8 +59,6 @@ val runtime = EkamRuntime(
   clock = appClock,
   observers = listOf(analyticsObserver, diagnosticsObserver),
   defaultStoreConfig = EkamStoreConfig(
-    enableInspector = BuildConfig.DEBUG,
-    enableStrictMode = BuildConfig.DEBUG,
     intentBufferCapacity = 256,
     effectBufferCapacity = 64,
     taskBufferCapacity = 128,
@@ -69,7 +67,7 @@ val runtime = EkamRuntime(
 )
 ~~~
 
-EkamRuntime captures an immutable snapshot of dispatchers, clock, default store configuration, and observers. A store captures its EkamStoreConfig at construction. There is no required mutable process-global configure call. The default store config disables Inspector and StrictMode; enable them intentionally, typically in debug builds.
+EkamRuntime captures an immutable snapshot of dispatchers, clock, default store configuration, and observers. A store captures its EkamStoreConfig at construction. There is no required mutable process-global configure call. Inspector and strict-mode behavior are optional observers in `:ekam-inspector-runtime`. Install them explicitly with `runtime.installTooling()`; this does not add a core-to-tooling dependency or mutate global configuration.
 
 ## 5. Task concurrency and retries
 
@@ -114,7 +112,7 @@ Use close() for immediate cancellation. Use closeAndJoin() when deterministic cl
 
 ## 8. Inspector, time travel, and diagnostics
 
-When EkamStoreConfig.enableInspector is enabled, the store registers an inspectable handle and records state snapshots. timeTravelTo(index) displays a historical snapshot without replaying reducers or side effects; resumeLive() restores the live head. New intents continue updating the live head while the UI displays history.
+Install the optional tooling observer with `runtime.installTooling()`. `EkamInspectorRegistry` and `TimeTravelController` live in `:ekam-inspector-runtime`. Scrubbing changes only `InspectableStoreHandle.observer.displayedState`; the application's live `EkamStore.state` is never rewound and reducers or side effects are never replayed.
 
 Pass StoreObserver instances through EkamRuntime. Observer callbacks are synchronous diagnostics: callback exceptions, including a thrown CancellationException, are isolated from the store actor. Cancellation from suspend tasks and event-source collection must still propagate normally.
 
