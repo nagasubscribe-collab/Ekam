@@ -15,6 +15,7 @@ class EkamPublicApiTest {
   private data class State(val count: Int = 0) : EkamState
   private sealed interface Intent : EkamIntent {
     data object Increment : Intent
+    data object DoubleReduce : Intent
   }
   private sealed interface Effect : EkamEffect {
     data object ReachedLimit : Effect
@@ -44,4 +45,21 @@ class EkamPublicApiTest {
     collector.cancel()
     store.closeAndJoin()
   }
+  @Test
+  fun effectFreeStoreDoesNotRequireAnEffectMarkerType() = runTest {
+    val store: EkamStore<State, Intent, Nothing> = ekamStore<State, Intent>(
+      name = "effect-free-public-api",
+      initialState = State(),
+      scope = this,
+    ) {
+      on<Intent.Increment> {
+        reduce { copy(count = count + 1) }
+      }
+    }
+
+    store.send(Intent.Increment)
+    assertEquals(State(count = 1), store.state.value)
+    store.closeAndJoin()
+  }
+
 }
