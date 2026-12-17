@@ -2,6 +2,7 @@ package com.ekam.mvi.hilt
 
 import com.ekam.mvi.core.EkamClock
 import com.ekam.mvi.core.EkamDispatchers
+import com.ekam.mvi.core.EkamRuntime
 import com.ekam.mvi.core.StoreObserver
 import com.ekam.mvi.platform.*
 import dagger.Module
@@ -30,6 +31,7 @@ class EkamPlatformHiltComponentTest {
   @Inject lateinit var platform: EkamPlatform
   @Inject lateinit var clock: EkamClock
   @Inject lateinit var dispatchers: EkamDispatchers
+  @Inject lateinit var runtime: EkamRuntime
   @Inject lateinit var analytics: EkamAnalytics
   @Inject lateinit var crashReporter: EkamCrashReporter
   @Inject lateinit var logger: EkamLogger
@@ -54,6 +56,9 @@ class EkamPlatformHiltComponentTest {
 
     assertSame(platform.clock, clock)
     assertSame(platform.dispatchers, dispatchers)
+    assertSame(platform.dispatchers, runtime.dispatchers)
+    assertSame(platform.clock, runtime.clock)
+    assertEquals(observers.size, runtime.observers.size)
     assertSame(platform.analytics, analytics)
     assertSame(platform.crashReporter, crashReporter)
     assertSame(platform.logger, logger)
