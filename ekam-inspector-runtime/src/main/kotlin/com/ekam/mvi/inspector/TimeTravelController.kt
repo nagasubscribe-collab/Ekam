@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.update
  * @property clock Clock used to stamp emitted [StrictModeWarning]s.
  * @property onWarning Callback invoked immediately whenever a warning is emitted.
  */
+@EkamExperimentalApi
 class StrictModeValidator(
   private val enabled: Boolean = true,
   private val slowReducerThresholdMicros: Long = 16_000L,
@@ -470,23 +471,31 @@ class TimeTravelController(
 class CompositeStoreObserver(
   private val delegates: List<StoreObserver>,
 ) : StoreObserver {
-  override fun onStoreCreated(storeName: String, initialState: EkamState) =
-    delegates.forEach { it.onStoreCreated(storeName, initialState) }
-  override fun onStoreClosed(storeName: String) =
-    delegates.forEach { it.onStoreClosed(storeName) }
-  override fun onIntentReceived(storeName: String, intent: com.ekam.mvi.core.EkamIntent) =
-    delegates.forEach { it.onIntentReceived(storeName, intent) }
-  override fun onTransition(entry: TraceEntry) = delegates.forEach { it.onTransition(entry) }
-  override fun onCommandEvent(event: CommandTraceEvent) = delegates.forEach { it.onCommandEvent(event) }
-  override fun onTaskFailure(storeName: String, taskId: String, taskType: String, throwable: Throwable) =
-    delegates.forEach { it.onTaskFailure(storeName, taskId, taskType, throwable) }
-  override fun onEventSourceError(storeName: String, sourceName: String, throwable: Throwable) =
-    delegates.forEach { it.onEventSourceError(storeName, sourceName, throwable) }
-  override fun onStatePersistenceError(storeName: String, throwable: Throwable) =
-    delegates.forEach { it.onStatePersistenceError(storeName, throwable) }
-  override fun onEffectDropped(storeName: String, effect: com.ekam.mvi.core.EkamEffect) =
-    delegates.forEach { it.onEffectDropped(storeName, effect) }
-  override fun onStrictModeWarning(warning: StrictModeWarning) =
-    delegates.forEach { it.onStrictModeWarning(warning) }
-}
+  private fun notifyEach(callback: (StoreObserver) -> Unit) {
+    delegates.forEach { observer ->
+      try {
+        callback(observer)
+      } catch (_: Exception) {
+        // One optional tooling observer must not prevent delivery to another observer.
+      }
+    }
+  }
 
+  override fun onStoreCreated(storeName: String, initialState: EkamState) =
+    notifyEach { it.onStoreCreated(storeName, initialState) }
+  override fun onStoreClosed(storeName: String) = notifyEach { it.onStoreClosed(storeName) }
+  override fun onIntentReceived(storeName: String, intent: com.ekam.mvi.core.EkamIntent) =
+    notifyEach { it.onIntentReceived(storeName, intent) }
+  override fun onTransition(entry: TraceEntry) = notifyEach { it.onTransition(entry) }
+  override fun onCommandEvent(event: CommandTraceEvent) = notifyEach { it.onCommandEvent(event) }
+  override fun onTaskFailure(storeName: String, taskId: String, taskType: String, throwable: Throwable) =
+    notifyEach { it.onTaskFailure(storeName, taskId, taskType, throwable) }
+  override fun onEventSourceError(storeName: String, sourceName: String, throwable: Throwable) =
+    notifyEach { it.onEventSourceError(storeName, sourceName, throwable) }
+  override fun onStatePersistenceError(storeName: String, throwable: Throwable) =
+    notifyEach { it.onStatePersistenceError(storeName, throwable) }
+  override fun onEffectDropped(storeName: String, effect: com.ekam.mvi.core.EkamEffect) =
+    notifyEach { it.onEffectDropped(storeName, effect) }
+  override fun onStrictModeWarning(warning: StrictModeWarning) =
+    notifyEach { it.onStrictModeWarning(warning) }
+}
