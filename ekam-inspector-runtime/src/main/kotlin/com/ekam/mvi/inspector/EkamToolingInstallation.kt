@@ -10,9 +10,13 @@ import com.ekam.mvi.core.EkamRuntime
  * already created. Pass the returned runtime to each store that should be inspectable.
  */
 @EkamExperimentalApi
-fun EkamRuntime.installTooling(): EkamRuntime = EkamRuntime(
-  dispatchers = dispatchers,
-  clock = clock,
-  defaultStoreConfig = defaultStoreConfig,
-  observers = observers + EkamToolingRuntime.observer,
-)
+fun EkamRuntime.installTooling(): EkamRuntime {
+  val toolingObserver = EkamToolingRuntime.observer
+  if (observers.any { it === toolingObserver }) return this
+  return EkamRuntime(
+    dispatchers = dispatchers,
+    clock = clock,
+    defaultStoreConfig = defaultStoreConfig,
+    observers = observers + toolingObserver,
+  )
+}
