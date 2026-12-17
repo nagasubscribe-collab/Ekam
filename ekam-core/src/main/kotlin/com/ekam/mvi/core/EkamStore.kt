@@ -209,7 +209,8 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     acknowledgement.await()
   }
 
-  private fun process(intent: I) = synchronized(stateLock) {
+  private fun process(intent: I) {
+    synchronized(stateLock) {
     publishEvent(
       IntentAcceptedEvent(
         storeName = name,
@@ -288,6 +289,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
       }
     }
     transition.tasks.forEach(::schedule)
+    }
   }
 
   private fun startEventSources() {
