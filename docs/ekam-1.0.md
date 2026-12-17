@@ -95,7 +95,7 @@ Runtime and store configuration are immutable snapshots. Hilt integration can pr
 
 ## 6. Inspector and time travel
 
-Install the optional tooling runtime by importing `com.ekam.mvi.inspector.installTooling` and calling `val toolingRuntime = runtime.installTooling()`. Pass `toolingRuntime` to stores that should be inspectable. The inspector runtime registers an `InspectableStoreHandle` and records bounded state snapshots. Use `EkamInspectorRegistry.stores.value[name]?.timeTravelTo(index)` and `resumeLive()` to change the tooling projection. The live `EkamStore.state` is never rewound, and reducers or side effects are never replayed when scrubbing.
+Install the optional tooling runtime by importing `com.ekam.mvi.inspector.installTooling` and calling `val toolingRuntime = Ekam.configure { installTooling() }`. Pass `toolingRuntime` to stores that should be inspectable. The inspector runtime registers an `InspectableStoreHandle` and records bounded state snapshots. Use `EkamInspectorRegistry.stores.value[name]?.timeTravelTo(index)` and `resumeLive()` to change the tooling projection. The live `EkamStore.state` is never rewound, and reducers or side effects are never replayed when scrubbing.
 
 Import inspector APIs from `com.ekam.mvi.inspector`. They are experimental and should be installed intentionally, typically in debug builds.
 
