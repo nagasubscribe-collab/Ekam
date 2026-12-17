@@ -1,6 +1,6 @@
 # Ekam MVI 1.0 — LLM context index
 
-> **Status:** 1.0 redesign branch (feat/ekam-2.0), not yet a stable published artifact. Published 1.0.0 packages and legacy 1.0 pages are not the 1.0 API. Use this index and the source at the checked-out branch revision.
+> **Status:** Ekam 1.0.0 first-production-release branch (feat/ekam-2.0), not yet a stable published artifact. Previously published 1.0.0 prototype packages and their legacy pages are superseded; they are not the new 1.0.0 API. Use this index and the source at the checked-out branch revision.
 
 ## Canonical 1.0 references
 - [Ekam 1.0 Getting Started](https://nagasubscribe-collab.github.io/Ekam/ekam-1.0.md) — canonical public API and end-to-end store example.
