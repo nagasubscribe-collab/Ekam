@@ -321,7 +321,7 @@ data class ToolingEnvelope(
     ),
     AdrDocument(
       id = "ADR-014",
-      title = "Ekam 2.0 Public Architecture Ratification",
+      title = "Ekam 1.0 Public Architecture Ratification",
       status = "Accepted for 2.0",
       chosen = "One progressive DSL; no public command generic; pure synchronous reducers; extensible runtime events; runtime/wire separation; immutable injectable runtime; separate retry policies; platform-neutral persistence.",
       context = "The 2.0 architecture required explicit project-owner decisions for its public authoring model and runtime boundaries.",
@@ -356,7 +356,7 @@ EkamRuntime(config = EkamStoreConfig(...))
 
   val llmPlaybookSummary: String = """
 # AGENTS.md — Ekam MVI 2.0 Architecture Rules
-1. Treat ADR-014 as the authority for the approved 2.0 public architecture; do not copy 1.0 APIs into new examples.
+1. Treat ADR-014 as the authority for the approved 1.0 public architecture; do not copy 1.0 APIs into new examples.
 2. Use one progressive store-authoring DSL for both simple and advanced features; its production signatures must be taken from the implemented API, not invented from this summary.
 3. Keep state immutable and reducers synchronous and pure. A matched intent handler produces one logical state transition; keep I/O, suspension, dispatchers, clocks, and coroutine launches outside reducers.
 4. Do not expose a public command generic. Keep typed task descriptors and scheduling details internal to the runtime.
