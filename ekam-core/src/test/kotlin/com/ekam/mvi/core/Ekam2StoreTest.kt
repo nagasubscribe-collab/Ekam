@@ -38,6 +38,7 @@ class EkamStoreTest {
 
   private sealed interface CounterIntent : EkamIntent {
     data object Increment : CounterIntent
+    data object DoubleReduce : CounterIntent
     data object Load : CounterIntent
     data class Loaded(val value: Int) : CounterIntent
     data class StartSequential(val id: String) : CounterIntent
@@ -998,5 +999,58 @@ class EkamStoreTest {
     }
   }
 
+
+
+  @Test
+  fun `a second reduce is rejected atomically and the actor continues`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
+      name = "single-reduce",
+      initialState = CounterState(),
+      scope = this,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+    ) {
+      on<CounterIntent.DoubleReduce> {
+        reduce { copy(value = 10) }
+        reduce { copy(value = 20) }
+      }
+      on<CounterIntent.Increment> {
+        reduce { copy(value = value + 1) }
+      }
+    }
+
+    try {
+      store.send(CounterIntent.DoubleReduce)
+      throw AssertionError("Expected a second reduce call to fail")
+    } catch (expected: IllegalStateException) {
+      assertTrue(expected.message.orEmpty().contains("only once"))
+    }
+    assertEquals(0, store.state.value.value)
+
+    store.send(CounterIntent.Increment)
+    assertEquals(1, store.state.value.value)
+    store.closeAndJoin()
+  }
+
+  @Test
+  fun `persistence callback cancellation exception is isolated from the actor`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
+      name = "persistence-cancellation",
+      initialState = CounterState(),
+      scope = this,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+      onStatePersisted = { throw CancellationException("sync persistence callback") },
+    ) {
+      on<CounterIntent.Increment> {
+        reduce { copy(value = value + 1) }
+      }
+    }
+
+    store.send(CounterIntent.Increment)
+    store.send(CounterIntent.Increment)
+    assertEquals(2, store.state.value.value)
+    store.closeAndJoin()
+  }
 
 }
