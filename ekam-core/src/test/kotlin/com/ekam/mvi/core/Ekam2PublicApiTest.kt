@@ -9,9 +9,9 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Compile-and-behavior test for the canonical, consumer-visible Ekam 2.0 API. */
+/** Compile-and-behavior test for the canonical, consumer-visible Ekam 1.0 API. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class Ekam2PublicApiTest {
+class EkamPublicApiTest {
   private data class State(val count: Int = 0) : EkamState
   private sealed interface Intent : EkamIntent {
     data object Increment : Intent
