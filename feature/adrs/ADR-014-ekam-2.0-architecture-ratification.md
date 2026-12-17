@@ -42,7 +42,7 @@ These are implementation contracts to be made explicit in API documentation and 
 - Public API signatures remain subject to compile-tested prototypes and the repository's acceptance gates.
 - The 2.0 samples and Showcase must migrate to the actual implemented API, not illustrative or placeholder APIs.
 - The clean-break policy in ADR-001/D1 remains in force; no 1.0 compatibility layer or migration guide is required.
-- This approval does not authorize merging PR #58 or publishing a stable 2.0 release. Those remain separate explicit approvals.
+- This approval does not authorize merging PR #58 or publishing a stable 1.0.0 release. Those remain separate explicit approvals.
 
 ## Alternatives considered
 
