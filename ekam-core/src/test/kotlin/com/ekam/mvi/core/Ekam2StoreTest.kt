@@ -24,6 +24,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.CopyOnWriteArrayList
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class EkamStoreTest {
@@ -240,7 +241,7 @@ class EkamStoreTest {
   @Test
   fun `persistence callback runs after state commit and event sources feed intents`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val persisted = mutableListOf<CounterState>()
+    val persisted = CopyOnWriteArrayList<CounterState>()
     val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
       name = "counter-persistence",
       initialState = CounterState(),
