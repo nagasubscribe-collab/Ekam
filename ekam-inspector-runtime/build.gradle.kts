@@ -6,4 +6,5 @@ plugins {
 dependencies {
   api(projects.ekamCore)
   testImplementation(libs.junit)
+  testImplementation(libs.kotlinx.coroutines.test)
 }
