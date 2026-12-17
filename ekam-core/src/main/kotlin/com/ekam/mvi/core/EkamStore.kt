@@ -481,7 +481,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
 
   /** Restores the latest live state after historical inspection. */
   fun resumeLive() {
-    synchronized(mutableIsTimeTraveling) {
+    synchronized(stateLock) {
       if (!mutableIsTimeTraveling.value) return
       mutableIsTimeTraveling.value = false
       mutableTimeTravelCursor.value = null
@@ -516,7 +516,13 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     }
     lateinit var connection: EkamChildConnection
     fun report(failure: Throwable) {
-      try { onFailure(failure) } catch (_: Exception) { /* diagnostic callbacks are isolated */ }
+      try {
+        onFailure(failure)
+      } catch (cancelled: CancellationException) {
+        throw cancelled
+      } catch (_: Exception) {
+        // Diagnostic callbacks are isolated from parent/child execution.
+      }
     }
     fun forward(block: suspend () -> Unit): Job = scope.launch(start = CoroutineStart.LAZY) {
       try { block() } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { report(failure) }
