@@ -12,7 +12,6 @@ import com.ekam.mvi.core.EkamStore
 import com.ekam.mvi.core.StoreObserver
 import com.ekam.mvi.core.TaskLifecycleEvent
 import com.ekam.mvi.core.TaskLifecycleOutcome
-import com.ekam.mvi.inspector.StrictModeValidator
 import com.ekam.mvi.core.SubscriptionMode
 import com.ekam.mvi.core.ekamStore
 import com.ekam.mvi.core.eventSource
@@ -307,13 +306,10 @@ class LabStoreHolder(
         }
       }
       on<LabContract.Intent.TriggerStrictModeCheck> {
-        val warnings = StrictModeValidator(
-          enabled = true, clock = platform.clock,
-        ).inspectState("StrictModeDemo", StrictModeDemoState())
-        val message = warnings.firstOrNull()?.let { "${it.message}\nFix: ${it.fixHint}" }
-          ?: "No violations detected"
+        val message =
+          "Strict-mode checks are provided by the optional inspector runtime. Open Inspector to review state warnings."
         reduce { copy(lastStrictModeWarning = message) }
-        effect(LabContract.Effect.ShowMessage("StrictMode caught mutable ArrayList in state!"))
+        effect(LabContract.Effect.ShowMessage("Strict-mode diagnostics are available in Inspector."))
       }
       on<LabContract.Intent.StrictModeDetected> { intent ->
         reduce { copy(lastStrictModeWarning = intent.message) }
