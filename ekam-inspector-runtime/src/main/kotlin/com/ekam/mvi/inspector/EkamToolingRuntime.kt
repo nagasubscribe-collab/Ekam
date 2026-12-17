@@ -35,7 +35,7 @@ object EkamToolingRuntime {
   val observer: StoreObserver = EkamToolingObserver(
     session = ToolingSession(
       sessionId = UUID.randomUUID().toString(),
-      frameworkVersion = "2.0.0",
+      frameworkVersion = "1.0.0",
       startedAtEpochMs = System.currentTimeMillis(),
     ),
     sink = safeSink,
