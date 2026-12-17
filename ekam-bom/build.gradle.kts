@@ -13,6 +13,7 @@ dependencies {
     api(projects.ekamCore)
     api(projects.ekamPlatform)
     api(projects.ekamAndroid)
+    api(projects.ekamHilt)
     api(projects.ekamTesting)
     api(libs.kotlinx.coroutines.core)
     api(libs.kotlinx.coroutines.android)

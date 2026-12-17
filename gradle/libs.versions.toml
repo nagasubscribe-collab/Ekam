@@ -115,6 +115,7 @@ ekam-bom = { group = "com.ekam.mvi", name = "ekam-bom", version.ref = "ekam" }
 ekam-core = { group = "com.ekam.mvi", name = "ekam-core", version.ref = "ekam" }
 ekam-platform = { group = "com.ekam.mvi", name = "ekam-platform", version.ref = "ekam" }
 ekam-android = { group = "com.ekam.mvi", name = "ekam-android", version.ref = "ekam" }
+ekam-hilt = { group = "com.ekam.mvi", name = "ekam-hilt", version.ref = "ekam" }
 ekam-testing = { group = "com.ekam.mvi", name = "ekam-testing", version.ref = "ekam" }
 
 

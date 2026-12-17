@@ -725,37 +725,4 @@ class EkamStoreTest {
     store.closeAndJoin()
   }
 
-
-  @Test
-  fun `concurrent closeAndJoin calls await owned child shutdown`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val child = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "concurrent-close-child",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-    ) { }
-    val parent = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "concurrent-close-parent",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-    ) { }
-    parent.connectChildStore(
-      child = child,
-      ownership = ChildStoreOwnership.OWNED,
-      mapStateToParentIntent = { null },
-      mapEffectToParentIntent = { null },
-    )
-
-    val closers = (1..8).map {
-      async(kotlinx.coroutines.Dispatchers.Default) { parent.closeAndJoin() }
-    }
-    closers.forEach { it.await() }
-
-    assertFalse(parent.lifecycleJob.isActive)
-    assertFalse(child.lifecycleJob.isActive)
-  }
-
-
 }

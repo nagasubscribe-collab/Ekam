@@ -48,6 +48,8 @@ This matrix is the release gate for the 2.0 redesign. A check is complete only w
 
 ## CI and release engineering
 
+| Publication coverage | Every documented public module is included in the BOM/catalog and release publication workflow | Pending; Hilt has a Maven publication plugin but was omitted from the release workflow and BOM/catalog; tooling modules are intentionally source-only pending a public artifact decision |
+
 | Gate | Evidence | Current assessment |
 |---|---|---|
 | Full required CI matrix | All required jobs green on exact candidate SHA | Passed on `ee386ad`; CI run [#49989727834](https://github.com/nagasubscribe-collab/Ekam/actions/runs/49989727834), all six jobs successful |
