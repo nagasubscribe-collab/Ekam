@@ -470,7 +470,7 @@ class EkamHardeningRegressionTest {
       dispatchers = testDispatchers(dispatcher),
       observers = listOf(
         object : StoreObserver {
-          override fun onUnhandledError(storeName: String, command: EkamCommand, throwable: Throwable) {
+          override fun onTaskFailure(storeName: String, taskId: String, taskType: String, throwable: Throwable) {
             unhandledErrors += throwable
           }
         },
@@ -529,7 +529,7 @@ class EkamHardeningRegressionTest {
       ),
       observers = listOf(
         object : StoreObserver {
-          override fun onUnhandledError(storeName: String, command: EkamCommand, throwable: Throwable) {
+          override fun onTaskFailure(storeName: String, taskId: String, taskType: String, throwable: Throwable) {
             unhandledErrors.incrementAndGet()
           }
 

@@ -444,8 +444,8 @@ class EkamStoreTest {
       config = EkamStoreConfig(effectBufferCapacity = 1),
     ) {
       on<CounterIntent.Increment> {
-        effect(CounterEffect.ReachedLimit)
-        effect(CounterEffect.ReachedLimit)
+        effect(CounterEffect.Incremented)
+        effect(CounterEffect.Incremented)
       }
     }
 
