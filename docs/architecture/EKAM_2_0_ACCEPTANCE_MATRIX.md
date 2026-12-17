@@ -16,7 +16,7 @@ This matrix is the release gate for the 2.0 redesign. A check is complete only w
 | Typed asynchronous tasks and result dispatch | Result routing, retry, cancellation and task lifecycle tests | Implemented; stress coverage still required |
 | Concurrent, Latest, Drop and Sequential | Deterministic ordering and cancellation tests | Implemented; stress/performance review pending |
 | Retry and cancellation isolation | Retry predicate, backoff, cancellation and result-dispatch tests | Implemented; stress review pending |
-| Child-store composition and ownership | Attach/detach, parent close, child close and failure isolation tests | Implemented; concurrent attach/close stress tests pending |
+| Child-store composition and ownership | Attach/detach, parent close, child close and failure isolation tests | Implemented; fixed a closeAndJoin/attach snapshot race and added concurrent closeAndJoin regression coverage; CI verification pending on latest candidate |
 | Persistence and close hooks | Restore ordering, persistence failure and deterministic shutdown tests | Implemented; lifecycle stress review pending |
 | Bounded effects and runtime events | Overflow tests, observable counters and documented single-consumer semantics | Implemented; overflow counters and contract documented |
 | Observer callbacks | Observer isolation and callback contract tests | Implemented; platform adapter migration was fixed in `2bf6382`; latest CI pending |
@@ -48,12 +48,12 @@ This matrix is the release gate for the 2.0 redesign. A check is complete only w
 
 ## CI and release engineering
 
-| Publication coverage | Every documented public module is included in the BOM/catalog and release publication workflow | Pending; Hilt has a Maven publication plugin but was omitted from the release workflow and BOM/catalog; tooling modules are intentionally source-only pending a public artifact decision |
+| Publication coverage | Every documented public module is included in the BOM/catalog and release publication workflow | Hilt has now been added to the version catalog, BOM constraints, and tagged-release publication task; generated POM/module metadata and staged consumer resolution still need verification. Tooling modules remain source-only pending an explicit public-artifact decision |
 
 | Gate | Evidence | Current assessment |
 |---|---|---|
 | Full required CI matrix | All required jobs green on exact candidate SHA | Passed on `ee386ad`; CI run [#49989727834](https://github.com/nagasubscribe-collab/Ekam/actions/runs/49989727834), all six jobs successful |
-| API/binary compatibility | Kotlin API dump plus JVM/Android ABI review | Pending |
+| API/binary compatibility | Kotlin API dump plus JVM/Android ABI review | Public source-level compile contract exists; no checked-in ABI baseline or automated binary compatibility gate yet |
 | Concurrency and lifecycle stress | Repeated deterministic stress tests, no leaks/deadlocks | Pending |
 | Security/privacy | Redaction, diagnostics payload and dependency review | Pending |
 | Dependency boundaries | Core/platform/Android/Studio dependency graph reviewed | Partial; architecture boundary job passed on prior candidate |
