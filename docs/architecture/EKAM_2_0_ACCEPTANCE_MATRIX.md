@@ -52,7 +52,7 @@ This matrix is the release gate for the 2.0 redesign. A check is complete only w
 |---|---|---|
 | Publication coverage | Every documented public module is included in the BOM/catalog and release publication workflow | Hilt is included in the version catalog, BOM constraints, and tagged-release publication task; generated POM/module metadata and staged consumer resolution still need verification. Tooling modules remain source-only pending an explicit public-artifact decision |
 |---|---|---|
-| Full required CI matrix | All required jobs green on exact candidate SHA | Last fully green run was `559f10e`: [#49991307714](https://github.com/nagasubscribe-collab/Ekam/actions/runs/49991307714), all six jobs successful; latest AI/docs candidate requires a fresh run |
+| Full required CI matrix | All required jobs green on exact candidate SHA | Last fully green source candidate was `559f10e`: [#49991307714](https://github.com/nagasubscribe-collab/Ekam/actions/runs/49991307714), all six jobs successful; latest AI/docs candidate requires a fresh run |
 | API/binary compatibility | Kotlin API dump plus JVM/Android ABI review | Public source-level compile contract exists; no checked-in ABI baseline or automated binary compatibility gate yet |
 | Concurrency and lifecycle stress | Repeated deterministic stress tests, no leaks/deadlocks | Pending |
 | Security/privacy | Redaction, diagnostics payload and dependency review | Pending |
@@ -62,7 +62,7 @@ This matrix is the release gate for the 2.0 redesign. A check is complete only w
 
 ## Current validation snapshot
 
-- Current candidate: `bc34a038a3eb828941d6755752041dc460a6875f`.
+- Current candidate: `14b60683cb40885a38fb8b46505ad42cd9840c60`.
 - CI for this candidate is required; the last fully green source candidate is `559f10e`.
 - Full required CI passed on the exact candidate: [run #49989727834](https://github.com/nagasubscribe-collab/Ekam/actions/runs/49989727834). All six jobs succeeded: core/JVM, Android platform/integrations, Showcase, standalone Todo, architecture boundaries, and required CI summary.
 - The successful run verifies the recent Todo and Showcase removal of obsolete `EkamRuntimeConfig.configure()` calls and the removal of a duplicate Hilt `EkamRuntime` provider.
