@@ -504,7 +504,7 @@ class RoastOpsStoreHolder(
       name = "RoastOpsStore",
       initialState = initialState.copy(catalog = initialState.catalog.beginInitial()),
       scope = scope,
-      runtime = EkamRuntime(dispatchers = platform.dispatchers, clock = platform.clock),
+      runtime = runtime,
       eventSources = listOf(
         eventSource("connectivity", SubscriptionMode.WhileSubscribed(2_000L)) {
           platform.connectivity.status.map { RoastOpsContract.Intent.ConnectivityUpdated(it is ConnectivityStatus.Offline) }
