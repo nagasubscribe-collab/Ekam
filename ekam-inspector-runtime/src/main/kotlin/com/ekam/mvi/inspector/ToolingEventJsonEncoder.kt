@@ -1,8 +1,8 @@
 package com.ekam.mvi.inspector
 
 import com.ekam.mvi.core.EkamExperimentalApi
-import com.ekam.mvi.core.ToolingEventEnvelope
-import com.ekam.mvi.core.ToolingEventPayload
+import com.ekam.mvi.inspector.ToolingEventEnvelope
+import com.ekam.mvi.inspector.ToolingEventPayload
 
 /**
  * Encodes protocol events as one-line JSON objects for local tooling transports.
