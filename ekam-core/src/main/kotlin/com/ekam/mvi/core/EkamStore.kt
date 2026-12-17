@@ -57,6 +57,21 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
 
   private val storeJob = SupervisorJob(parentScope.coroutineContext[Job])
   private val scope = CoroutineScope(parentScope.coroutineContext + storeJob)
+  private val observerJob = SupervisorJob(parentScope.coroutineContext[Job])
+  private val observerScope = CoroutineScope(parentScope.coroutineContext + observerJob)
+  private val observers: List<StoreObserver> = runtime.observers
+  private val observerQueue = Channel<(StoreObserver) -> Unit>(config.observerBufferCapacity)
+  private val observerWorkerJob = observerScope.launch(runtime.dispatchers.default) {
+    for (notification in observerQueue) {
+      observers.forEach { observer ->
+        try {
+          notification(observer)
+        } catch (_: Exception) {
+          // Observer callbacks are diagnostics; failures must not affect actor execution or peers.
+        }
+      }
+    }
+  }.also { worker -> worker.invokeOnCompletion { observerJob.cancel() } }
   private val queue = Channel<QueuedIntent<I>>(config.intentBufferCapacity)
   private val effectQueue = Channel<E>(config.effectBufferCapacity)
   private val eventQueue = Channel<StoreEvent>(config.eventBufferCapacity)
@@ -65,6 +80,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   private val onCloseInvoked = AtomicBoolean(false)
   private val mutableDroppedEventCount = MutableStateFlow(0L)
   private val mutableDroppedEffectCount = MutableStateFlow(0L)
+  private val mutableDroppedObserverNotificationCount = MutableStateFlow(0L)
   private val transitionSequence = AtomicLong(0L)
   private val latestJobs = ConcurrentHashMap<String, Job>()
   private val dropKeys = ConcurrentHashMap.newKeySet<String>()
@@ -103,10 +119,12 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   /** Number of one-shot effects dropped because the bounded effect queue was full or closed. */
   val droppedEffectCount: StateFlow<Long> = mutableDroppedEffectCount.asStateFlow()
 
-  private val observers: List<StoreObserver> = runtime.observers
+  /** Number of observer notifications dropped because the bounded diagnostics queue was full. */
+  val droppedObserverNotificationCount: StateFlow<Long> =
+    mutableDroppedObserverNotificationCount.asStateFlow()
 
   init {
-    notifyObservers { it.onStoreCreated(name, storeId, initialState) }
+    notifyLifecycleObservers { it.onStoreCreated(name, storeId, initialState) }
     scope.launch {
       try {
         for (queued in queue) {
@@ -149,7 +167,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
       }
       closeChannels()
       if (onCloseInvoked.compareAndSet(false, true)) {
-        notifyObservers { it.onStoreClosed(name, storeId) }
+        notifyLifecycleObservers { it.onStoreClosed(name, storeId) }
         try {
           onClose?.invoke()
         } catch (_: Exception) {
@@ -510,14 +528,28 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     if (eventQueue.trySend(event).isFailure) mutableDroppedEventCount.update { it + 1L }
   }
 
-  /** Observer failures are diagnostic-only and must never change store execution. */
-  private inline fun notifyObservers(callback: (StoreObserver) -> Unit) {
+  /** Queues diagnostics without running user callbacks on the serialized actor. */
+  private fun notifyObservers(callback: (StoreObserver) -> Unit) {
+    if (observers.isEmpty()) return
+    if (observerQueue.trySend(callback).isFailure) {
+      val dropped = mutableDroppedObserverNotificationCount.updateAndGet { it + 1L }
+      publishEvent(
+        ObserverNotificationDroppedEvent(
+          storeName = name,
+          occurredAtEpochMs = runtime.clock.nowEpochMillis(),
+          droppedCount = dropped,
+        ),
+      )
+    }
+  }
+
+  /** Store lifecycle callbacks run outside the actor and must complete before registry teardown. */
+  private fun notifyLifecycleObservers(callback: (StoreObserver) -> Unit) {
     observers.forEach { observer ->
       try {
         callback(observer)
       } catch (_: Exception) {
-        // Observer callbacks are synchronous diagnostics, not coroutine work. Even a
-        // CancellationException thrown by an observer must not cancel the store actor.
+        // A tooling observer must never prevent store construction or shutdown.
       }
     }
   }
@@ -526,6 +558,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     queue.close()
     effectQueue.close()
     eventQueue.close()
+    observerQueue.close()
     sequentialQueues.values.forEach { it.close() }
     sequentialQueues.clear()
     sequentialWorkers.clear()
@@ -629,6 +662,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     }
     storeJob.cancelAndJoin()
     connections.forEach { it.closeAndJoin() }
+    observerWorkerJob.join()
     synchronized(childConnectionsLock) {
       closingChildConnections.removeAll(connections.toSet())
     }
