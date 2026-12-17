@@ -72,6 +72,8 @@ data class TraceEntry(
   val commands: List<String>,
   val effects: List<String>,
   val reducerDurationMicros: Long,
+  /** Unique identity for this store instance, even when multiple stores share a display name. */
+  val storeId: String = storeName,
 )
 
 /**
@@ -99,6 +101,8 @@ data class CommandTraceEvent(
   val attempt: Int? = null,
   /** Monotonic elapsed duration of the attempt when known. */
   val durationMillis: Long? = null,
+  /** Unique identity for this store instance, even when multiple stores share a display name. */
+  val storeId: String = storeName,
 )
 
 /**
@@ -115,6 +119,8 @@ data class StrictModeWarning(
   val timestampMs: Long,
   val message: String,
   val fixHint: String,
+  /** Unique identity for the store instance when known. */
+  val storeId: String? = null,
 )
 
 /**
@@ -126,11 +132,17 @@ data class StrictModeWarning(
 interface StoreObserver {
   /** Called once when a store is created, before it begins accepting intents. */
   fun onStoreCreated(storeName: String, initialState: EkamState) {}
+  fun onStoreCreated(storeName: String, storeId: String, initialState: EkamState) =
+    onStoreCreated(storeName, initialState)
 
   /** Called once when a store has stopped accepting work and is being removed from tooling. */
   fun onStoreClosed(storeName: String) {}
+  fun onStoreClosed(storeName: String, storeId: String) = onStoreClosed(storeName)
+
   /** Called immediately before an [intent] enters its matching synchronous DSL handler. */
   fun onIntentReceived(storeName: String, intent: EkamIntent) {}
+  fun onIntentReceived(storeName: String, storeId: String, intent: EkamIntent) =
+    onIntentReceived(storeName, intent)
 
   /** Called after the synchronous handler commits a new state snapshot and builds its [TraceEntry]. */
   fun onTransition(entry: TraceEntry) {}
