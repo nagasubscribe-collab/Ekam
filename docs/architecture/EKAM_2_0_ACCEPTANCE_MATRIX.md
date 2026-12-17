@@ -3,7 +3,7 @@
 This matrix is the release gate for the 2.0 redesign. A check is complete only when the implementation exists on the candidate revision and deterministic tests plus consumer builds pass on that exact commit.
 
 **Candidate branch:** `feat/ekam-2.0`  
-**Current candidate:** `ee386ad4614e1736a8e9c2eff73016fd32fbfea7`  
+**Current candidate:** `c5561bfd9fb1b76df56f062642784a0fae6992a0`  
 **PR:** [#58](https://github.com/nagasubscribe-collab/Ekam/pull/58) (draft; not approved for merge or release)
 
 ## Core runtime
@@ -16,7 +16,7 @@ This matrix is the release gate for the 2.0 redesign. A check is complete only w
 | Typed asynchronous tasks and result dispatch | Result routing, retry, cancellation and task lifecycle tests | Implemented; stress coverage still required |
 | Concurrent, Latest, Drop and Sequential | Deterministic ordering and cancellation tests | Implemented; stress/performance review pending |
 | Retry and cancellation isolation | Retry predicate, backoff, cancellation and result-dispatch tests | Implemented; stress review pending |
-| Child-store composition and ownership | Attach/detach, parent close, child close and failure isolation tests | Implemented; fixed a closeAndJoin/attach snapshot race and added concurrent closeAndJoin regression coverage; CI verification pending on latest candidate |
+| Child-store composition and ownership | Attach/detach, parent close, child close and failure isolation tests | Hardened: parent close retains detached connections until `closeAndJoin` awaits forwarding collectors and owned child jobs; regression tests cover concurrent joins and close-then-join cleanup. CI verification pending on latest candidate |
 | Persistence and close hooks | Restore ordering, persistence failure and deterministic shutdown tests | Implemented; lifecycle stress review pending |
 | Bounded effects and runtime events | Overflow tests, observable counters and documented single-consumer semantics | Implemented; overflow counters and contract documented |
 | Observer callbacks | Observer isolation and callback contract tests | Implemented; platform adapter migration was fixed in `2bf6382`; latest CI pending |
@@ -48,7 +48,7 @@ This matrix is the release gate for the 2.0 redesign. A check is complete only w
 
 ## CI and release engineering
 
-| Publication coverage | Every documented public module is included in the BOM/catalog and release publication workflow | Hilt has now been added to the version catalog, BOM constraints, and tagged-release publication task; generated POM/module metadata and staged consumer resolution still need verification. Tooling modules remain source-only pending an explicit public-artifact decision |
+| Publication coverage | Every documented public module is included in the BOM/catalog and release publication workflow | Hilt is included in the version catalog, BOM constraints, and tagged-release publication task; generated POM/module metadata and staged consumer resolution still need verification. Tooling modules remain source-only pending an explicit public-artifact decision |
 
 | Gate | Evidence | Current assessment |
 |---|---|---|
@@ -62,7 +62,8 @@ This matrix is the release gate for the 2.0 redesign. A check is complete only w
 
 ## Current validation snapshot
 
-- Current candidate: `ee386ad4614e1736a8e9c2eff73016fd32fbfea7`.
+- Current candidate: `c5561bfd9fb1b76df56f062642784a0fae6992a0`.
+- Current candidate CI: [run #49991152067](https://github.com/nagasubscribe-collab/Ekam/actions/runs/49991152067) is currently pending; its result is not yet available.
 - Full required CI passed on the exact candidate: [run #49989727834](https://github.com/nagasubscribe-collab/Ekam/actions/runs/49989727834). All six jobs succeeded: core/JVM, Android platform/integrations, Showcase, standalone Todo, architecture boundaries, and required CI summary.
 - The successful run verifies the recent Todo and Showcase removal of obsolete `EkamRuntimeConfig.configure()` calls and the removal of a duplicate Hilt `EkamRuntime` provider.
 - The previous run for `33a79f8` was cancelled after the newer candidate run started; it is not a failure of the current candidate.
