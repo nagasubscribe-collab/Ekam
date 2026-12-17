@@ -29,7 +29,9 @@ Approval establishes the architectural direction; it does not waive compile-time
 - DSL type inference, handler matching, duplicate registration, and JVM erasure.
 - Task result routing, task identity, cancellation, exception isolation, and concurrency semantics.
 - Atomicity and exception behavior for the single logical transition.
-- Event payload stability, observer ordering, delivery guarantees, and observer-failure isolation.
+- Event payload stability, bounded asynchronous observer ordering, overflow accounting, delivery guarantees, and observer-failure isolation.
+- `send` commit acknowledgement versus `dispatch` queue acceptance; neither API waits for effects or async tasks.
+- Shutdown ordering: persistence and observer queues drain before `onStoreClosed` and `onClose` callbacks.
 - Runtime defaults, bounded capacities, dispatcher/clock injection, ownership, and shutdown.
 - Task and event-source retry limits, jitter, cancellation, and testability.
 - Persistence restore barrier, schema versioning, corruption handling, write ordering, and process-death behavior.
