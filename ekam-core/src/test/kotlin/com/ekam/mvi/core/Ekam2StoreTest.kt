@@ -52,7 +52,7 @@ class EkamStoreTest {
     val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
       name = "counter",
       initialState = CounterState(),
-      scope = backgroundScope,
+      scope = this,
       runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
     ) {
       on<CounterIntent.Increment> {
@@ -61,7 +61,7 @@ class EkamStoreTest {
       }
     }
     val effects = mutableListOf<CounterEffect>()
-    val collector = backgroundScope.launch { store.effects.collect { effects += it } }
+    val collector = launch { store.effects.collect { effects += it } }
 
     store.send(CounterIntent.Increment)
 
@@ -78,7 +78,7 @@ class EkamStoreTest {
     val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
       name = "counter-load",
       initialState = CounterState(),
-      scope = backgroundScope,
+      scope = this,
       runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
     ) {
       on<CounterIntent.Load> {
@@ -107,7 +107,7 @@ class EkamStoreTest {
     val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
       name = "counter-sequential",
       initialState = CounterState(),
-      scope = backgroundScope,
+      scope = this,
       runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
     ) {
       on<CounterIntent.StartSequential> { request ->
@@ -136,7 +136,7 @@ class EkamStoreTest {
     val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
       name = "counter-result-failure",
       initialState = CounterState(),
-      scope = backgroundScope,
+      scope = this,
       runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
     ) {
       on<CounterIntent.Load> {
@@ -162,13 +162,13 @@ class EkamStoreTest {
     val store = ekamStore<CounterState, StrictIntent, CounterEffect>(
       name = "strict-unhandled",
       initialState = CounterState(),
-      scope = backgroundScope,
+      scope = this,
       runtime = EkamRuntime(
         dispatchers = TestDispatchers(dispatcher),
         defaultStoreConfig = EkamStoreConfig(enableStrictMode = true),
       ),
     ) { }
-    val collector = backgroundScope.launch { store.events.collect { events += it } }
+    val collector = launch { store.events.collect { events += it } }
 
     try {
       store.send(StrictIntent.Missing)
@@ -188,7 +188,7 @@ class EkamStoreTest {
     val child = ekamStore<CounterState, CounterIntent, CounterEffect>(
       name = "child-counter",
       initialState = CounterState(),
-      scope = backgroundScope,
+      scope = this,
       runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
     ) {
       on<CounterIntent.Increment> { reduce { copy(value = value + 5) } }
@@ -196,7 +196,7 @@ class EkamStoreTest {
     val parent = ekamStore<CounterState, CounterIntent, CounterEffect>(
       name = "parent-counter",
       initialState = CounterState(),
-      scope = backgroundScope,
+      scope = this,
       runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
     ) {
       on<CounterIntent.Loaded> { result -> reduce { copy(value = result.value) } }
@@ -223,7 +223,7 @@ class EkamStoreTest {
     val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
       name = "counter-persistence",
       initialState = CounterState(),
-      scope = backgroundScope,
+      scope = this,
       runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
       eventSources = listOf(
         eventSource<CounterIntent>(name = "initial-load", mode = SubscriptionMode.AlwaysActive) {
@@ -249,7 +249,7 @@ class EkamStoreTest {
     val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
       name = "latest-policy",
       initialState = CounterState(),
-      scope = backgroundScope,
+      scope = this,
       runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
     ) {
       on<CounterIntent.StartSequential> { request ->
@@ -289,7 +289,7 @@ class EkamStoreTest {
     val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
       name = "drop-policy",
       initialState = CounterState(),
-      scope = backgroundScope,
+      scope = this,
       runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
     ) {
       on<CounterIntent.StartSequential> { request ->
@@ -303,7 +303,7 @@ class EkamStoreTest {
       }
       on<CounterIntent.SequentialDone> { result -> reduce { copy(order = order + result.id) } }
     }
-    val collector = backgroundScope.launch { store.events.collect { events += it } }
+    val collector = launch { store.events.collect { events += it } }
 
     store.send(CounterIntent.StartSequential("first"))
     runCurrent()
@@ -326,7 +326,7 @@ class EkamStoreTest {
     val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
       name = "retry-policy",
       initialState = CounterState(),
-      scope = backgroundScope,
+      scope = this,
       runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
     ) {
       on<CounterIntent.Load> {
@@ -355,7 +355,7 @@ class EkamStoreTest {
     val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
       name = "close-and-join",
       initialState = CounterState(),
-      scope = backgroundScope,
+      scope = this,
       runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
     ) {
       on<CounterIntent.Load> {
@@ -385,7 +385,7 @@ class EkamStoreTest {
     val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
       name = "counter-task-ids",
       initialState = CounterState(),
-      scope = backgroundScope,
+      scope = this,
       runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
     ) {
       on<CounterIntent.Load> {
@@ -393,7 +393,7 @@ class EkamStoreTest {
       }
       on<CounterIntent.Loaded> { reduce { copy(value = it.value) } }
     }
-    val collector = backgroundScope.launch { store.events.collect { events += it } }
+    val collector = launch { store.events.collect { events += it } }
 
     store.send(CounterIntent.Load)
     runCurrent()
