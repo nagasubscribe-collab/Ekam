@@ -1,10 +1,10 @@
-# Ekam MVI 2.0 — Complete LLM Context Pack
+# Ekam MVI 1.0 — Complete LLM Context Pack
 
-> **Version boundary:** This context pack describes the unreleased feat/ekam-2.0 source branch. Published GitHub Packages coordinates currently refer to Ekam 1.0.0. Do not use 1.0 artifacts or legacy 1.0 snippets as evidence for 2.0 APIs. Compiled declarations at the checked-out commit are authoritative.
+> **Version boundary:** This context pack describes the unreleased feat/ekam-2.0 source branch. Published GitHub Packages coordinates currently refer to Ekam 1.0.0. Do not use 1.0 artifacts or legacy 1.0 snippets as evidence for 1.0 APIs. Compiled declarations at the checked-out commit are authoritative.
 
 ## 1. Architecture at a glance
 
-Ekam 2.0 uses one progressive authoring model:
+Ekam 1.0 uses one progressive authoring model:
 - Public store type: EkamStore<S, I, E> — state, intent, effect; exactly three generic parameters.
 - Factory: ekamStore<S, I, E>(name, initialState, scope, ...).
 - Synchronous intent handlers: on<Intent> { ... }.
@@ -124,7 +124,7 @@ Treat trace payloads as potentially sensitive. Redact secrets and personal data 
 
 Use deterministic coroutine test dispatchers and the test scheduler. Cover transition ordering and state atomicity; task policy, retry eligibility, and cancellation; queue overflow and backpressure; event-source failure and recovery; observer exception isolation; parent/child ownership, close races, and cleanup; persistence callbacks and process restoration; Inspector time travel and return to the live head.
 
-The canonical consumer examples are the standalone Todo sample and the 2.0 core tests. Compile consumer examples against the exact source revision before documenting an API as supported.
+The canonical consumer examples are the standalone Todo sample and the 1.0 core tests. Compile consumer examples against the exact source revision before documenting an API as supported.
 
 ## 10. AI-agent rules
 1. Read AGENTS.md, the current ADRs, the acceptance matrix, and exact source declarations.
@@ -137,9 +137,9 @@ The canonical consumer examples are the standalone Todo sample and the 2.0 core 
 8. Generated artifacts are proposals. Compile, test, review, and obtain explicit approval before applying them.
 
 ## Primary references
-- [Ekam 2.0 guide](ekam-2.0.md)
+- [Ekam 1.0 guide](ekam-1.0.md)
 - [Core concepts](core-concepts.md)
-- [Production acceptance matrix](architecture/EKAM_2_0_ACCEPTANCE_MATRIX.md)
+- [Production acceptance matrix](architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md)
 - [Tutorial 1](tutorials/01-first-feature.md)
 - [Tutorial 2](tutorials/02-concurrency-and-flows.md)
 - [Tutorial 3](tutorials/03-process-death-and-debugging.md)
@@ -147,4 +147,4 @@ The canonical consumer examples are the standalone Todo sample and the 2.0 core 
 - [Tutorial 5](tutorials/05-customizing-platform-ports.md)
 - [Tutorial 6](tutorials/06-gradle-bom-and-publishing.md)
 - [Tutorial 7](tutorials/07-dependency-injection.md)
-- [AI skills](ai/EKAM_2_0_AI_SKILLS.md)
+- [AI skills](ai/EKAM_1_0_AI_SKILLS.md)
