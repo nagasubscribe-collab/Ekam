@@ -1,8 +1,8 @@
-# Ekam 2.0 production acceptance matrix
+# Ekam 1.0 production acceptance matrix
 
-This matrix is the release gate for the 2.0 redesign. A capability is complete only when the implementation exists on the candidate revision and deterministic tests plus consumer builds pass on that exact commit.
+This matrix is the release gate for the 1.0 redesign. A capability is complete only when the implementation exists on the candidate revision and deterministic tests plus consumer builds pass on that exact commit.
 
-**Candidate branch:** `feat/ekam-2.0`  
+**Candidate branch:** `feat/ekam-1.0`  
 **Last fully verified candidate:** `64d51d0826ac1ce250f17d679b5c232eb4f63985` (historical checkpoint; later commits require a fresh full matrix)  
 **PR:** [#58](https://github.com/nagasubscribe-collab/Ekam/pull/58) (draft; not approved for merge or release)
 
@@ -10,7 +10,7 @@ This matrix is the release gate for the 2.0 redesign. A capability is complete o
 
 | Capability | Acceptance evidence | Current assessment |
 |---|---|---|
-| Canonical `EkamStore<S, I, E>`; no public command generic | Public API compile test and independent published-artifact consumer | Implemented; external consumer compiles against the published 2.0 core/BOM and applies the Gradle plugin. Automated ABI baseline remains open |
+| Canonical `EkamStore<S, I, E>`; no public command generic | Public API compile test and independent published-artifact consumer | Implemented; external consumer compiles against the published 1.0 core/BOM and applies the Gradle plugin. Automated ABI baseline remains open |
 | Progressive typed `on<Intent>` DSL | Core DSL tests and external consumer store | Implemented; core/JVM job passed on the last verified candidate |
 | Serialized synchronous transitions | Actor ordering and state atomicity tests | Implemented; core/JVM job passed |
 | Typed asynchronous tasks and result dispatch | Result routing, retry, cancellation and task lifecycle tests | Implemented; core/JVM job passed |
@@ -31,7 +31,7 @@ This matrix is the release gate for the 2.0 redesign. A capability is complete o
 | Android ViewModel and SavedState integration | Android module tests against canonical store | Migrated; Android platform/integration job passed |
 | Showcase stores and child composition | Showcase builds/tests against canonical store | Migrated; Showcase feature/app job passed |
 | Todo sample and repository boundary | Standalone sample unit tests and APK build | Migrated; standalone sample tests and APK build passed |
-| Lab and RoastOps | Direct 2.0 DSL with no feature-local legacy reducer/handler adapters | Directly migrated; source audit found no feature-local legacy adapters |
+| Lab and RoastOps | Direct 1.0 DSL with no feature-local legacy reducer/handler adapters | Directly migrated; source audit found no feature-local legacy adapters |
 | Legacy authoring implementation | No old command/reducer/handler authoring surface in consumer API | Legacy implementation types are internal; public store API has three type parameters. ABI dump review remains open |
 | Source layout | Canonical implementation in `EkamStore.kt`; legacy implementation isolated | Complete |
 
@@ -39,12 +39,12 @@ This matrix is the release gate for the 2.0 redesign. A capability is complete o
 
 | Area | Acceptance evidence | Current assessment |
 |---|---|---|
-| README and quick start | 2.0-first snippets and canonical DSL | README and getting-started guide rewritten for 2.0; compile-check every documented snippet remains open |
-| Beginner concepts and tutorials | End-to-end learning path without stale 1.0 API examples | Core concepts and tutorials 01–07 describe the 2.0 path; complete snippet compile audit remains open |
+| README and quick start | 1.0-first snippets and canonical DSL | README and getting-started guide rewritten for 1.0; compile-check every documented snippet remains open |
+| Beginner concepts and tutorials | End-to-end learning path without stale 1.0 API examples | Core concepts and tutorials 01–07 describe the 1.0 path; complete snippet compile audit remains open |
 | API reference | Generated or verified against compiled public declarations | Pending; source-level public API reviewed, no generated API reference/baseline checked in |
-| AI skill pack | Skills use canonical names and exact implemented contracts | 2.0 prompt catalog, LLM context packs, feature playbook, anti-patterns and repository agent guidance updated; external agent evaluation remains open |
+| AI skill pack | Skills use canonical names and exact implemented contracts | 1.0 prompt catalog, LLM context packs, feature playbook, anti-patterns and repository agent guidance updated; external agent evaluation remains open |
 | Architecture decisions | ADRs accurately describe implementation and accepted trade-offs | Reviewed against ADR-013 and ADR-014; implementation/API consistency review remains open |
-| Release notes and versioning | 2.0 version metadata, publication coordinates and reviewed release notes | Draft release notes added; final product/release review remains open |
+| Release notes and versioning | 1.0 version metadata, publication coordinates and reviewed release notes | Draft release notes added; final product/release review remains open |
 
 ## CI and release engineering
 
@@ -56,8 +56,8 @@ This matrix is the release gate for the 2.0 redesign. A capability is complete o
 | Concurrency and lifecycle stress | Repeated deterministic stress tests, no leaks/deadlocks | Deterministic lifecycle race and close/join tests pass; broader soak/performance testing remains open |
 | Security/privacy | Redaction, diagnostics payload and dependency review | Opt-in loopback-only, outbound-only transport with bounded queues and best-effort redaction; documentation now states loopback is not authentication and prohibits remote exposure. No client authentication/TLS is provided. Appropriate for trusted local development only; dependency/security audit remains open |
 | Dependency boundaries | Core/platform/Android/Studio dependency graph reviewed | Passed on the exact candidate; Studio optional-dependency boundary check green |
-| Publication metadata | Generated POM/module metadata and version catalog match 2.0.0 | Passed on the last full CI run; Hilt, AI API, Flow Model and Inspector Runtime POMs, BOM/catalog checks all green |
-| Local publication and consumer smoke | Publish core/BOM/plugin markers to Maven Local, then compile a separate consumer | Passed on the last full CI run; independent Gradle project resolves the 2.0 BOM, core, AI API, Flow Model and Inspector Runtime artifacts, applies `ekam.kotlin.library`, and compiles the canonical DSL |
+| Publication metadata | Generated POM/module metadata and version catalog match 1.0.0 | Passed on the last full CI run; Hilt, AI API, Flow Model and Inspector Runtime POMs, BOM/catalog checks all green |
+| Local publication and consumer smoke | Publish core/BOM/plugin markers to Maven Local, then compile a separate consumer | Passed on the last full CI run; independent Gradle project resolves the 1.0 BOM, core, AI API, Flow Model and Inspector Runtime artifacts, applies `ekam.kotlin.library`, and compiles the canonical DSL |
 | Remote publication and signing | Tagged GitHub Packages publication, sources/Javadoc and signing verification | Configured but intentionally not executed; no release tag or publication approval |
 | Android consumer validation | Standalone Android sample builds against candidate source | Todo tests and APK build pass; independent Maven consumer is currently JVM-based |
 
@@ -65,7 +65,7 @@ This matrix is the release gate for the 2.0 redesign. A capability is complete o
 
 - Last full implementation validation: [run #50108544340](https://github.com/nagasubscribe-collab/Ekam/actions/runs/50108544340) passed on `fb01efe8a7bbd4aa2dd3ed3dbee8ef3acd870c75`.
 - All six required jobs passed: core/JVM (including AI API, Flow Model, Inspector Runtime and Studio tests), Android platform/Hilt, Showcase, standalone Todo, architecture boundaries, and required CI summary.
-- The Android job passed publication POM generation for Hilt and all three optional libraries, local Maven publication, and an independent consumer compile against the 2.0 BOM/core/AI/Flow/Inspector artifacts.
+- The Android job passed publication POM generation for Hilt and all three optional libraries, local Maven publication, and an independent consumer compile against the 1.0 BOM/core/AI/Flow/Inspector artifacts.
 - Robolectric is pinned to 4.17. Test JVMs receive narrowly scoped Java 21 module-access flags. The GCS-hosted Maven Central mirror is tried before Maven Central, which remains the Gradle fallback; Robolectric's runtime artifact fetch uses the mirror to avoid observed Central HTTP 429 throttling.
 - The acceptance/security documentation has since been clarified; a final full CI run on the updated PR head is required before review.
 - The release notes explicitly state the clean-break policy: no 1.0 compatibility shims, adapters, aliases, or migration guide.
@@ -73,4 +73,4 @@ This matrix is the release gate for the 2.0 redesign. A capability is complete o
 
 ## Release rule
 
-Do not merge the redesign, create a stable tag, or publish stable 2.0 until every required gate is complete, the full CI matrix is green on the exact release candidate SHA, the public API and binary surface have been reviewed, security/privacy review is complete, and the project owner explicitly approves the release.
+Do not merge the redesign, create a stable tag, or publish stable 1.0 until every required gate is complete, the full CI matrix is green on the exact release candidate SHA, the public API and binary surface have been reviewed, security/privacy review is complete, and the project owner explicitly approves the release.
