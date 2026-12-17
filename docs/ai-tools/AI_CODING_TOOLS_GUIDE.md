@@ -1,6 +1,6 @@
 # Building Android Apps with Ekam MVI using AI Coding Tools
 
-**Ekam MVI 1.0** is designed to be **LLM-first**. The feat/ekam-1.0 branch is not yet a stable published artifact; use the current source and acceptance matrix:
+**Ekam MVI 1.0** is designed to be **LLM-first**. The feat/ekam-2.0 branch is not yet a stable published artifact; use the current source and acceptance matrix:
 - Every feature lives in **3 predictable files** (`<Name>Contract.kt`, `<Name>Store.kt`, `<Name>Screen.kt`).
 - One progressive DSL (ekamStore { on<Intent> { ... } }) covers synchronous transitions, effects, and asynchronous tasks without a public command generic.
 - Platform services sit behind EkamPlatform ports, keeping vendor SDKs out of feature modules.
