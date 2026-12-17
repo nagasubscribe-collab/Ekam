@@ -135,7 +135,7 @@ interface StoreObserver {
 
   /** Called when asynchronous task work fails with an unhandled [throwable] after exhausting retries. */
 
-  /** Called when a 2.0 async task terminates after exhausting its retry policy. */
+  /** Called when a 1.0 async task terminates after exhausting its retry policy. */
   fun onTaskFailure(storeName: String, taskId: String, taskType: String, throwable: Throwable) {}
 
   /** Called when an [EventSource] stream terminates with an unhandled [throwable]. */
