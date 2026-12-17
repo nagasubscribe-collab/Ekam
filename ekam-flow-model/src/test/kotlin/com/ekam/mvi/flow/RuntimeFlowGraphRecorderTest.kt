@@ -1,11 +1,11 @@
 package com.ekam.mvi.flow
 
 import com.ekam.mvi.core.EkamExperimentalApi
-import com.ekam.mvi.core.EkamToolingProtocol
-import com.ekam.mvi.core.ToolingEventKind
-import com.ekam.mvi.core.ToolingEventPayload
-import com.ekam.mvi.core.ToolingEventSequencer
-import com.ekam.mvi.core.ToolingSession
+import com.ekam.mvi.inspector.EkamToolingProtocol
+import com.ekam.mvi.inspector.ToolingEventKind
+import com.ekam.mvi.inspector.ToolingEventPayload
+import com.ekam.mvi.inspector.ToolingEventSequencer
+import com.ekam.mvi.inspector.ToolingSession
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
