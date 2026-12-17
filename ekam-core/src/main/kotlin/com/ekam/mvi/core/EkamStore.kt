@@ -218,9 +218,12 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
         intentType = intent.javaClass.simpleName,
       ),
     )
-    val handler = handlers[intent.javaClass]
-      ?: handlers.entries.firstOrNull { it.key.isInstance(intent) }?.value
-      ?: run {
+    val exactHandler = handlers[intent.javaClass]
+    val handler = exactHandler ?: run {
+      val candidates = handlers.entries.filter { (registeredType, _) ->
+        registeredType.isAssignableFrom(intent.javaClass)
+      }
+      if (candidates.isEmpty()) {
         publishEvent(
           UnhandledIntentEvent(
             storeName = name,
@@ -233,6 +236,20 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
         }
         return
       }
+      // A supertype handler is selected only when it is the unique most-specific
+      // registered type. Registration order must never determine runtime behavior.
+      val mostSpecific = candidates.filter { candidate ->
+        candidates.all { other -> other.key.isAssignableFrom(candidate.key) }
+      }
+      if (mostSpecific.size != 1) {
+        val matchingTypes = candidates.map { it.key.name }.sorted().joinToString()
+        throw IllegalArgumentException(
+          "Ambiguous Ekam 1.0 handlers for intent '" + intent.javaClass.name +
+            "'. Register an exact handler or remove competing supertypes. Matches: " + matchingTypes,
+        )
+      }
+      mostSpecific.single().value
+    }
     notifyObservers { it.onIntentReceived(name, intent) }
     val previousState = liveHeadState
     val reducerStartedAtNanos = System.nanoTime()
