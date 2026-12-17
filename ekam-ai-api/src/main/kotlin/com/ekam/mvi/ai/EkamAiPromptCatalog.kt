@@ -21,7 +21,7 @@ data class EkamAiPromptTemplate(
 }
 
 object EkamAiPromptCatalog {
-  const val SUPPORTED_FRAMEWORK_VERSION = "2.0.0"
+  const val SUPPORTED_FRAMEWORK_VERSION = "1.0.0"
   const val TEMPLATE_REVISION = 1
 
   private val commonInstructions = """
