@@ -17,7 +17,7 @@ dependencies {
     api(projects.ekamTesting)
     api(projects.ekamAiApi)
     api(projects.ekamFlowModel)
-    api(projects.ekamInspectorRuntime)
+    api(projects.ekamTooling)
     api(libs.kotlinx.coroutines.core)
     api(libs.kotlinx.coroutines.android)
     api(libs.androidx.lifecycle.runtime.compose)
