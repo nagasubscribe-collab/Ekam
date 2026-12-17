@@ -790,6 +790,7 @@ class EkamStoreTest {
 
     store.send(CounterIntent.Increment)
     store.send(CounterIntent.Increment)
+    advanceUntilIdle()
 
     assertEquals(2, store.state.value.value)
     assertEquals(2, transitionsObserved)
