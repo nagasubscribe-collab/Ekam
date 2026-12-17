@@ -9,6 +9,7 @@ import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.EkamResult
 import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.EkamStore
+import com.ekam.mvi.core.EkamRuntime
 import com.ekam.mvi.core.ekamStore
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
@@ -615,11 +616,13 @@ fun createOnDeviceAiChildStore(
   ai: EkamOnDeviceAi,
   scope: CoroutineScope,
   name: String = "OnDeviceAiStore",
+  runtime: EkamRuntime = EkamRuntime(),
 ): EkamStore<OnDeviceAiContract.State, OnDeviceAiContract.Intent, OnDeviceAiContract.Effect> {
   val store = ekamStore<OnDeviceAiContract.State, OnDeviceAiContract.Intent, OnDeviceAiContract.Effect>(
     name = name,
     initialState = OnDeviceAiContract.State(),
     scope = scope,
+    runtime = runtime,
     onClose = { ai.close() },
   ) {
     on<OnDeviceAiContract.Intent.CheckAvailability> {
