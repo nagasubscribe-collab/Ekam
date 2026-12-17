@@ -135,7 +135,7 @@ fun createTodoStore(
   parentScope: CoroutineScope,
   repository: TodoRepository,
   dispatchers: EkamDispatchers = DefaultEkamDispatchers,
-): EkamStore<TodoState, TodoIntent, TodoEffect> = ekamStore(
+): EkamStore<TodoState, TodoIntent, TodoEffect> = ekamStore<TodoState, TodoIntent, TodoEffect>(
   name = "TodoStore",
   initialState = TodoState(),
   scope = parentScope,
