@@ -12,7 +12,7 @@ import com.ekam.mvi.core.EkamStore
 import com.ekam.mvi.core.EkamRuntime
 import com.ekam.mvi.core.TaskLifecycleEvent
 import com.ekam.mvi.core.TaskLifecycleOutcome
-import com.ekam.mvi.core.StrictModeValidator
+import com.ekam.mvi.inspector.StrictModeValidator
 import com.ekam.mvi.core.SubscriptionMode
 import com.ekam.mvi.core.ekamStore
 import com.ekam.mvi.core.eventSource
