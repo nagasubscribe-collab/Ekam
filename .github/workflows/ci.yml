@@ -62,6 +62,16 @@ jobs:
           gradle --no-daemon --stacktrace \
             :ekam-platform:testDebugUnitTest :ekam-hilt:testDebugUnitTest \
             :ekam-android:testDebugUnitTest :ekam-testing:testDebugUnitTest
+      - name: Verify Ekam 2.0 BOM, catalog, and Hilt publication metadata
+        run: |
+          gradle --no-daemon --stacktrace -Pekam.publish.version=2.0.0 \
+            :ekam-hilt:generatePomFileForReleasePublication \
+            :ekam-bom:generatePomFileForMavenBomPublication \
+            :ekam-catalog:generatePomFileForMavenCatalogPublication
+          grep -q '<version>2.0.0</version>' ekam-hilt/build/publications/release/pom-default.xml
+          grep -q '<artifactId>ekam-hilt</artifactId>' ekam-bom/build/publications/mavenBom/pom-default.xml
+          grep -q 'ekam = "2.0.0"' gradle/libs.versions.toml
+          grep -q 'ekam-hilt = { group = "com.ekam.mvi", name = "ekam-hilt", version.ref = "ekam" }' gradle/libs.versions.toml
       - name: Upload Android test reports
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

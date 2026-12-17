@@ -240,4 +240,17 @@ class EkamAiApiTest {
     assertTrue(result is EkamAiRunResult.ProposalReady)
   }
 
+
+  @Test
+  fun `every supported AI task has a canonical 2 point 0 prompt`() {
+    EkamAiTask.values().forEach { task ->
+      val template = checkNotNull(EkamAiPromptCatalog.templateFor(task, "2.0.0"))
+      assertTrue(template.templateId.startsWith("ekam-2.0.0-"))
+      assertTrue(template.systemInstructions.contains("EkamStore<State, Intent, Effect>"))
+      assertTrue(template.systemInstructions.contains("runAsync"))
+      assertFalse(template.systemInstructions.contains("EkamStore<S, I, C, E>"))
+    }
+  }
+
+
 }

@@ -159,7 +159,7 @@ class EkamMavenPublishConventionPlugin : Plugin<Project> {
               configureEkamPom(
                 moduleName = project.name,
                 customName = "Ekam MVI Bill of Materials",
-                customDescription = "Aligned dependency matrix for all Ekam MVI 1.0 framework and runtime modules.",
+                customDescription = "Aligned dependency matrix for all Ekam MVI 2.0 framework and runtime modules.",
               )
             }
           }
@@ -191,7 +191,7 @@ class EkamMavenPublishConventionPlugin : Plugin<Project> {
   private fun MavenPublication.configureEkamPom(
     moduleName: String,
     customName: String = "Ekam MVI - $moduleName",
-    customDescription: String = "Modular, Kotlin-Flows-powered, LLM-first Android MVI framework ($moduleName)",
+    customDescription: String = "Ekam MVI 2.0 — modular Kotlin Android MVI framework ($moduleName)",
   ) {
     pom {
       name.set(customName)
