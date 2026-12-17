@@ -1,4 +1,5 @@
 import org.gradle.api.artifacts.ProjectDependency
+import org.gradle.api.tasks.testing.Test
 
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
 plugins {
@@ -43,5 +44,15 @@ tasks.register("verifyStudioOptionalDependencies") {
       }
     }
     logger.lifecycle("Studio optional dependency boundary verified for ${consumers.joinToString()}")
+  }
+}
+// Robolectric uses JDK internals for Android runtime emulation on Java 21.
+// Keep the required module access scoped to test JVMs only.
+allprojects {
+  tasks.withType<Test>().configureEach {
+    jvmArgs(
+      "--add-exports=java.base/jdk.internal.access=ALL-UNNAMED",
+      "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
+    )
   }
 }
