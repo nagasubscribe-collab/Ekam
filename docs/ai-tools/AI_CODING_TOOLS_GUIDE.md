@@ -1,6 +1,6 @@
 # Building Android Apps with Ekam MVI using AI Coding Tools
 
-**Ekam MVI 2.0** is designed to be **LLM-first**. The feat/ekam-2.0 branch is not yet a stable published artifact; use the current source and acceptance matrix:
+**Ekam MVI 1.0** is designed to be **LLM-first**. The feat/ekam-1.0 branch is not yet a stable published artifact; use the current source and acceptance matrix:
 - Every feature lives in **3 predictable files** (`<Name>Contract.kt`, `<Name>Store.kt`, `<Name>Screen.kt`).
 - One progressive DSL (ekamStore { on<Intent> { ... } }) covers synchronous transitions, effects, and asynchronous tasks without a public command generic.
 - Platform services sit behind EkamPlatform ports, keeping vendor SDKs out of feature modules.
@@ -16,7 +16,7 @@ Building a **brand-new Android app** that consumes Ekam MVI? You don't have to c
 
 | Context File | Live URL | Best For |
 | :--- | :--- | :--- |
-| **Complete Context Pack (`llms-full.txt`)** | `https://nagasubscribe-collab.github.io/Ekam/llms-full.txt` | **Recommended:** Single self-contained file with the canonical 2.0 store DSL, task concurrency/retry rules, child-store ownership, runtime configuration, DI, testing, and anti-patterns. |
+| **Complete Context Pack (`llms-full.txt`)** | `https://nagasubscribe-collab.github.io/Ekam/llms-full.txt` | **Recommended:** Single self-contained file with the canonical 1.0 store DSL, task concurrency/retry rules, child-store ownership, runtime configuration, DI, testing, and anti-patterns. |
 | **Compact Doc Index (`llms.txt`)** | `https://nagasubscribe-collab.github.io/Ekam/llms.txt` | Lightweight ~2K-token overview + direct URLs to every tutorial and ADR for browsing agents. |
 
 **Fastest ways to feed it to your AI tool:**
@@ -118,7 +118,7 @@ Cursor reads `AGENTS.md` automatically. For path-scoped auto-attachment on Kotli
 
 ```markdown
 ---
-description: Ekam MVI 2.0 Android architecture rules
+description: Ekam MVI 1.0 Android architecture rules
 globs: ["**/*.kt", "**/build.gradle.kts"]
 alwaysApply: true
 ---
