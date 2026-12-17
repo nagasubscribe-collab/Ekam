@@ -1,7 +1,6 @@
 package com.example.ekamtodo
 
 import android.app.Application
-import com.ekam.mvi.core.EkamRuntimeConfig
 import com.example.ekamtodo.todo.InMemoryTodoRepository
 import com.example.ekamtodo.todo.TodoRepository
 
@@ -11,6 +10,5 @@ class TodoApp : Application() {
 
   override fun onCreate() {
     super.onCreate()
-    EkamRuntimeConfig.configure(isDebug = BuildConfig.DEBUG)
   }
 }

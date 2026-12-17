@@ -2,7 +2,6 @@ package com.ekam.mvi.hilt
 
 import com.ekam.mvi.core.EkamClock
 import com.ekam.mvi.core.EkamDispatchers
-import com.ekam.mvi.core.EkamRuntime
 import com.ekam.mvi.core.StoreObserver
 import com.ekam.mvi.platform.*
 import dagger.Module
@@ -23,14 +22,6 @@ import javax.inject.Singleton
 object EkamPlatformPortBindings {
   @Provides @Singleton fun clock(platform: EkamPlatform): EkamClock = platform.clock
   @Provides @Singleton fun dispatchers(platform: EkamPlatform): EkamDispatchers = platform.dispatchers
-  @Provides @Singleton fun runtime(
-    platform: EkamPlatform,
-    observers: Set<@JvmSuppressWildcards StoreObserver>,
-  ): EkamRuntime = EkamRuntime(
-    dispatchers = platform.dispatchers,
-    clock = platform.clock,
-    observers = observers.toList(),
-  )
   @Provides @Singleton fun analytics(platform: EkamPlatform): EkamAnalytics = platform.analytics
   @Provides @Singleton fun crashReporter(platform: EkamPlatform): EkamCrashReporter = platform.crashReporter
   @Provides @Singleton fun logger(platform: EkamPlatform): EkamLogger = platform.logger
