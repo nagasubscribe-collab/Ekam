@@ -1,6 +1,6 @@
-# Core Concepts: Ekam 2.0
+# Core Concepts: Ekam 1.0
 
-This guide explains the mental model behind Ekam 2.0. You do not need prior MVI experience.
+This guide explains the mental model behind Ekam 1.0. You do not need prior MVI experience.
 
 ## 1. What is a store?
 
@@ -11,7 +11,7 @@ A store is the predictable state engine for a feature. It:
 3. Runs one matching synchronous handler for each accepted intent.
 4. Emits one-shot effects and schedules asynchronous tasks after the state transition commits.
 
-The public store type is `EkamStore<State, Intent, Effect>`. There is no public command type or command generic in the 2.0 authoring API.
+The public store type is `EkamStore<State, Intent, Effect>`. There is no public command type or command generic in the 1.0 authoring API.
 
 ## 2. The coffee-shop analogy
 
@@ -125,4 +125,4 @@ You do not need a store for every visual detail.
 - Explicit concurrency, retry, and lifecycle behavior.
 - Injectable runtime resources and bounded queues.
 
-Continue with [Getting Started](ekam-2.0.md) and [Tutorial 1](tutorials/01-first-feature.md).
+Continue with [Getting Started](ekam-1.0.md) and [Tutorial 1](tutorials/01-first-feature.md).
