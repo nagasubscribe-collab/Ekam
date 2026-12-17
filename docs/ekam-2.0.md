@@ -2,7 +2,7 @@
 
 Ekam 1.0 uses one progressive authoring model. The old `EkamCommand`, `Reducer`, `EffectHandler`, and four-parameter `LegacyEkamStore` authoring surface is internal migration infrastructure and is not part of the 1.0 consumer API. A store owns immutable state, accepts typed intents, emits one-shot effects, and schedules asynchronous work through internal task descriptors. The public store has three type parameters: state, intent, and effect. There is no public command generic.
 
-> This guide describes the 1.0 branch API. The redesign is still undergoing migration and release validation; consult the [1.0 acceptance matrix](architecture/EKAM_2_0_ACCEPTANCE_MATRIX.md) and [1.0 release notes](releases/1.0.0.md) before treating a branch build as a stable release.
+> This guide describes the 1.0 branch API. The redesign is still undergoing migration and release validation; consult the [1.0 acceptance matrix](architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md) and [1.0 release notes](releases/1.0.0.md) before treating a branch build as a stable release.
 
 ## 1. Define state, intents, and effects
 
@@ -135,4 +135,4 @@ The old implementation is isolated in the internal legacy source during migratio
 
 ## Release status
 
-This guide is versioned with the 1.0 redesign branch. Stable release requires the [production acceptance matrix](architecture/EKAM_2_0_ACCEPTANCE_MATRIX.md), complete migration of feature samples, and a green CI matrix on the exact release candidate commit.
+This guide is versioned with the 1.0 redesign branch. Stable release requires the [production acceptance matrix](architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md), complete migration of feature samples, and a green CI matrix on the exact release candidate commit.
