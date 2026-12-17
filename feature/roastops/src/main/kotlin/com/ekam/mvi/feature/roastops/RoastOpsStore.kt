@@ -192,18 +192,32 @@ private fun EkamStoreBuilder<
   on<RoastOpsContract.Intent.RoastFilterSelected> { intent ->
     val query = state.searchQuery
     reduce { copy(activeRoastFilter = intent.roast, catalog = catalog.beginInitial()) }
-    runAsync(key = "catalog", policy = com.ekam.mvi.core.ConcurrencyPolicy.Latest) {
-      fetchCatalog(platform, query, intent.roast, null)
-    }
+    runAsync(
+      key = "catalog",
+      policy = com.ekam.mvi.core.ConcurrencyPolicy.Latest,
+      onFailure = { failure ->
+        RoastOpsContract.Intent.CatalogLoadFailed(
+          EkamError("CATALOG_LOAD_FAILED", failure.message ?: "Unable to load catalog", cause = failure),
+          isAppend = false,
+        )
+      },
+    ) { fetchCatalog(platform, query, intent.roast, null) }
   }
 
   on<RoastOpsContract.Intent.RetryCatalog> {
     val query = state.searchQuery
     val roast = state.activeRoastFilter
     reduce { copy(catalog = catalog.beginInitial()) }
-    runAsync(key = "catalog", policy = com.ekam.mvi.core.ConcurrencyPolicy.Latest) {
-      fetchCatalog(platform, query, roast, null)
-    }
+    runAsync(
+      key = "catalog",
+      policy = com.ekam.mvi.core.ConcurrencyPolicy.Latest,
+      onFailure = { failure ->
+        RoastOpsContract.Intent.CatalogLoadFailed(
+          EkamError("CATALOG_LOAD_FAILED", failure.message ?: "Unable to load catalog", cause = failure),
+          isAppend = false,
+        )
+      },
+    ) { fetchCatalog(platform, query, roast, null) }
   }
 
   on<RoastOpsContract.Intent.LoadNextPage> {
@@ -212,9 +226,16 @@ private fun EkamStoreBuilder<
       val roast = state.activeRoastFilter
       val cursor = state.catalog.nextCursor
       reduce { copy(catalog = catalog.beginAppend()) }
-      runAsync(key = "catalog-page", policy = com.ekam.mvi.core.ConcurrencyPolicy.Drop) {
-        fetchCatalog(platform, query, roast, cursor)
-      }
+      runAsync(
+        key = "catalog",
+        policy = com.ekam.mvi.core.ConcurrencyPolicy.Latest,
+        onFailure = { failure ->
+          RoastOpsContract.Intent.CatalogLoadFailed(
+            EkamError("CATALOG_PAGE_FAILED", failure.message ?: "Unable to load more catalog items", cause = failure),
+            isAppend = true,
+          )
+        },
+      ) { fetchCatalog(platform, query, roast, cursor) }
     }
   }
 
@@ -244,9 +265,16 @@ private fun EkamStoreBuilder<
       )
     }
     if (state.aiNotesEnabled) {
-      runAsync(key = "ai-barista-tip", policy = com.ekam.mvi.core.ConcurrencyPolicy.Latest) {
-        generateBaristaTip(platform, intent.bean, grind)
-      }
+      runAsync(
+        key = "ai-barista-tip",
+        policy = com.ekam.mvi.core.ConcurrencyPolicy.Latest,
+        onFailure = { failure ->
+          RoastOpsContract.Intent.AiTipLoaded(
+            "Brew tip unavailable: ${failure.message ?: "AI service unavailable"}",
+            "Fallback",
+          )
+        },
+      ) { generateBaristaTip(platform, intent.bean, grind) }
     }
   }
 
@@ -254,9 +282,16 @@ private fun EkamStoreBuilder<
     val bean = state.selectedBean
     reduce { copy(selectedGrind = intent.grind, isLoadingAiTip = bean != null && aiNotesEnabled) }
     if (bean != null && state.aiNotesEnabled) {
-      runAsync(key = "ai-barista-tip", policy = com.ekam.mvi.core.ConcurrencyPolicy.Latest) {
-        generateBaristaTip(platform, bean, intent.grind)
-      }
+      runAsync(
+        key = "ai-barista-tip",
+        policy = com.ekam.mvi.core.ConcurrencyPolicy.Latest,
+        onFailure = { failure ->
+          RoastOpsContract.Intent.AiTipLoaded(
+            "Brew tip unavailable: ${failure.message ?: "AI service unavailable"}",
+            "Fallback",
+          )
+        },
+      ) { generateBaristaTip(platform, bean, intent.grind) }
     }
   }
 
@@ -269,9 +304,16 @@ private fun EkamStoreBuilder<
     if (bean != null) {
       val grind = state.selectedGrind
       reduce { copy(isLoadingAiTip = true) }
-      runAsync(key = "ai-barista-tip", policy = com.ekam.mvi.core.ConcurrencyPolicy.Latest) {
-        generateBaristaTip(platform, bean, grind)
-      }
+      runAsync(
+        key = "ai-barista-tip",
+        policy = com.ekam.mvi.core.ConcurrencyPolicy.Latest,
+        onFailure = { failure ->
+          RoastOpsContract.Intent.AiTipLoaded(
+            "Brew tip unavailable: ${failure.message ?: "AI service unavailable"}",
+            "Fallback",
+          )
+        },
+      ) { generateBaristaTip(platform, bean, grind) }
     }
   }
 
@@ -392,9 +434,16 @@ private fun EkamStoreBuilder<
       )
     }
     if (shouldReload) {
-      runAsync(key = "catalog", policy = com.ekam.mvi.core.ConcurrencyPolicy.Latest) {
-        fetchCatalog(platform, query, roast, null)
-      }
+      runAsync(
+        key = "catalog",
+        policy = com.ekam.mvi.core.ConcurrencyPolicy.Latest,
+        onFailure = { failure ->
+          RoastOpsContract.Intent.CatalogLoadFailed(
+            EkamError("CATALOG_LOAD_FAILED", failure.message ?: "Unable to load catalog", cause = failure),
+            isAppend = false,
+          )
+        },
+      ) { fetchCatalog(platform, query, roast, null) }
     }
   }
 
@@ -415,8 +464,6 @@ private fun EkamStoreBuilder<
   on<RoastOpsContract.Intent.DismissUpdateBanner> { }
 }
 
-/**
- * Composes the parent `RoastOpsStore` together with its two child stores (`filterChildStore` and
 /**
  * Composes the parent `RoastOpsStore` together with its two child stores (`filterChildStore` and
  * `appUpdateChildStore`) and reactive `WhileSubscribed` event sources for connectivity, feature
