@@ -7,6 +7,8 @@ import com.ekam.mvi.core.StrictModeWarning
 import com.ekam.mvi.core.ekamStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,6 +43,9 @@ class TimeTravelControllerTest {
     val handle = EkamInspectorRegistry.stores.value["tooling-counter"]
     assertNotNull(handle)
     store.send(CounterIntent.Increment)
+    withTimeout(2_000) {
+      while (handle!!.observer.entries.value.size < 2) delay(1)
+    }
     assertEquals(2, handle!!.observer.entries.value.size)
 
     assertTrue(handle.timeTravelTo(0))
@@ -50,6 +55,9 @@ class TimeTravelControllerTest {
 
     store.send(CounterIntent.Increment)
     assertEquals(2, store.state.value.value)
+    withTimeout(2_000) {
+      while (handle.observer.entries.value.size < 3) delay(1)
+    }
     assertEquals(0, (handle.observer.displayedState.value as CounterState).value)
 
     handle.resumeLive()
@@ -74,6 +82,9 @@ class TimeTravelControllerTest {
     }
 
     store.send(MutableIntent.Change)
+    withTimeout(2_000) {
+      while (warnings.none { it.message.contains("mutable") }) delay(1)
+    }
     assertTrue(warnings.any { it.message.contains("mutable") })
     store.closeAndJoin()
   }
