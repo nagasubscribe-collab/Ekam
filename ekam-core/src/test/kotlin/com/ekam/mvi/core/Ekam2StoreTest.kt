@@ -468,4 +468,29 @@ class EkamStoreTest {
     store.closeAndJoin()
   }
 
+  @Test
+  fun `bounded intent queue reports overload instead of silently growing`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val events = mutableListOf<StoreEvent>()
+    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
+      name = "bounded-intents",
+      initialState = CounterState(),
+      scope = this,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+      config = EkamStoreConfig(intentBufferCapacity = 1),
+    ) {
+      on<CounterIntent.Increment> { reduce { copy(value = value + 1) } }
+    }
+    val collector = launch { store.events.collect { events += it } }
+
+    assertEquals(true, store.dispatch(CounterIntent.Increment))
+    assertEquals(false, store.dispatch(CounterIntent.Increment))
+    advanceUntilIdle()
+
+    assertEquals(1, store.state.value.value)
+    assertEquals(1, events.filterIsInstance<IntentDroppedEvent>().size)
+    collector.cancel()
+    store.closeAndJoin()
+  }
+
 }

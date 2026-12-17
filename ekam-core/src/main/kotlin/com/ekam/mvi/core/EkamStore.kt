@@ -53,7 +53,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
 
   private val storeJob = SupervisorJob(parentScope.coroutineContext[Job])
   private val scope = CoroutineScope(parentScope.coroutineContext + storeJob)
-  private val queue = Channel<QueuedIntent<I>>(Channel.UNLIMITED)
+  private val queue = Channel<QueuedIntent<I>>(config.intentBufferCapacity)
   private val effectQueue = Channel<E>(config.effectBufferCapacity)
   private val eventQueue = Channel<StoreEvent>(Channel.BUFFERED)
   private val closed = AtomicBoolean(false)
@@ -69,6 +69,8 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   private var liveHeadState: S = initialState
   private val mutableIsTimeTraveling = MutableStateFlow(false)
   private val mutableTimeTravelCursor = MutableStateFlow<Int?>(null)
+  private val stateLock = Any()
+  private val childConnectionsLock = Any()
   private val childConnectionAttached = AtomicBoolean(false)
   private val childConnections = ConcurrentHashMap.newKeySet<EkamChildConnection>()
 
@@ -149,9 +151,13 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   }
 
   /** Enqueues an intent without waiting for its transition to commit. */
-  fun dispatch(intent: I) {
-    if (closed.get()) return
-    queue.trySend(QueuedIntent(intent))
+  fun dispatch(intent: I): Boolean {
+    if (closed.get()) return false
+    val result = queue.trySend(QueuedIntent(intent))
+    if (result.isFailure && !closed.get()) {
+      publishEvent(IntentDroppedEvent(name, runtime.clock.nowEpochMillis(), intent.javaClass.simpleName))
+    }
+    return result.isSuccess
   }
 
   /** Enqueues an intent and waits until its synchronous transition has committed. */
@@ -159,11 +165,11 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     check(!closed.get()) { "Ekam 2.0 store '" + name + "' is closed." }
     val acknowledgement = kotlinx.coroutines.CompletableDeferred<Unit>()
     val result = queue.trySend(QueuedIntent(intent, acknowledgement))
-    check(result.isSuccess) { "Ekam 2.0 store '" + name + "' is closed." }
+    check(result.isSuccess) { "Ekam 2.0 store '" + name + "' is closed or its intent queue is full." }
     acknowledgement.await()
   }
 
-  private fun process(intent: I) {
+  private fun process(intent: I) = synchronized(stateLock) {
     publishEvent(
       IntentAcceptedEvent(
         storeName = name,
@@ -214,6 +220,8 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     if (transition.currentState != previousState) {
       try {
         onStatePersisted?.invoke(transition.currentState)
+      } catch (cancelled: CancellationException) {
+        throw cancelled
       } catch (failure: Exception) {
         notifyObservers { it.onStatePersistenceError(name, failure) }
         publishEvent(
@@ -264,7 +272,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
       .retryWhen { failure, retryIndex ->
         val attempt = retryIndex.toInt() + 1
         val eligible = retry != null && attempt < retry.maxAttempts && failure !is CancellationException &&
-          try { retry.shouldRetry(failure) } catch (_: Exception) { false }
+          try { retry.shouldRetry(failure) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { false }
         if (eligible) delay(requireNotNull(retry).computeDelayMs(attempt))
         eligible
       }
@@ -272,6 +280,8 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
         if (failure is CancellationException) throw failure
         val recovery = try {
           source.onError?.invoke(failure)
+        } catch (cancelled: CancellationException) {
+          throw cancelled
         } catch (callbackFailure: Exception) {
           if (callbackFailure !== failure) failure.addSuppressed(callbackFailure)
           null
@@ -317,7 +327,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
 
   private fun enqueueSequential(task: TaskDescriptor<I>) {
     val key = task.concurrencyKey
-    val lane = sequentialQueues.computeIfAbsent(key) { Channel(Channel.UNLIMITED) }
+    val lane = sequentialQueues.computeIfAbsent(key) { Channel(config.taskBufferCapacity) }
     if (sequentialWorkers[key] == null) {
       val worker = scope.launch(runtime.dispatchers.default) {
         for (queued in lane) executeTask(queued)
@@ -328,7 +338,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
         sequentialQueues.remove(key, lane)
       }
     }
-    lane.trySend(task)
+    if (lane.trySend(task).isFailure) publishTask(task, TaskLifecycleOutcome.DROPPED)
   }
 
   private fun launchTask(
@@ -445,6 +455,8 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     observers.forEach { observer ->
       try {
         callback(observer)
+      } catch (cancelled: CancellationException) {
+        throw cancelled
       } catch (_: Exception) {
         // Observability is deliberately isolated from reducers, tasks, and lifecycle.
       }
@@ -456,7 +468,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
    * New live intents continue to update the hidden live head until [resumeLive] is called.
    */
   fun timeTravelTo(traceIndex: Int): Boolean {
-    synchronized(mutableIsTimeTraveling) {
+    synchronized(stateLock) {
       val entry = timeTravelObserver?.entries?.value?.firstOrNull { it.index == traceIndex } ?: return false
       @Suppress("UNCHECKED_CAST")
       val snapshot = entry.stateSnapshot as S
@@ -481,6 +493,9 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     queue.close()
     effectQueue.close()
     eventQueue.close()
+    sequentialQueues.values.forEach { it.close() }
+    sequentialQueues.clear()
+    sequentialWorkers.clear()
   }
 
   /**
@@ -520,14 +535,16 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
       closeOwnedChild = { if (ownership == ChildStoreOwnership.OWNED) child.close() },
       onClosed = {
         child.childConnectionAttached.set(false)
-        childConnections.remove(connection)
+        synchronized(childConnectionsLock) { childConnections.remove(connection) }
       },
     )
-    check(!closed.get()) {
-      connection.close()
-      "Parent store '" + name + "' closed while attaching child."
+    synchronized(childConnectionsLock) {
+      check(!closed.get()) {
+        connection.close()
+        "Parent store '" + name + "' closed while attaching child."
+      }
+      childConnections.add(connection)
     }
-    childConnections.add(connection)
     child.lifecycleJob.invokeOnCompletion { connection.close() }
     stateJob.start()
     effectJob.start()
@@ -537,12 +554,15 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   /** Cancels the actor and all scheduled tasks. Safe to call repeatedly. */
   override fun close() {
     if (!closed.compareAndSet(false, true)) return
-    childConnections.toList().forEach(EkamChildConnection::close)
+    val children = synchronized(childConnectionsLock) { childConnections.toList().also { childConnections.clear() } }
+    children.forEach(EkamChildConnection::close)
     inspectorHandle?.let(EkamInspectorRegistry::unregister)
     storeJob.cancel()
     closeChannels()
     try {
       onClose?.invoke()
+    } catch (cancelled: CancellationException) {
+      throw cancelled
     } catch (_: Exception) {
       // Resource cleanup must not prevent the store from completing shutdown.
     }
@@ -550,7 +570,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
 
   /** Cancels this store and suspends until its actor, tasks, and owned child stores terminate. */
   suspend fun closeAndJoin() {
-    val connections = childConnections.toList()
+    val connections = synchronized(childConnectionsLock) { childConnections.toList() }
     close()
     storeJob.cancelAndJoin()
     connections.forEach { it.closeAndJoin() }

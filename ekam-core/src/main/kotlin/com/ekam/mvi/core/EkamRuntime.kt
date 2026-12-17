@@ -10,9 +10,13 @@ data class EkamStoreConfig(
   val enableInspector: Boolean = false,
   val enableStrictMode: Boolean = false,
   val effectBufferCapacity: Int = 64,
+  val intentBufferCapacity: Int = 256,
+  val taskBufferCapacity: Int = 128,
 ) {
   init {
     require(effectBufferCapacity > 0) { "effectBufferCapacity must be positive" }
+    require(intentBufferCapacity > 0) { "intentBufferCapacity must be positive" }
+    require(taskBufferCapacity > 0) { "taskBufferCapacity must be positive" }
   }
 }
 
@@ -64,6 +68,13 @@ data class EventSourceFailedEvent(
   override val occurredAtEpochMs: Long,
   val sourceName: String,
   val message: String,
+) : StoreEvent
+
+/** An intent could not be accepted because the bounded dispatch queue was full. */
+data class IntentDroppedEvent(
+  override val storeName: String,
+  override val occurredAtEpochMs: Long,
+  val intentType: String,
 ) : StoreEvent
 
 /** An intent reached the actor but has no registered handler. */
