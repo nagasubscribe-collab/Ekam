@@ -523,10 +523,9 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     observers.forEach { observer ->
       try {
         callback(observer)
-      } catch (cancelled: CancellationException) {
-        throw cancelled
       } catch (_: Exception) {
-        // Observability is deliberately isolated from reducers, tasks, and lifecycle.
+        // Observer callbacks are synchronous diagnostics, not coroutine work. Even a
+        // CancellationException thrown by an observer must not cancel the store actor.
       }
     }
   }

@@ -807,4 +807,40 @@ class EkamStoreTest {
   }
 
 
+
+  @Test
+  fun `observer cancellation exceptions cannot cancel the canonical store actor`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    var transitionsObserved = 0
+    val observer = object : StoreObserver {
+      override fun onIntentReceived(storeName: String, intent: EkamIntent) {
+        throw CancellationException("observer must not cancel the actor")
+      }
+
+      override fun onTransition(entry: TraceEntry) {
+        transitionsObserved++
+      }
+    }
+    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
+      name = "observer-cancellation-isolation",
+      initialState = CounterState(),
+      scope = this,
+      runtime = EkamRuntime(
+        dispatchers = TestDispatchers(dispatcher),
+        observers = listOf(observer),
+      ),
+    ) {
+      on<CounterIntent.Increment> { reduce { copy(value = value + 1) } }
+    }
+
+    store.send(CounterIntent.Increment)
+    store.send(CounterIntent.Increment)
+
+    assertEquals(2, store.state.value.value)
+    assertEquals(2, transitionsObserved)
+    assertTrue(store.lifecycleJob.isActive)
+    store.closeAndJoin()
+  }
+
+
 }
