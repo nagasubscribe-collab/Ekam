@@ -45,6 +45,9 @@ A store can persist each committed state through the `onStatePersisted` callback
 Strict mode checks state snapshots for common immutability mistakes and warns about slow synchronous transitions. Enable it explicitly per store through immutable configuration:
 
 ```kotlin
+import com.ekam.mvi.inspector.EkamInspectorRegistry
+import com.ekam.mvi.inspector.installTooling
+
 val runtime = EkamRuntime(
   dispatchers = appDispatchers,
   clock = appClock,
@@ -85,7 +88,7 @@ The Inspector can show transition history, field-level state diffs, task lifecyc
 When a QA issue is difficult to reproduce, export a bounded trace for analysis:
 
 ```kotlin
-val traceJson: String? = com.ekam.mvi.inspector.EkamInspectorRegistry
+val traceJson: String? = EkamInspectorRegistry
   .stores.value["CheckoutStore"]
   ?.observer
   ?.exportTraceJson(limit = 25)
