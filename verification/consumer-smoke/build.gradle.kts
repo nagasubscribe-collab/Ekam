@@ -8,7 +8,7 @@ dependencies {
   implementation("com.ekam.mvi:ekam-core")
   implementation("com.ekam.mvi:ekam-ai-api")
   implementation("com.ekam.mvi:ekam-flow-model")
-  implementation("com.ekam.mvi:ekam-inspector-runtime")
+  implementation("com.ekam.mvi:ekam-tooling")
 }
 
 kotlin {
