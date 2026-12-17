@@ -3,7 +3,6 @@ package com.ekam.mvi.platform
 import android.os.Trace
 import android.util.Log
 import com.ekam.mvi.core.EkamClock
-import com.ekam.mvi.core.EkamCommand
 import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.StoreObserver
 import com.ekam.mvi.core.SystemEkamClock
@@ -187,7 +186,7 @@ class DefaultCrashReporter(
 
 /**
  * [StoreObserver] automatically logging every dispatched intent as a crash breadcrumb and reporting
- * unhandled [EkamCommand] failures to [crashReporter].
+ * terminal asynchronous task failures to [crashReporter].
  */
 class CrashBreadcrumbObserver(
   private val crashReporter: EkamCrashReporter,
@@ -199,13 +198,13 @@ class CrashBreadcrumbObserver(
     )
   }
 
-  override fun onUnhandledError(storeName: String, command: EkamCommand, throwable: Throwable) {
+  override fun onTaskFailure(storeName: String, taskId: String, taskType: String, throwable: Throwable) {
     crashReporter.recordException(
       throwable = throwable,
       metadata = mapOf(
         "store" to storeName,
-        "command" to (command::class.simpleName ?: "UnknownCommand"),
-        "policy" to command.concurrencyPolicy.name,
+        "task" to taskType,
+        "task_id" to taskId,
       ),
     )
   }
