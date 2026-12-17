@@ -615,12 +615,12 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
           awaitChildShutdown = ownership == ChildStoreOwnership.OWNED,
           closeOwnedChild = { if (ownership == ChildStoreOwnership.OWNED) child.close() },
           onClosed = {
-            child.childConnectionAttached.set(false)
             synchronized(childConnectionsLock) {
               childConnections.remove(connection)
               closingChildConnections.add(connection)
             }
           },
+          onForwardingComplete = { child.childConnectionAttached.set(false) },
         )
         childConnections.add(connection)
         Triple(connection, stateJob, effectJob)

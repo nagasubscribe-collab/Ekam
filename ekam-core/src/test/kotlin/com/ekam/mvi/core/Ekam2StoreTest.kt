@@ -843,4 +843,94 @@ class EkamStoreTest {
   }
 
 
+
+  @Test
+  fun `borrowed child can be reattached only after forwarding collectors stop`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val child = ekamStore<CounterState, CounterIntent, CounterEffect>(
+      name = "borrowed-child",
+      initialState = CounterState(),
+      scope = this,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+    ) { }
+    fun parent(name: String) = ekamStore<CounterState, CounterIntent, CounterEffect>(
+      name = name,
+      initialState = CounterState(),
+      scope = this,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+    ) { }
+
+    val firstParent = parent("first-parent")
+    val secondParent = parent("second-parent")
+    val firstConnection = firstParent.connectChildStore(
+      child = child,
+      ownership = ChildStoreOwnership.BORROWED,
+      mapStateToParentIntent = { null },
+      mapEffectToParentIntent = { null },
+    )
+
+    var rejected = false
+    try {
+      secondParent.connectChildStore(
+        child = child,
+        ownership = ChildStoreOwnership.BORROWED,
+        mapStateToParentIntent = { null },
+        mapEffectToParentIntent = { null },
+      )
+    } catch (_: IllegalStateException) {
+      rejected = true
+    }
+    assertTrue(rejected)
+
+    firstConnection.closeAndJoin()
+    val secondConnection = secondParent.connectChildStore(
+      child = child,
+      ownership = ChildStoreOwnership.BORROWED,
+      mapStateToParentIntent = { null },
+      mapEffectToParentIntent = { null },
+    )
+    secondConnection.closeAndJoin()
+
+    assertTrue(child.lifecycleJob.isActive)
+    firstParent.closeAndJoin()
+    secondParent.closeAndJoin()
+    child.closeAndJoin()
+  }
+
+  @Test
+  fun `simultaneous parent attachment grants exactly one child connection`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val child = ekamStore<CounterState, CounterIntent, CounterEffect>(
+      name = "single-parent-child",
+      initialState = CounterState(),
+      scope = this,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+    ) { }
+    val parents = (1..2).map { index ->
+      ekamStore<CounterState, CounterIntent, CounterEffect>(
+        name = "candidate-parent-$index",
+        initialState = CounterState(),
+        scope = this,
+        runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+      ) { }
+    }
+    val outcomes = parents.map { parent ->
+      async(kotlinx.coroutines.Dispatchers.Default) {
+        runCatching {
+          parent.connectChildStore(
+            child = child,
+            ownership = ChildStoreOwnership.BORROWED,
+            mapStateToParentIntent = { null },
+            mapEffectToParentIntent = { null },
+          )
+        }.getOrNull()
+      }
+    }.map { it.await() }
+
+    assertEquals(1, outcomes.count { it != null })
+    parents.forEach { it.closeAndJoin() }
+    child.closeAndJoin()
+  }
+
+
 }

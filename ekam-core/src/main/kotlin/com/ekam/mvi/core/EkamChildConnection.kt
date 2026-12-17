@@ -25,8 +25,21 @@ class EkamChildConnection internal constructor(
   private val awaitChildShutdown: Boolean,
   private val closeOwnedChild: () -> Unit,
   private val onClosed: () -> Unit,
+  private val onForwardingComplete: () -> Unit,
 ) : AutoCloseable {
   private val closed = AtomicBoolean(false)
+  private val forwardingReleased = AtomicBoolean(false)
+
+  init {
+    stateJob.invokeOnCompletion { releaseWhenForwardingCompletes() }
+    effectJob.invokeOnCompletion { releaseWhenForwardingCompletes() }
+  }
+
+  private fun releaseWhenForwardingCompletes() {
+    if (stateJob.isCompleted && effectJob.isCompleted && forwardingReleased.compareAndSet(false, true)) {
+      onForwardingComplete()
+    }
+  }
 
   /** Whether this connection has begun closing. */
   val isClosed: Boolean
