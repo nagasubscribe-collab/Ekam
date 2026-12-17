@@ -803,7 +803,7 @@ internal open class LegacyEkamStore<S : EkamState, I : EkamIntent, C : EkamComma
   }
 
   /**
-   * Attaches [child] to this parent through an explicit, closeable 2.0 connection.
+   * Attaches [child] to this parent through an explicit, closeable 1.0 connection.
    *
    * State changes are projected to parent intents. Child effects must also have an explicit
    * mapping; returning null from either mapper intentionally filters that item. Mapper and
