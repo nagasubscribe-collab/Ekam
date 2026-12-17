@@ -308,7 +308,7 @@ class EkamPlatformExtendedTest {
         assertEquals("Bug", classified.classification?.topLabel)
       }
     } finally {
-      store.close()
+      store.closeAndJoin()
       assertTrue(stubAi.closed)
       assertNull(store.state.value.errorMessage)
       scope.cancel()

@@ -622,7 +622,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     return connection
   }
 
-  /** Cancels the actor and all scheduled tasks. Safe to call repeatedly. */
+  /** Cancels the actor and scheduled tasks. Resource cleanup runs after child tasks terminate. Safe to call repeatedly. */
   override fun close() {
     if (!closed.compareAndSet(false, true)) return
     val children = synchronized(childConnectionsLock) { childConnections.toList().also { childConnections.clear() } }
@@ -632,7 +632,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     closeChannels()
   }
 
-  /** Cancels this store and suspends until its actor, tasks, and owned child stores terminate. */
+  /** Cancels this store and suspends until its actor, tasks, owned child stores, and onClose cleanup terminate. */
   suspend fun closeAndJoin() {
     val connections = synchronized(childConnectionsLock) { childConnections.toList() }
     close()

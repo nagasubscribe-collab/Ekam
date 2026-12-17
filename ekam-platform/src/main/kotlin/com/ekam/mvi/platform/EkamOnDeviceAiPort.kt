@@ -601,9 +601,10 @@ object OnDeviceAiContract {
 /**
  * Creates a reusable drop-in [EkamStore] for on-device AI streaming, summarization, and classification.
  *
- * The store bootstraps with [OnDeviceAiContract.Command.CheckStatus] and automatically closes the
- * underlying [ai] engine when [EkamStore.close] is invoked. Attach it to a parent feature store
- * via `connectChild` or observe it directly from Compose.
+ * The store bootstraps with [OnDeviceAiContract.Intent.CheckAvailability] and closes the underlying
+ * [ai] engine after its tasks have completed cancellation cleanup. Use `closeAndJoin()` when the
+ * caller must await that cleanup. Attach it to a parent feature store via `connectChildStore` or
+ * observe it directly from Compose.
  *
  * @param ai On-device AI engine implementation (e.g., [HybridOnDeviceAi] or [LocalOnDeviceNlpAi]).
  * @param scope Parent [CoroutineScope] governing the child store's lifecycle.
