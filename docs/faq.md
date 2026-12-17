@@ -1,4 +1,4 @@
-> **Version note:** This FAQ is a legacy Ekam 1.0 reference. For the unreleased 2.0 redesign, use the [Ekam 2.0 guide](ekam-2.0.md), [2.0 tutorials](tutorials/01-first-feature.md), and [production acceptance matrix](architecture/EKAM_2_0_ACCEPTANCE_MATRIX.md). Do not copy 1.0 command/reducer examples into 2.0 code.
+> **Version note:** This FAQ is a legacy prototype reference. For the unreleased 1.0 redesign, use the [Ekam 1.0 guide](ekam-1.0.md), [1.0 tutorials](tutorials/01-first-feature.md), and [production acceptance matrix](architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md). Do not copy prototype command/reducer examples into 1.0 code.
 
 # Frequently Asked Questions (FAQ)
 
@@ -178,7 +178,7 @@ Ekam publishes two **machine-optimized LLM context files** directly on GitHub Pa
 ## 8. Licensing, Roadmap & Contributing
 
 ### What license does Ekam MVI use? Can I use it in commercial apps?
-Ekam MVI is licensed under the **Apache License 2.0** — the same permissive license used by Jetpack Compose, Kotlin, Orbit MVI, Mavericks, MVIKotlin, Mobius, and FlowMVI. You can freely use, modify, and ship it in commercial and closed-source Android apps.
+Ekam MVI is licensed under the **Apache License 1.0** — the same permissive license used by Jetpack Compose, Kotlin, Orbit MVI, Mavericks, MVIKotlin, Mobius, and FlowMVI. You can freely use, modify, and ship it in commercial and closed-source Android apps.
 
 ### How do I install Ekam MVI `1.0.0` in my Android project right now?
 All 6 artifacts (`ekam-core`, `ekam-platform`, `ekam-android`, `ekam-testing`, `ekam-bom`, and `ekam-catalog`) are published at version **`1.0.0`** on **GitHub Packages** (`https://maven.pkg.github.com/nagasubscribe-collab/ekam`). Add the repository in `settings.gradle.kts` with a GitHub Personal Access Token (`read:packages` scope), then import `platform("com.ekam.mvi:ekam-bom:1.0.0")` (or `com.ekam.mvi:ekam-catalog:1.0.0`). See the copy-paste snippets in **[Getting Started](getting-started.md#step-1-add-ekam-100-to-your-gradle-project)** and **[Tutorial 6](tutorials/06-gradle-bom-and-publishing.md)**.
