@@ -292,7 +292,7 @@ internal interface EffectHandler<C : EkamCommand, I : EkamIntent> {
 internal sealed interface NoCommand : EkamCommand
 
 /** Marker empty effect type for stores that do not emit one-shot UI effects. */
-sealed interface NoEffect : EkamEffect
+internal sealed interface NoEffect : EkamEffect
 
 /**
  * Standard structured error model shared across `:ekam-core`, `:ekam-platform`, and feature contracts.
