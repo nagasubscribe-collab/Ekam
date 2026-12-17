@@ -298,8 +298,8 @@ data class ToolingEnvelope(
     ),
     AdrDocument(
       id = "ADR-013",
-      title = "2.0-Native Child-Store Composition",
-      status = "Accepted for 2.0",
+      title = "1.0-Native Child-Store Composition",
+      status = "Accepted for 1.0",
       chosen = "Explicit closeable child connection with state projection, effect mapping, ownership (OWNED/BORROWED), cancellation, and close-and-join semantics.",
       context = "Child composition must define lifecycle and routing rather than rely on implicit collectors or ownership.",
       pros = listOf(
@@ -322,9 +322,9 @@ data class ToolingEnvelope(
     AdrDocument(
       id = "ADR-014",
       title = "Ekam 1.0 Public Architecture Ratification",
-      status = "Accepted for 2.0",
+      status = "Accepted for 1.0",
       chosen = "One progressive DSL; no public command generic; pure synchronous reducers; extensible runtime events; runtime/wire separation; immutable injectable runtime; separate retry policies; platform-neutral persistence.",
-      context = "The 2.0 architecture required explicit project-owner decisions for its public authoring model and runtime boundaries.",
+      context = "The 1.0 architecture required explicit project-owner decisions for its public authoring model and runtime boundaries.",
       pros = listOf(
         "A single authoring model scales from simple stores to advanced workflows.",
         "Internal typed task descriptors preserve scheduler diagnostics without exposing a command generic.",
