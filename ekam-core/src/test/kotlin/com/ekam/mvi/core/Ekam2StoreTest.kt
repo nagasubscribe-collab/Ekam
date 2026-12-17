@@ -758,4 +758,53 @@ class EkamStoreTest {
   }
 
 
+
+  @Test
+  fun `closeAndJoin waits for child cleanup after an earlier non suspending close`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val childTaskStarted = CompletableDeferred<Unit>()
+    val childCleanupFinished = CompletableDeferred<Unit>()
+    val child = ekamStore<CounterState, CounterIntent, CounterEffect>(
+      name = "close-before-join-child",
+      initialState = CounterState(),
+      scope = this,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+      onClose = { childCleanupFinished.complete(Unit) },
+    ) {
+      on<CounterIntent.Load> {
+        runAsync(key = "long-running-child-task") {
+          childTaskStarted.complete(Unit)
+          try {
+            awaitCancellation()
+          } finally {
+            withContext(NonCancellable) { delay(25) }
+          }
+        }
+      }
+    }
+    val parent = ekamStore<CounterState, CounterIntent, CounterEffect>(
+      name = "close-before-join-parent",
+      initialState = CounterState(),
+      scope = this,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+    ) { }
+    parent.connectChildStore(
+      child = child,
+      ownership = ChildStoreOwnership.OWNED,
+      mapStateToParentIntent = { null },
+      mapEffectToParentIntent = { null },
+    )
+
+    child.send(CounterIntent.Load)
+    runCurrent()
+    childTaskStarted.await()
+
+    parent.close()
+    parent.closeAndJoin()
+
+    assertTrue(childCleanupFinished.isCompleted)
+    assertFalse(child.lifecycleJob.isActive)
+  }
+
+
 }

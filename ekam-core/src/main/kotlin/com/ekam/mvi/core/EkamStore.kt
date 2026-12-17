@@ -79,6 +79,8 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   private val childConnectionsLock = Any()
   private val childConnectionAttached = AtomicBoolean(false)
   private val childConnections = ConcurrentHashMap.newKeySet<EkamChildConnection>()
+  // Retain detached/closing connections until closeAndJoin has awaited their collectors and child jobs.
+  private val closingChildConnections = ConcurrentHashMap.newKeySet<EkamChildConnection>()
 
   internal val lifecycleJob: Job
     get() = storeJob
@@ -166,7 +168,10 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     storeJob.invokeOnCompletion {
       if (closed.compareAndSet(false, true)) {
         val children = synchronized(childConnectionsLock) {
-          childConnections.toList().also { childConnections.clear() }
+          childConnections.toList().also {
+            childConnections.clear()
+            closingChildConnections.addAll(it)
+          }
         }
         children.forEach(EkamChildConnection::close)
         inspectorHandle?.let(EkamInspectorRegistry::unregister)
@@ -612,7 +617,10 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
           closeOwnedChild = { if (ownership == ChildStoreOwnership.OWNED) child.close() },
           onClosed = {
             child.childConnectionAttached.set(false)
-            synchronized(childConnectionsLock) { childConnections.remove(connection) }
+            synchronized(childConnectionsLock) {
+              childConnections.remove(connection)
+              closingChildConnections.add(connection)
+            }
           },
         )
         childConnections.add(connection)
@@ -635,7 +643,12 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   /** Cancels the actor and scheduled tasks. Resource cleanup runs after child tasks terminate. Safe to call repeatedly. */
   override fun close() {
     if (!closed.compareAndSet(false, true)) return
-    val children = synchronized(childConnectionsLock) { childConnections.toList().also { childConnections.clear() } }
+    val children = synchronized(childConnectionsLock) {
+      childConnections.toList().also {
+        childConnections.clear()
+        closingChildConnections.addAll(it)
+      }
+    }
     children.forEach(EkamChildConnection::close)
     inspectorHandle?.let(EkamInspectorRegistry::unregister)
     storeJob.cancel()
@@ -648,10 +661,13 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     // can attach after the snapshot but before close() flips the closed flag; the parent would
     // close that child but fail to join its forwarding collectors and owned child lifecycle.
     val connections = synchronized(childConnectionsLock) {
-      childConnections.toList().also { close() }
+      (childConnections + closingChildConnections).toList().also { close() }
     }
     storeJob.cancelAndJoin()
     connections.forEach { it.closeAndJoin() }
+    synchronized(childConnectionsLock) {
+      closingChildConnections.removeAll(connections.toSet())
+    }
   }
 }
 
