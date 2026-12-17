@@ -1,6 +1,6 @@
-# Ekam 2.0 AI Engineering Skills
+# Ekam 1.0 AI Engineering Skills
 
-Ekam 2.0 should be straightforward for humans and reliably understandable by AI coding agents. This skill pack supplements—not replaces—the public API, accepted ADRs, source code, and executable tests.
+Ekam 1.0 should be straightforward for humans and reliably understandable by AI coding agents. This skill pack supplements—not replaces—the public API, accepted ADRs, source code, and executable tests.
 
 ## Included skills
 
@@ -12,7 +12,7 @@ Ekam 2.0 should be straightforward for humans and reliably understandable by AI 
 
 These use the portable Agent Skills `SKILL.md` convention. They are repository guidance, not a runtime dependency.
 
-## Canonical 2.0 contract
+## Canonical 1.0 contract
 
 - The public store is `EkamStore<S, I, E>`; no public command generic.
 - Create stores through `ekamStore { on<Intent> { ... } }`.
