@@ -41,6 +41,15 @@ class EkamToolingObserver(
   private val lastIntentEventByStore = ConcurrentHashMap<String, String>()
   private val lastTransitionEventByStore = ConcurrentHashMap<String, String>()
 
+  override fun onStoreClosed(storeName: String, storeId: String) {
+    lastIntentEventByStore.remove(storeId)
+    lastTransitionEventByStore.remove(storeId)
+  }
+
+  override fun onIntentReceived(storeName: String, intent: EkamIntent) {
+    onIntentReceived(storeName, storeName, intent)
+  }
+
   override fun onIntentReceived(storeName: String, storeId: String, intent: EkamIntent) {
     val event = publish(
       storeId = storeId,
