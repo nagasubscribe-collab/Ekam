@@ -26,7 +26,7 @@ class EkamAiApiTest {
   ) = EkamAiRequest(
     requestId = "request-1",
     task = EkamAiTask.CONCURRENCY_ANALYSIS,
-    frameworkVersion = "1.0.0",
+    frameworkVersion = "2.0.0",
     prompt = "Analyze this feature",
     context = context,
     privacyPolicy = privacy,
@@ -140,13 +140,16 @@ class EkamAiApiTest {
   @Test
   fun `prompt catalog is versioned and refuses unknown framework versions`() {
     val template = checkNotNull(
-      EkamAiPromptCatalog.templateFor(EkamAiTask.CONCURRENCY_ANALYSIS, "1.0.0"),
+      EkamAiPromptCatalog.templateFor(EkamAiTask.CONCURRENCY_ANALYSIS, "2.0.0"),
     )
-    assertTrue(template.templateId.contains("1.0.0"))
+    assertTrue(template.templateId.contains("2.0.0"))
     assertTrue(template.systemInstructions.contains("Do not invent"))
     assertTrue(template.systemInstructions.contains("ConcurrencyPolicy"))
+    assertTrue(template.systemInstructions.contains("ekamStore"))
+    assertTrue(template.systemInstructions.contains("runAsync"))
     assertTrue(template.expectedArtifacts.isEmpty())
-    assertNull(EkamAiPromptCatalog.templateFor(EkamAiTask.REDUCER, "9.9.9"))
+    assertNull(EkamAiPromptCatalog.templateFor(EkamAiTask.STORE_IMPLEMENTATION, "1.0.0"))
+    assertNull(EkamAiPromptCatalog.templateFor(EkamAiTask.STORE_IMPLEMENTATION, "9.9.9"))
   }
 
   @Test
@@ -162,7 +165,7 @@ class EkamAiApiTest {
       EkamAiRequest(
         requestId = "too-many-context-items",
         task = EkamAiTask.FEATURE_CONTRACT,
-        frameworkVersion = "1.0.0",
+        frameworkVersion = "2.0.0",
         prompt = "Generate a feature",
         context = List(EkamAiLimits.MAX_CONTEXT_ITEMS + 1) {
           EkamAiContextItem("doc", "x", EkamAiContextSensitivity.PUBLIC_DOCUMENTATION)
@@ -200,14 +203,14 @@ class EkamAiApiTest {
   fun `assistant returns validated proposal only after host validator runs`() = runTest {
     var validatedArtifactCount = 0
     val artifact = EkamAiArtifact(
-      "src/SearchReducer.kt",
+      "src/SearchStore.kt",
       "class SearchReducer",
       EkamAiArtifact.Kind.KOTLIN_SOURCE,
     )
     val provider = object : EkamAiProvider {
       override val descriptor = local
       override suspend fun generate(request: EkamAiRequest) =
-        EkamAiResponse(request.requestId, "Generated reducer", listOf(artifact))
+        EkamAiResponse(request.requestId, "Generated store implementation", listOf(artifact))
     }
     val validator = EkamAiProposalValidator { artifacts ->
       validatedArtifactCount = artifacts.size

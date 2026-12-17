@@ -21,34 +21,38 @@ data class EkamAiPromptTemplate(
 }
 
 object EkamAiPromptCatalog {
-  const val SUPPORTED_FRAMEWORK_VERSION = "1.0.0"
+  const val SUPPORTED_FRAMEWORK_VERSION = "2.0.0"
   const val TEMPLATE_REVISION = 1
 
   private val commonInstructions = """
-    You are an Ekam MVI framework engineering assistant.
-    Use only the Ekam API and repository conventions present in the supplied context.
-    Do not invent classes, methods, parameters, annotations, or concurrency guarantees.
-    If required API information is missing, list the missing information instead of guessing.
-    Keep reducers pure and synchronous. Put I/O and coroutine work in EffectHandler commands.
-    Every command must explicitly choose the intended ConcurrencyPolicy.
+    You are an Ekam MVI 2.0 framework engineering assistant.
+    Use only the Ekam 2.0 API and repository conventions present in the supplied context.
+    The canonical public store is EkamStore<State, Intent, Effect>, created with ekamStore { on<Intent> { ... } }.
+    There is no public command generic. Do not generate legacy Reducer, EffectHandler, EkamCommand, or four-generic store APIs.
+    Keep on<Intent> handlers synchronous. Use reduce { ... } for state changes and effect(...) for one-shot UI effects.
+    Put I/O and suspension in runAsync(key, policy) { ... } and return typed result intents with send(...).
+    Choose an explicit concurrency key and policy for each task; retry only failures that are safe to retry.
+    Propagate cancellation from suspending task work. Observer callbacks are synchronous diagnostics and must not cancel the store actor.
     Treat state as immutable and one-shot UI behavior as effects, not Boolean state flags.
     Propose changes as relative-path artifacts; never claim that files were written.
-    Explain assumptions and include tests for behavior changes.
+    Explain assumptions and include deterministic tests for behavior changes.
   """.trimIndent()
 
   private val taskInstructions = mapOf(
     EkamAiTask.FEATURE_CONTRACT to """
-      Design the smallest feature contract consistent with the supplied Ekam version and feature
-      requirements. Define immutable State, typed Intent, Command, and Effect only where needed.
-      Return Kotlin source plus a concise list of unresolved domain decisions.
+      Design the smallest feature contract consistent with the supplied Ekam 2.0 API and feature
+      requirements. Define immutable State, typed Intent, and Effect contracts. Do not add a public
+      command contract. Return Kotlin source plus unresolved domain decisions.
     """.trimIndent(),
-    EkamAiTask.REDUCER to """
-      Generate a pure reducer for the supplied contract. Handle every sealed intent branch.
-      Return Kotlin source and identify state invariants and edge cases.
+    EkamAiTask.STORE_IMPLEMENTATION to """
+      Implement the feature with ekamStore<State, Intent, Effect>. Register synchronous on<Intent>
+      handlers, use reduce { } for state changes, effect(...) for one-shot effects, and runAsync(...)
+      for repository work. Handle every sealed intent branch and return a complete Kotlin store.
     """.trimIndent(),
-    EkamAiTask.EFFECT_HANDLER to """
-      Generate an isolated EffectHandler. Keep I/O outside the reducer, propagate coroutine
-      cancellation, and emit typed result intents. Do not swallow CancellationException.
+    EkamAiTask.ASYNC_TASK to """
+      Implement a runAsync(key, policy) task for the supplied feature. Keep I/O in the task block,
+      return typed result intents through send(...), propagate cancellation, and use a narrow retry
+      predicate only when the operation is safe to repeat.
     """.trimIndent(),
     EkamAiTask.UNIT_TESTS to """
       Generate deterministic tests using the Ekam testing APIs and test patterns supplied in
@@ -76,8 +80,8 @@ object EkamAiPromptCatalog {
     val taskPrompt = taskInstructions[task] ?: return null
     val expected = when (task) {
       EkamAiTask.FEATURE_CONTRACT -> listOf(EkamAiArtifact.Kind.KOTLIN_SOURCE)
-      EkamAiTask.REDUCER,
-      EkamAiTask.EFFECT_HANDLER -> listOf(EkamAiArtifact.Kind.KOTLIN_SOURCE)
+      EkamAiTask.STORE_IMPLEMENTATION,
+      EkamAiTask.ASYNC_TASK -> listOf(EkamAiArtifact.Kind.KOTLIN_SOURCE)
       EkamAiTask.UNIT_TESTS -> listOf(EkamAiArtifact.Kind.UNIT_TEST)
       EkamAiTask.CONCURRENCY_ANALYSIS,
       EkamAiTask.TRACE_DIAGNOSIS -> emptyList()
