@@ -18,7 +18,7 @@ tasks.register("verifyStudioOptionalDependencies") {
   group = "verification"
   description = "Verifies standard consumer project dependency graphs do not pull in Studio tooling runtime or desktop UI."
   doLast {
-    val forbiddenProjects = setOf(":ekam-inspector-runtime", ":studio:desktop")
+    val forbiddenProjects = setOf(":ekam-tooling", ":studio:desktop")
     val consumers = listOf(
       ":ekam-core",
       ":ekam-platform",
