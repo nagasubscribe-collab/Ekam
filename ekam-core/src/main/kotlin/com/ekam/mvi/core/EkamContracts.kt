@@ -92,10 +92,10 @@ enum class ConcurrencyPolicy {
    */
   Sequential,
 
-  /** Ignores incoming commands while another command with the same key is active; dropped commands are not queued. */
+  /** Ignores incoming tasks while another task with the same key is active; dropped tasks are not queued. */
   Drop,
 
-  /** Executes every command immediately in an independent coroutine; no ordering is guaranteed. */
+  /** Executes every task immediately in an independent coroutine; no ordering is guaranteed. */
   Concurrent,
 }
 
@@ -310,8 +310,8 @@ data class EkamError(
 )
 
 /**
- * Exception wrapper carrying a structured [EkamError] so [EffectHandler]s consuming [EkamResult]
- * can opt into [EkamStore]'s declarative [RetryPolicy] and [EffectHandler.onError] pipeline.
+ * Exception wrapper carrying a structured [EkamError] so `runAsync` tasks can opt into
+ * [EkamStore]'s declarative [RetryPolicy] and map terminal failures to typed result intents.
  *
  * @property error Underlying structured [EkamError].
  */
@@ -341,8 +341,8 @@ sealed interface EkamResult<out T> {
   /**
    * Returns [Success.value] or throws an [EkamErrorException] wrapping [Failure.error].
    *
-   * Ideal inside [EffectHandler.handle] when you want [EkamCommand.retryPolicy] and
-   * [EffectHandler.onError] to handle recoverable failures automatically.
+   * Use inside `runAsync` when a recoverable failure should be evaluated by the task's
+   * [RetryPolicy] and terminal failures should be mapped to typed intents.
    */
   fun getOrThrow(): T = when (this) {
     is Success -> value

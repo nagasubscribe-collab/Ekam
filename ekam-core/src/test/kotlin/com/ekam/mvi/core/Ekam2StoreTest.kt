@@ -935,7 +935,7 @@ class EkamStoreTest {
 
 
   @Test
-  fun `parent close racing child attachment never leaks an owned child`() = runTest {
+  fun `parent close racing borrowed child attachment never leaks the child connection`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     repeat(12) { index ->
       val child = ekamStore<CounterState, CounterIntent, CounterEffect>(
@@ -968,11 +968,16 @@ class EkamStoreTest {
       }
 
       start.complete(Unit)
-      attach.await()
+      val attachResult = attach.await()
       close.await()
       parent.closeAndJoin()
       assertFalse(parent.lifecycleJob.isActive)
       assertTrue(child.lifecycleJob.isActive)
+      if (attachResult.isFailure) {
+        assertTrue(attachResult.exceptionOrNull() is IllegalStateException)
+      } else {
+        assertTrue(checkNotNull(attachResult.getOrNull()).isClosed)
+      }
 
       val replacementParent = ekamStore<CounterState, CounterIntent, CounterEffect>(
         name = "replacement-parent-$index",
