@@ -80,7 +80,8 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import com.ekam.mvi.android.LocalEkamPlatform
 import com.ekam.mvi.android.SavedStateHandleBridge
 import com.ekam.mvi.core.EkamExperimentalApi
-import com.ekam.mvi.core.EkamInspectorRegistry
+import com.ekam.mvi.inspector.EkamInspectorRegistry
+import com.ekam.mvi.inspector.EkamToolingRuntime
 import com.ekam.mvi.feature.adrs.AdrHubFeatureRoot
 import com.ekam.mvi.feature.inspector.InspectorFeatureRoot
 import com.ekam.mvi.feature.lab.LabFeatureRoot
@@ -127,6 +128,7 @@ enum class EkamDestination(
  * @param application Host [Application] supplying the application context for [EkamPlatform.default].
  * @param savedStateHandle Process-death state handle bridged with [RoastOpsStateSaver].
  */
+@OptIn(EkamExperimentalApi::class)
 class EkamHostViewModel(
   application: Application,
   savedStateHandle: SavedStateHandle,
@@ -134,6 +136,7 @@ class EkamHostViewModel(
 
   /** Shared 15-port [EkamPlatform] service container injected across all showcase screens. */
   val platform: EkamPlatform = EkamPlatform.default(application.applicationContext)
+  private val toolingObservers = listOf(EkamToolingRuntime.observer)
 
   private val restoredRoastOpsState: RoastOpsContract.State =
     SavedStateHandleBridge.restore(
@@ -146,11 +149,13 @@ class EkamHostViewModel(
     platform = platform,
     scope = viewModelScope,
     initialState = restoredRoastOpsState,
+    observers = toolingObservers,
   )
 
   val labHolder: LabStoreHolder = LabStoreHolder(
     platform = platform,
     scope = viewModelScope,
+    observers = toolingObservers,
   )
 
   init {
