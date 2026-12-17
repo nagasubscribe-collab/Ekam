@@ -226,7 +226,7 @@ abstract class EkamViewModel<S : EkamState, I : EkamIntent, E : EkamEffect>(
 
   private val persistence: StatePersistence<S>? =
     if (savedStateHandle != null && stateSaver != null) {
-      SavedStateHandleBridge.persistence(savedStateHandle, stateSaver)
+      savedStateHandle.persist(stateSaver)
     } else {
       null
     }
@@ -251,6 +251,24 @@ abstract class EkamViewModel<S : EkamState, I : EkamIntent, E : EkamEffect>(
     super.onCleared()
   }
 }
+
+/**
+ * Creates a StatePersistence adapter backed by this SavedStateHandle.
+ *
+ * Restore is synchronous; writes are performed on [dispatcher] by the core persistence worker.
+ */
+fun <S : EkamState> SavedStateHandle.persist(
+  saver: StateSaver<S>,
+  prefix: String = "ekam_",
+  maxBytes: Int = 32 * 1024,
+  dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+): StatePersistence<S> = SavedStateHandleBridge.persistence(
+  handle = this,
+  saver = saver,
+  prefix = prefix,
+  maxBytes = maxBytes,
+  dispatcher = dispatcher,
+)
 
 /** Lifecycle-aware Compose state collection helper. */
 @Composable
