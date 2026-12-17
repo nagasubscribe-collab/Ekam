@@ -50,7 +50,7 @@ This matrix is the release gate for the 2.0 redesign. A capability is complete o
 
 | Gate | Evidence | Current assessment |
 |---|---|---|
-| Publication coverage | Every documented public artifact is represented in the BOM/catalog and release workflow | Runtime libraries, BOM/catalog and Gradle convention-plugin markers are configured for tagged publication; tooling modules remain source-only pending an explicit public-artifact decision |
+| Publication coverage | Every documented public artifact is represented in the BOM/catalog and release workflow | Core/platform/Android/Hilt/testing plus AI API, Flow Model and Inspector Runtime libraries are included in the BOM/catalog and tagged publication workflow; desktop Studio is distributed as native packages |
 | Full required CI matrix | All required jobs green on exact candidate SHA | Historical pass on `64d51d0`: [run #49996328596](https://github.com/nagasubscribe-collab/Ekam/actions/runs/49996328596). Later candidate commits require a fresh successful run |
 | API/binary compatibility | Kotlin API dump plus JVM/Android ABI review | Pending; no checked-in ABI baseline or automated binary compatibility gate |
 | Concurrency and lifecycle stress | Repeated deterministic stress tests, no leaks/deadlocks | Deterministic lifecycle race and close/join tests pass; broader soak/performance testing remains open |

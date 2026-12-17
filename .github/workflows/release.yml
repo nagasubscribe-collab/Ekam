@@ -133,6 +133,9 @@ jobs:
             :ekam-android:publishAllPublicationsToGitHubPackagesRepository \
             :ekam-hilt:publishAllPublicationsToGitHubPackagesRepository \
             :ekam-testing:publishAllPublicationsToGitHubPackagesRepository \
+            :ekam-ai-api:publishAllPublicationsToGitHubPackagesRepository \
+            :ekam-flow-model:publishAllPublicationsToGitHubPackagesRepository \
+            :ekam-inspector-runtime:publishAllPublicationsToGitHubPackagesRepository \
             :ekam-bom:publishAllPublicationsToGitHubPackagesRepository \
             :ekam-catalog:publishAllPublicationsToGitHubPackagesRepository
   publish-release:
