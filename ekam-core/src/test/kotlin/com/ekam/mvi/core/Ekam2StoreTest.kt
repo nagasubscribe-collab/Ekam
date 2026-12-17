@@ -184,7 +184,7 @@ class EkamStoreTest {
       scope = this,
       runtime = EkamRuntime(
         dispatchers = TestDispatchers(dispatcher),
-        defaultStoreConfig = EkamStoreConfig(enableStrictMode = true),
+        defaultStoreConfig = EkamStoreConfig(failOnUnhandledIntent = true),
       ),
     ) { }
     val collector = launch { store.events.collect { events += it } }
@@ -560,66 +560,6 @@ class EkamStoreTest {
     assertEquals(1, outcomes.count { it == TaskLifecycleOutcome.CANCELLED })
     assertEquals(0, outcomes.count { it == TaskLifecycleOutcome.FAILED })
     collector.cancel()
-    store.closeAndJoin()
-  }
-
-  @Test
-  fun `inspector records transitions and restores live state after time travel`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "inspector-counter",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-      config = EkamStoreConfig(enableInspector = true),
-    ) {
-      on<CounterIntent.Increment> { reduce { copy(value = value + 1) } }
-    }
-    assertEquals(true, EkamInspectorRegistry.stores.value.containsKey("inspector-counter"))
-    store.send(CounterIntent.Increment)
-    assertEquals(2, store.timeTravelObserver?.entries?.value?.size)
-    assertEquals(true, store.timeTravelTo(0))
-    assertEquals(0, store.state.value.value)
-    store.send(CounterIntent.Increment)
-    assertEquals(0, store.state.value.value)
-    store.resumeLive()
-    assertEquals(2, store.state.value.value)
-    store.closeAndJoin()
-    assertEquals(false, EkamInspectorRegistry.stores.value.containsKey("inspector-counter"))
-  }
-
-  private data class MutableCounterState(
-    val values: List<String> = mutableListOf("mutable"),
-  ) : EkamState
-
-  private sealed interface MutableCounterIntent : EkamIntent {
-    data object Change : MutableCounterIntent
-  }
-
-  @Test
-  fun `strict mode emits each transition warning once`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val warnings = mutableListOf<StrictModeWarning>()
-    val observer = object : StoreObserver {
-      override fun onStrictModeWarning(warning: StrictModeWarning) {
-        warnings += warning
-      }
-    }
-    val store = ekamStore<MutableCounterState, MutableCounterIntent, CounterEffect>(
-      name = "strict-warning-once",
-      initialState = MutableCounterState(),
-      scope = this,
-      runtime = EkamRuntime(
-        dispatchers = TestDispatchers(dispatcher),
-        observers = listOf(observer),
-      ),
-      config = EkamStoreConfig(enableStrictMode = true),
-    ) {
-      on<MutableCounterIntent.Change> { reduce { copy(values = values + "next") } }
-    }
-
-    store.send(MutableCounterIntent.Change)
-    assertEquals(1, warnings.count { it.message.contains("mutable") })
     store.closeAndJoin()
   }
 
