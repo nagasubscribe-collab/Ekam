@@ -8,6 +8,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -1107,13 +1108,18 @@ class EkamStoreTest {
       }
     }
 
+    val observedEvents = mutableListOf<StoreEvent>()
+    val eventCollector = launch { store.events.collect { observedEvents += it } }
     val failure = runCatching { store.send(AmbiguousMatch) }.exceptionOrNull()
     assertTrue(failure is IllegalArgumentException)
     assertTrue(failure?.message.orEmpty().contains("Ambiguous"))
+    runCurrent()
+    assertTrue(observedEvents.any { it is IntentProcessingFailedEvent })
     assertEquals(0, store.state.value.value)
 
     store.send(ExactMatch)
     assertEquals(1, store.state.value.value)
+    eventCollector.cancel()
     store.closeAndJoin()
   }
 
