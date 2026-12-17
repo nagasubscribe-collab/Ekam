@@ -38,6 +38,7 @@ class EkamRuntimeTest {
       concurrencyKey = "profile",
       concurrencyPolicy = ConcurrencyPolicy.Latest,
       retryPolicy = null,
+      onFailure = null,
     ) { emit ->
       emit(ResultIntent(42))
     }
