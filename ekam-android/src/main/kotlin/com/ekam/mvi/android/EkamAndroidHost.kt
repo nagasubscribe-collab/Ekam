@@ -58,8 +58,10 @@ object SavedStateHandleBridge {
       this@SavedStateHandleBridge.restore(handle, saver, defaultState, prefix, maxBytes)
 
     override suspend fun persist(state: S) {
+      // State serialization and size validation run on the core IO worker, not on Android Main.
+      val prepared = this@SavedStateHandleBridge.prepare(saver, state, prefix, maxBytes)
       withContext(dispatcher) {
-        this@SavedStateHandleBridge.save(handle, saver, state, prefix, maxBytes)
+        this@SavedStateHandleBridge.apply(handle, prepared)
       }
     }
   }
@@ -132,6 +134,48 @@ object SavedStateHandleBridge {
    * Validation happens before mutating [handle], so oversized or unsupported payloads cannot leave
    * a partially updated Ekam namespace. The schema version is written last.
    */
+  private data class PreparedSavedState(
+    val prefix: String,
+    val versionKey: String,
+    val schemaVersion: Int,
+    val values: Map<String, Any?>,
+  )
+
+  private fun <S : EkamState> prepare(
+    saver: StateSaver<S>,
+    state: S,
+    prefix: String,
+    maxBytes: Int,
+  ): PreparedSavedState {
+    require(maxBytes > 0) { "maxBytes must be positive" }
+    require(saver.schemaVersion >= 1) { "StateSaver.schemaVersion must be >= 1" }
+    val values = saver.save(state)
+    val versionKey = "$prefix$SCHEMA_VERSION_KEY"
+    val metadataBytes = estimateEntryBytes(versionKey, saver.schemaVersion)
+    validateSavedValues(values, maxBytes.toLong() - metadataBytes, prefix)
+    return PreparedSavedState(
+      prefix = prefix,
+      versionKey = versionKey,
+      schemaVersion = saver.schemaVersion,
+      values = values.mapKeys { (key, _) -> "$prefix$key" },
+    )
+  }
+
+  private fun apply(handle: SavedStateHandle, prepared: PreparedSavedState) {
+    val staleKeys = handle.keys().filter {
+      it.startsWith(prepared.prefix) && it !in prepared.values && it != prepared.versionKey
+    }
+    prepared.values.forEach { (fullKey, value) ->
+      if (!handle.contains(fullKey) || handle.get<Any?>(fullKey) != value) {
+        handle[fullKey] = value
+      }
+    }
+    staleKeys.forEach { handle.remove<Any?>(it) }
+    if (handle.get<Int>(prepared.versionKey) != prepared.schemaVersion) {
+      handle[prepared.versionKey] = prepared.schemaVersion
+    }
+  }
+
   fun <S : EkamState> save(
     handle: SavedStateHandle,
     saver: StateSaver<S>,
@@ -139,23 +183,7 @@ object SavedStateHandleBridge {
     prefix: String = "ekam_",
     maxBytes: Int = DEFAULT_MAX_BYTES,
   ) {
-    require(maxBytes > 0) { "maxBytes must be positive" }
-    require(saver.schemaVersion >= 1) { "StateSaver.schemaVersion must be >= 1" }
-    val values = saver.save(state)
-    val metadataBytes = estimateEntryBytes("$prefix$SCHEMA_VERSION_KEY", saver.schemaVersion)
-    validateSavedValues(values, maxBytes.toLong() - metadataBytes, prefix)
-    val versionKey = "$prefix$SCHEMA_VERSION_KEY"
-    val nextPrefixed = values.mapKeys { (key, _) -> "$prefix$key" }
-    val staleKeys = handle.keys().filter { it.startsWith(prefix) && it !in nextPrefixed && it != versionKey }
-    nextPrefixed.forEach { (fullKey, value) ->
-      if (!handle.contains(fullKey) || handle.get<Any?>(fullKey) != value) {
-        handle[fullKey] = value
-      }
-    }
-    staleKeys.forEach { handle.remove<Any?>(it) }
-    if (handle.get<Int>(versionKey) != saver.schemaVersion) {
-      handle[versionKey] = saver.schemaVersion
-    }
+    apply(handle, prepare(saver, state, prefix, maxBytes))
   }
 
   private fun validateSavedValues(values: Map<String, Any?>, maxBytes: Long, keyPrefix: String): Long {
