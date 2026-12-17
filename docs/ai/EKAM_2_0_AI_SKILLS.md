@@ -12,27 +12,37 @@ Ekam 2.0 should be straightforward for humans and reliably understandable by AI 
 
 These use the portable Agent Skills `SKILL.md` convention. They are repository guidance, not a runtime dependency.
 
-## Critical versioning rule
+## Canonical 2.0 contract
 
-The 2.0 branch now contains the canonical public `EkamStore<S, I, E>` and progressive `ekamStore { on<Intent> { ... } }` runtime. Migration, documentation, and release validation are still in progress. Therefore:
+- The public store is `EkamStore<S, I, E>`; no public command generic.
+- Create stores through `ekamStore { on<Intent> { ... } }`.
+- State transitions are synchronous and serialized.
+- I/O and suspension belong in `runAsync` tasks, with typed result intents sent through `TaskScope.send`.
+- Task scheduling uses `Concurrent`, `Latest`, `Drop`, and `Sequential`.
+- Runtime execution resources and policy are injected through immutable `EkamRuntime` and `EkamStoreConfig`.
+- Runtime events and tooling wire protocol are separate contracts.
+- Child-store connections explicitly define state/effect mapping and ownership.
+- Do not use internal legacy reducer/handler/command implementation types in consumer examples.
 
-- Use the 2.0 DSL, `EkamRuntime`, and `EkamStoreConfig` shown in `ekam-2.0.md` for new 2.0 work.
-- Do not copy legacy `Reducer` / `EffectHandler` examples from the 1.0 documentation into 2.0 features.
-- Resolve every example against the checked-out revision and compile it against the exact source.
-- If an API is missing or ambiguous, ask for source/ADR evidence rather than hallucinating a signature.
-- Treat the acceptance matrix as the release gate; do not claim stable 2.0 until every required row and CI check is complete.
+## Rules for AI agents
 
-## Next AI-readiness milestones
+1. Read `AGENTS.md`, the relevant ADRs, the exact source declarations, and module build files before proposing changes.
+2. Resolve API signatures from source, not old README/tutorial examples or generated summaries.
+3. Write a compiling consumer test before claiming an API is supported.
+4. Test ordering, cancellation, retry, overload, failure isolation, ownership, and shutdown for runtime changes.
+5. Keep core independent of Android, Compose, DI, Studio, and LLM providers.
+6. Do not claim CI passed unless the run completed successfully on the exact commit being reported.
+7. Treat the acceptance matrix as the release gate; no branch or draft PR is a stable release.
+8. Redact credentials, personal data, and sensitive payloads from diagnostics before external processing.
 
-1. Finish direct DSL migration of remaining Lab and RoastOps legacy adapters.
-2. Remove or internalize unintended 1.0 public authoring APIs after all consumers are migrated.
-3. Complete versioned tutorials and API reference compiled against 2.0.
-4. A versioned API/context pack generated from source and ADR metadata.
-3. IDE/agent retrieval that fetches only relevant declarations, docs, and tests.
-4. Prompt regression fixtures for hallucinated APIs, invalid DSL inference, wrong concurrency policy, swallowed cancellation, and missing failure tests.
-5. Structured, privacy-redacted runtime diagnostics with stable event IDs and causal links.
-6. Host-side compile/test validation and human approval before generated changes are applied.
-7. Consumer-project evaluation across multiple coding agents, measuring build success and correctness—not just prompt quality.
+## Remaining AI-readiness milestones
+
+1. Migrate all tutorials, beginner docs, and API examples to the canonical DSL and compile-check them.
+2. Complete a versioned API/context pack generated from public declarations and ADR metadata.
+3. Add prompt regression fixtures for hallucinated APIs, invalid DSL inference, wrong concurrency policy, swallowed cancellation, and missing failure tests.
+4. Add structured, privacy-redacted diagnostics with stable event IDs and causal links.
+5. Provide host-side compile/test validation and human approval before generated changes are applied.
+6. Evaluate external consumer projects with multiple coding agents, measuring build success and correctness—not just prompt quality.
 
 ## Non-goals
 
