@@ -241,7 +241,6 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
         intentType = intent.javaClass.simpleName,
       ),
     )
-    strictModeValidator?.onTransition(trace)
     transition.effects.forEach { effect ->
       if (effectQueue.trySend(effect).isFailure) {
         notifyObservers { it.onEffectDropped(name, effect) }

@@ -434,6 +434,35 @@ class EkamStoreTest {
   }
 
   @Test
+  fun `strict mode emits each transition warning once`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    data class MutableState(val values: List<String> = mutableListOf("mutable")) : EkamState
+    sealed interface MutableIntent : EkamIntent
+    val warnings = mutableListOf<StrictModeWarning>()
+    val observer = object : StoreObserver {
+      override fun onStrictModeWarning(warning: StrictModeWarning) {
+        warnings += warning
+      }
+    }
+    val store = ekamStore<MutableState, MutableIntent, CounterEffect>(
+      name = "strict-warning-once",
+      initialState = MutableState(),
+      scope = this,
+      runtime = EkamRuntime(
+        dispatchers = TestDispatchers(dispatcher),
+        observers = listOf(observer),
+      ),
+      config = EkamStoreConfig(enableStrictMode = true),
+    ) {
+      on<MutableIntent> { reduce { copy(values = values + "next") } }
+    }
+
+    store.send(object : MutableIntent {})
+    assertEquals(1, warnings.count { it.message.contains("mutable") })
+    store.closeAndJoin()
+  }
+
+  @Test
   fun `runtime observers receive intents transitions and task lifecycle safely`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val received = mutableListOf<String>()
