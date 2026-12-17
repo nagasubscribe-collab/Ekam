@@ -20,7 +20,7 @@ annotation class EkamExperimentalApi
  * so release builds incur zero Time-Travel snapshot retention, diff parsing, or StrictMode reflection
  * overhead while debug builds keep full live observability enabled.
  */
-object EkamRuntimeConfig {
+internal object EkamRuntimeConfig {
   /** Default value for [EkamStore]'s `enableInspector` parameter when not explicitly overridden. */
   @Volatile
   var enableInspectorByDefault: Boolean = true
@@ -161,7 +161,7 @@ data class RetryPolicy(
  * Every command declares its own [concurrencyPolicy], grouping [concurrencyKey], and optional [retryPolicy]
  * so concurrency semantics live next to the feature contract and are auditable in the live Inspector.
  */
-interface EkamCommand {
+internal interface EkamCommand {
   /** Scheduling policy applied among commands sharing the same [concurrencyKey]. Defaults to [ConcurrencyPolicy.Concurrent]. */
   val concurrencyPolicy: ConcurrencyPolicy
     get() = ConcurrencyPolicy.Concurrent
@@ -191,7 +191,7 @@ interface EkamCommand {
  * @property commands Ordered list of commands to schedule after [state] is committed.
  * @property effects Ordered list of one-shot effects to emit to the UI.
  */
-data class Transition<S : EkamState, C : EkamCommand, E : EkamEffect>(
+internal data class Transition<S : EkamState, C : EkamCommand, E : EkamEffect>(
   val state: S,
   val commands: List<C> = emptyList(),
   val effects: List<E> = emptyList(),
@@ -205,7 +205,7 @@ data class Transition<S : EkamState, C : EkamCommand, E : EkamEffect>(
  * @param effects One-shot UI effects to emit.
  * @return A new [Transition] combining [state], [commands], and [effects].
  */
-fun <S : EkamState, C : EkamCommand, E : EkamEffect> transition(
+internal fun <S : EkamState, C : EkamCommand, E : EkamEffect> transition(
   state: S,
   commands: List<C> = emptyList(),
   effects: List<E> = emptyList(),
@@ -217,7 +217,7 @@ fun <S : EkamState, C : EkamCommand, E : EkamEffect> transition(
  * @param command Command to schedule on the store's [EffectHandler].
  * @return A [Transition] with `this` as [Transition.state] and `[command]` as [Transition.commands].
  */
-fun <S : EkamState, C : EkamCommand, E : EkamEffect> S.withCommand(command: C): Transition<S, C, E> =
+internal fun <S : EkamState, C : EkamCommand, E : EkamEffect> S.withCommand(command: C): Transition<S, C, E> =
   Transition(state = this, commands = listOf(command))
 
 /**
@@ -226,7 +226,7 @@ fun <S : EkamState, C : EkamCommand, E : EkamEffect> S.withCommand(command: C): 
  * @param effect One-shot UI effect to emit to the buffered channel.
  * @return A [Transition] with `this` as [Transition.state] and `[effect]` as [Transition.effects].
  */
-fun <S : EkamState, C : EkamCommand, E : EkamEffect> S.withEffect(effect: E): Transition<S, C, E> =
+internal fun <S : EkamState, C : EkamCommand, E : EkamEffect> S.withEffect(effect: E): Transition<S, C, E> =
   Transition(state = this, effects = listOf(effect))
 
 /**
@@ -234,7 +234,7 @@ fun <S : EkamState, C : EkamCommand, E : EkamEffect> S.withEffect(effect: E): Tr
  *
  * @return A [Transition] carrying only `this` state.
  */
-fun <S : EkamState, C : EkamCommand, E : EkamEffect> S.noChange(): Transition<S, C, E> =
+internal fun <S : EkamState, C : EkamCommand, E : EkamEffect> S.noChange(): Transition<S, C, E> =
   Transition(state = this)
 
 /**
@@ -249,7 +249,7 @@ fun <S : EkamState, C : EkamCommand, E : EkamEffect> S.noChange(): Transition<S,
  * @param C [EkamCommand] type.
  * @param E [EkamEffect] type.
  */
-fun interface Reducer<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEffect> {
+internal fun interface Reducer<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEffect> {
   /**
    * Computes the next [Transition] purely from the current [state] and incoming [intent].
    *
@@ -269,7 +269,7 @@ fun interface Reducer<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEf
  * @param C [EkamCommand] type handled by this executor.
  * @param I [EkamIntent] type emitted back to the store.
  */
-interface EffectHandler<C : EkamCommand, I : EkamIntent> {
+internal interface EffectHandler<C : EkamCommand, I : EkamIntent> {
   /**
    * Executes a single asynchronous [command] and sends zero or more result intents via [emit].
    *
@@ -290,7 +290,7 @@ interface EffectHandler<C : EkamCommand, I : EkamIntent> {
 }
 
 /** Marker empty command type for pure synchronous stores such as Tier-1 [ekamStore]. */
-sealed interface NoCommand : EkamCommand
+internal sealed interface NoCommand : EkamCommand
 
 /** Marker empty effect type for stores that do not emit one-shot UI effects. */
 sealed interface NoEffect : EkamEffect

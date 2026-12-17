@@ -88,7 +88,12 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   /** Single-consumer one-shot effects. Multiple collectors compete for events. */
   val effects: Flow<E> = effectQueue.receiveAsFlow()
 
-  /** Runtime events, distinct from the serialized tooling wire protocol. */
+  /**
+   * Bounded, single-consumer runtime event stream, distinct from the serialized tooling protocol.
+   * Multiple collectors compete for events; they do not each receive a broadcast copy. Events that
+   * cannot be enqueued are dropped and counted by [droppedEventCount]. Use [runtime.observers] for
+   * multi-observer diagnostics that must fan out to each registered observer.
+   */
   val events: Flow<StoreEvent> = eventQueue.receiveAsFlow()
 
   /** Number of runtime events dropped because the bounded diagnostic queue was full or closed. */

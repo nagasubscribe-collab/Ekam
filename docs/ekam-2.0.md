@@ -1,6 +1,6 @@
 # Ekam 2.0 — Getting Started
 
-Ekam 2.0 uses one progressive authoring model. A store owns immutable state, accepts typed intents, emits one-shot effects, and schedules asynchronous work through internal task descriptors. The public store has three type parameters: state, intent, and effect. There is no public command generic.
+Ekam 2.0 uses one progressive authoring model. The old `EkamCommand`, `Reducer`, `EffectHandler`, and four-parameter `LegacyEkamStore` authoring surface is internal migration infrastructure and is not part of the 2.0 consumer API. A store owns immutable state, accepts typed intents, emits one-shot effects, and schedules asynchronous work through internal task descriptors. The public store has three type parameters: state, intent, and effect. There is no public command generic.
 
 > This guide describes the 2.0 branch API. The redesign is still undergoing migration and release validation; consult the [2.0 acceptance matrix](architecture/EKAM_2_0_ACCEPTANCE_MATRIX.md) before treating a branch build as a stable release.
 

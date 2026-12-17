@@ -11,7 +11,7 @@ import kotlinx.coroutines.CoroutineScope
  * @param S Immutable [EkamState] type.
  * @param E One-shot [EkamEffect] type.
  */
-class SimpleTransitionScope<S : EkamState, E : EkamEffect>(
+internal class SimpleTransitionScope<S : EkamState, E : EkamEffect>(
   private var currentState: S,
 ) {
   private val emittedEffects = mutableListOf<E>()
@@ -49,7 +49,7 @@ class SimpleTransitionScope<S : EkamState, E : EkamEffect>(
  * @param I Base [EkamIntent] sealed hierarchy.
  * @param E One-shot [EkamEffect] type.
  */
-class SimpleStoreBuilder<S : EkamState, I : EkamIntent, E : EkamEffect> {
+internal class SimpleStoreBuilder<S : EkamState, I : EkamIntent, E : EkamEffect> {
   @PublishedApi
   internal val handlers = mutableMapOf<Class<out I>, SimpleTransitionScope<S, E>.(I) -> Unit>()
 
