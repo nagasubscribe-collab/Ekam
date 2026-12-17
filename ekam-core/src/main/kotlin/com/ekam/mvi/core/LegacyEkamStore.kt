@@ -44,7 +44,7 @@ import java.util.concurrent.atomic.AtomicLong
  *   cleanup of completed dynamic keys so infinite feeds never leak maps or coroutines.
  * - Executes declarative exponential-backoff [RetryPolicy] retries (with `maxDelayMs` cap and
  *   optional jitter) and routes terminal uncaught exceptions to [EffectHandler.onError] and
- *   [StoreObserver.onUnhandledError].
+ *   [StoreObserver.onTaskFailure].
  * - Emits one-shot [EkamEffect]s via a buffered [Channel] exposed as [effects].
  * - Subscribes to reactive external [EventSource]s with [SubscriptionMode.WhileSubscribed] battery
  *   safety and crash isolation via [EventSource.onError] and [StoreObserver.onEventSourceError].
@@ -564,7 +564,7 @@ internal open class LegacyEkamStore<S : EkamState, I : EkamIntent, C : EkamComma
           durationMillis = elapsedCommandMillis(attemptStartedAtNanos),
           detail = "Result intent processing failed: " + (cause.message ?: cause::class.simpleName.orEmpty()),
         )
-        notifyObservers { it.onUnhandledError(name, command, cause) }
+        notifyObservers { it.onTaskFailure(name, command::class.java.name, command::class.java.name, cause) }
         return
       } catch (t: Throwable) {
         val retryPolicy = retry
@@ -614,7 +614,7 @@ internal open class LegacyEkamStore<S : EkamState, I : EkamIntent, C : EkamComma
             if (callbackFailure !== t) t.addSuppressed(callbackFailure)
             null
           }
-          notifyObservers { it.onUnhandledError(name, command, t) }
+          notifyObservers { it.onTaskFailure(name, command::class.java.name, command::class.java.name, t) }
           if (recoveryIntent != null) {
             sendFromInternal(recoveryIntent)
           }
