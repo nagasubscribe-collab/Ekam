@@ -3,6 +3,11 @@ plugins {
   alias(libs.plugins.ekam.maven.publish)
 }
 
+kotlin {
+  @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class)
+  abiValidation()
+}
+
 android {
   namespace = "com.ekam.mvi.platform"
 }
