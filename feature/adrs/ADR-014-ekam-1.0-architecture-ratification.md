@@ -55,3 +55,14 @@ These are implementation contracts to be made explicit in API documentation and 
 - Use one retry policy for tasks and streams: rejected because their lifecycle semantics differ.
 - Put Android persistence types in core: rejected to keep core platform-neutral.
 - Require mutable global runtime configuration: rejected in favor of injectable immutable configuration.
+
+## Ratified runtime semantics
+
+The implementation resolves the operational contracts left open above as follows:
+
+1. **Handler matching:** an exact runtime intent-class registration always wins. If there is no exact match, Ekam selects the unique most-specific assignable registered type. If multiple incomparable supertypes match, processing fails with an ambiguity error; registration order is never a tie-breaker. A missing handler follows `EkamStoreConfig.failOnUnhandledIntent`.
+2. **Observer delivery:** transition/task/persistence diagnostics are enqueued to one bounded FIFO worker and fanned out to registered observers in registration order. User observer callbacks never execute on the serialized intent actor. If the queue is full, the notification is dropped and `droppedObserverNotificationCount` plus a runtime drop event record the loss. Observer exceptions are isolated per observer. Store-created/store-closed lifecycle callbacks are synchronous, exception-isolated lifecycle hooks outside the intent actor.
+3. **Intent acknowledgement:** `dispatch(intent)` means queue acceptance only and returns immediately with a Boolean; it does not acknowledge processing. `send(intent)` suspends until the intent has been processed and its synchronous state transition committed, or throws if processing fails/cancellation/closure prevents that commit. Neither API waits for effects or asynchronous tasks started by the transition.
+4. **Time travel:** capture, replay, and restoration controls remain in the opt-in tooling module/API. They are not added to the ordinary store authoring surface or core's default consumer dependency graph.
+
+These semantics are part of the 1.0 contract and must remain covered by focused regression tests and API documentation. Observer delivery is intentionally best-effort under configured queue saturation; applications requiring durable business events must model them as state or application-owned streams, not diagnostics.
