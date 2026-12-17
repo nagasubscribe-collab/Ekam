@@ -42,7 +42,7 @@ This matrix is the release gate for the 2.0 redesign. A check is complete only w
 | README and quick start | All snippets compile against the 2.0 source branch | README rewritten for 2.0; compile-check every snippet |
 | Beginner concepts and tutorials | End-to-end learning path with no stale 1.0 API examples | Core concepts and tutorials 03/04/06/07 updated; remaining tutorials and all snippets still require a complete consistency/compile audit |
 | API reference | Generated or verified against compiled public declarations | Pending |
-| AI skill pack | Skills use canonical names and exact implemented contracts | Skills exist; stale milestone list and examples need cleanup |
+| AI skill pack | Skills use canonical names and exact implemented contracts | Core skills, 2.0 prompt catalog, LLM context packs, feature playbook, and anti-pattern guide updated; generated API context, snippet compile audit, and external agent evaluation remain open |
 | Architecture decisions | ADRs accurately describe implementation and accepted trade-offs | Review pending |
 | Release notes and versioning | 2.0 version metadata, publication coordinates and release notes reviewed | Pending; current published artifacts are 1.0.0 |
 
@@ -52,7 +52,7 @@ This matrix is the release gate for the 2.0 redesign. A check is complete only w
 |---|---|---|
 | Publication coverage | Every documented public module is included in the BOM/catalog and release publication workflow | Hilt is included in the version catalog, BOM constraints, and tagged-release publication task; generated POM/module metadata and staged consumer resolution still need verification. Tooling modules remain source-only pending an explicit public-artifact decision |
 |---|---|---|
-| Full required CI matrix | All required jobs green on exact candidate SHA | Last fully green run was `ee386ad`: [#49989727834](https://github.com/nagasubscribe-collab/Ekam/actions/runs/49989727834), all six jobs successful; current candidate still requires a fresh green run |
+| Full required CI matrix | All required jobs green on exact candidate SHA | Last fully green run was `559f10e`: [#49991307714](https://github.com/nagasubscribe-collab/Ekam/actions/runs/49991307714), all six jobs successful; latest AI/docs candidate requires a fresh run |
 | API/binary compatibility | Kotlin API dump plus JVM/Android ABI review | Public source-level compile contract exists; no checked-in ABI baseline or automated binary compatibility gate yet |
 | Concurrency and lifecycle stress | Repeated deterministic stress tests, no leaks/deadlocks | Pending |
 | Security/privacy | Redaction, diagnostics payload and dependency review | Pending |
@@ -62,8 +62,8 @@ This matrix is the release gate for the 2.0 redesign. A check is complete only w
 
 ## Current validation snapshot
 
-- Current candidate: `df0fabf81281713265b9f23aca28e270ef9e7ff7`.
-- Current candidate CI: [run #49991199816](https://github.com/nagasubscribe-collab/Ekam/actions/runs/49991199816) is currently queued; its result is not yet available.
+- Current candidate: `bc34a038a3eb828941d6755752041dc460a6875f`.
+- CI for this candidate is required; the last fully green source candidate is `559f10e`.
 - Full required CI passed on the exact candidate: [run #49989727834](https://github.com/nagasubscribe-collab/Ekam/actions/runs/49989727834). All six jobs succeeded: core/JVM, Android platform/integrations, Showcase, standalone Todo, architecture boundaries, and required CI summary.
 - The successful run verifies the recent Todo and Showcase removal of obsolete `EkamRuntimeConfig.configure()` calls and the removal of a duplicate Hilt `EkamRuntime` provider.
 - The previous run for `33a79f8` was cancelled after the newer candidate run started; it is not a failure of the current candidate.

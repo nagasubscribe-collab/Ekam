@@ -1,3 +1,5 @@
+> **Version note:** This FAQ is a legacy Ekam 1.0 reference. For the unreleased 2.0 redesign, use the [Ekam 2.0 guide](ekam-2.0.md), [2.0 tutorials](tutorials/01-first-feature.md), and [production acceptance matrix](architecture/EKAM_2_0_ACCEPTANCE_MATRIX.md). Do not copy 1.0 command/reducer examples into 2.0 code.
+
 # Frequently Asked Questions (FAQ)
 
 Everything Android developers, tech leads, and AI coding agents commonly ask about adopting, hardening, testing, and scaling **Ekam MVI 1.0**.
