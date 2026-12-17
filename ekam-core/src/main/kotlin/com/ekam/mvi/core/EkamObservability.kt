@@ -136,6 +136,9 @@ interface StoreObserver {
   /** Called when an [EkamCommand] fails with an unhandled [throwable] after exhausting retries. */
   fun onUnhandledError(storeName: String, command: EkamCommand, throwable: Throwable) {}
 
+  /** Called when a 2.0 async task terminates after exhausting its retry policy. */
+  fun onTaskFailure(storeName: String, taskId: String, taskType: String, throwable: Throwable) {}
+
   /** Called when an [EventSource] stream terminates with an unhandled [throwable]. */
   fun onEventSourceError(storeName: String, sourceName: String, throwable: Throwable) {}
 
@@ -337,6 +340,10 @@ class TimeTravelObserver(
   val storeName: String,
   private val maxEntries: Int = 100,
 ) : StoreObserver {
+  init {
+    require(storeName.isNotBlank()) { "storeName must not be blank" }
+    require(maxEntries > 0) { "maxEntries must be positive" }
+  }
 
   private val _entries = MutableStateFlow<List<TraceEntry>>(emptyList())
 

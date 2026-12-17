@@ -493,4 +493,31 @@ class EkamStoreTest {
     store.closeAndJoin()
   }
 
+  @Test
+  fun `terminal task failures are exposed to runtime observers`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val failures = mutableListOf<String>()
+    val observer = object : StoreObserver {
+      override fun onTaskFailure(storeName: String, taskId: String, taskType: String, throwable: Throwable) {
+        failures += "$storeName:$taskType:${throwable.message}"
+      }
+    }
+    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
+      name = "failed-task-observer",
+      initialState = CounterState(),
+      scope = this,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher), observers = listOf(observer)),
+    ) {
+      on<CounterIntent.Load> {
+        runAsync(key = "remote-load") { error("service unavailable") }
+      }
+    }
+
+    store.send(CounterIntent.Load)
+    advanceUntilIdle()
+
+    assertEquals(listOf("failed-task-observer:remote-load:service unavailable"), failures)
+    store.closeAndJoin()
+  }
+
 }

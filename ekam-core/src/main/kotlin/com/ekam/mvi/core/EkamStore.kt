@@ -375,6 +375,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
         publishTask(task, TaskLifecycleOutcome.CANCELLED, attempt)
         throw cancelled
       } catch (failure: ResultIntentDispatchException) {
+        notifyObservers { it.onTaskFailure(name, task.id, task.typeName, failure.cause ?: failure) }
         publishTask(task, TaskLifecycleOutcome.FAILED, attempt)
         break
       } catch (failure: Exception) {
@@ -390,6 +391,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
           }
         }
         if (!shouldRetry) {
+          notifyObservers { it.onTaskFailure(name, task.id, task.typeName, failure) }
           publishTask(task, TaskLifecycleOutcome.FAILED, attempt)
           break
         }
