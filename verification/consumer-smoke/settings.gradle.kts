@@ -15,4 +15,4 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "ekam-2.0-external-consumer-smoke"
+rootProject.name = "ekam-1.0-external-consumer-smoke"
