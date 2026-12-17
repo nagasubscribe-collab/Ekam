@@ -865,11 +865,11 @@ internal open class LegacyEkamStore<S : EkamState, I : EkamIntent, C : EkamComma
       awaitChildShutdown = ownership == ChildStoreOwnership.OWNED,
       closeOwnedChild = { if (ownershipTransferred.get() && ownership == ChildStoreOwnership.OWNED) child.close() },
       onClosed = {
-        child.childConnectionAttached.set(false)
         synchronized(childClosablesLock) {
           childClosables.remove(cleanup)
         }
       },
+      onForwardingComplete = { child.childConnectionAttached.set(false) },
     )
     cleanup = { connection.close() }
 
