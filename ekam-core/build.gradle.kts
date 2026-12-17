@@ -3,6 +3,10 @@ plugins {
   alias(libs.plugins.ekam.maven.publish)
 }
 
+kotlin {
+  abiValidation()
+}
+
 dependencies {
   api(libs.kotlinx.coroutines.core)
   testImplementation(libs.junit)

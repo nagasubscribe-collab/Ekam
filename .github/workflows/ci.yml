@@ -26,6 +26,15 @@ jobs:
           gradle --no-daemon --stacktrace \
             :ekam-core:test :ekam-flow-model:test :ekam-ai-api:test \
             :ekam-inspector-runtime:test :studio:desktop:test
+      - name: Generate initial core ABI baseline
+        run: gradle --no-daemon --stacktrace :ekam-core:updateKotlinAbi
+      - name: Upload generated core ABI baseline
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ekam-core-api-baseline
+          path: '**/*.api'
+          if-no-files-found: error
+          retention-days: 7
       - name: Upload JVM test reports
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
