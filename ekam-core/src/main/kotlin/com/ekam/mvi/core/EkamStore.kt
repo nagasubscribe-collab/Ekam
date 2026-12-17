@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Progressive Ekam 2.0 store API.
+ * Progressive Ekam 1.0 store API.
  *
  * One DSL describes synchronous transitions, one-shot effects, and asynchronous tasks. The store
  * contract has no command type parameter: asynchronous work is compiled into internal typed
@@ -160,7 +160,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
         while (true) {
           val pending = queue.tryReceive().getOrNull() ?: break
           pending.acknowledgement?.completeExceptionally(
-            IllegalStateException("Ekam 2.0 store '" + name + "' closed before processing the intent."),
+            IllegalStateException("Ekam 1.0 store '" + name + "' closed before processing the intent."),
           )
         }
       }
@@ -201,7 +201,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   /** Enqueues an intent and waits until its synchronous transition has committed. */
   suspend fun send(intent: I) {
     currentCoroutineContext().ensureActive()
-    check(!closed.get()) { "Ekam 2.0 store '" + name + "' is closed." }
+    check(!closed.get()) { "Ekam 1.0 store '" + name + "' is closed." }
     val acknowledgement = kotlinx.coroutines.CompletableDeferred<Unit>()
     // Suspending send applies backpressure for tasks, event sources, and child forwarding.
     // Use dispatch() when the caller explicitly wants a non-blocking drop-on-overload contract.
@@ -229,7 +229,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
           ),
         )
         if (config.enableStrictMode) {
-          throw IllegalArgumentException("No Ekam 2.0 handler registered for intent '" + intent.javaClass.name + "'.")
+          throw IllegalArgumentException("No Ekam 1.0 handler registered for intent '" + intent.javaClass.name + "'.")
         }
         return
       }
@@ -731,7 +731,7 @@ internal fun interface TransitionHandler<S : EkamState, I : EkamIntent, E : Ekam
   fun handle(scope: TransitionScope<S, I, E>, intent: I)
 }
 
-/** Builder shared by simple and advanced Ekam 2.0 stores. */
+/** Builder shared by simple and advanced Ekam 1.0 stores. */
 class EkamStoreBuilder<S : EkamState, I : EkamIntent, E : EkamEffect> {
   @PublishedApi
   internal val handlers = linkedMapOf<Class<out I>, TransitionHandler<S, I, E>>()
@@ -747,7 +747,7 @@ class EkamStoreBuilder<S : EkamState, I : EkamIntent, E : EkamEffect> {
   }
 }
 
-/** Creates a production Ekam 2.0 store from the progressive DSL. */
+/** Creates a production Ekam 1.0 store from the progressive DSL. */
 fun <S : EkamState, I : EkamIntent, E : EkamEffect> ekamStore(
   name: String,
   initialState: S,
