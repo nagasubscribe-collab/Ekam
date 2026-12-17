@@ -1,6 +1,5 @@
 package com.ekam.mvi.inspector
 
-import com.ekam.mvi.core.EkamEffect
 import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.EkamRuntime
 import com.ekam.mvi.core.EkamState
@@ -18,7 +17,10 @@ class TimeTravelControllerTest {
   private sealed interface CounterIntent : EkamIntent {
     data object Increment : CounterIntent
   }
-  private data object NoEffect : EkamEffect
+  private data class MutableState(val values: List<String> = mutableListOf("mutable")) : EkamState
+  private sealed interface MutableIntent : EkamIntent {
+    data object Change : MutableIntent
+  }
 
   @Test
   fun `time travel changes only tooling projection and live store keeps advancing`() = runTest {
@@ -57,10 +59,6 @@ class TimeTravelControllerTest {
 
   @Test
   fun `strict mode validator runs as an opt in observer`() = runTest {
-    data class MutableState(val values: List<String> = mutableListOf("mutable")) : EkamState
-    sealed interface MutableIntent : EkamIntent {
-      data object Change : MutableIntent
-    }
     val warnings = mutableListOf<StrictModeWarning>()
     val validator = StrictModeValidator(onWarning = warnings::add)
     val store = ekamStore<MutableState, MutableIntent>(
