@@ -102,12 +102,19 @@ val connection = parent.connectChildStore(
 
 Use close() for immediate cancellation. Use closeAndJoin() when deterministic cleanup is required. Store owners—not composable recompositions—control store lifetime.
 
+## 6. Observer delivery and optional tooling
+
+StoreObserver notifications are delivered in order on a bounded background queue, never on the serialized actor. Slow observers cannot stall state transitions; overflow increments `EkamStore.droppedObserverNotificationCount` and emits `ObserverNotificationDroppedEvent`. Store creation and close registration callbacks are synchronous and should remain fast.
+
+`EkamToolingObserver`, `EkamInspectorRegistry`, `TimeTravelController`, `StrictModeValidator`, and the wire protocol live in the optional `:ekam-inspector-runtime` module. Core has only observer registration contracts. Install tooling explicitly with `runtime.installTooling()`; the extension returns a new immutable runtime and does not mutate global configuration. Time travel changes only the inspector's historical projection, never the live store state.
+
 ## 7. Android, DI, and persistence
 - :ekam-core is platform-neutral.
 - :ekam-platform provides platform ports and adapters.
 - :ekam-android provides Android lifecycle, ViewModel, and SavedState integration.
 - :ekam-hilt is optional Hilt wiring for platform ports, runtime, and observer multibindings.
-- Core persistence contracts remain platform-neutral; use the Android SavedState bridge for process restoration.
+- Core defines `StatePersistence<S>` with synchronous restore-before-store-exposure and suspendable persistence after commits. Writes run on the runtime IO dispatcher through a conflated latest-snapshot queue; slow persistence never blocks the transition actor.
+- Android exposes `SavedStateHandle.persist(StateSaver)` in `:ekam-android`; pass the returned `StatePersistence<S>` to `ekamStore`.
 - Manual DI and Koin are also valid. Core has no mandatory DI dependency.
 
 ## 8. Inspector, time travel, and diagnostics
