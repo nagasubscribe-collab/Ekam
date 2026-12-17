@@ -416,9 +416,10 @@ class Ekam2Store<S : EkamState, I : EkamIntent, E : EkamEffect> internal constru
 
   /** Cancels this store and suspends until its actor, tasks, and owned child stores terminate. */
   suspend fun closeAndJoin() {
+    val connections = childConnections.toList()
     close()
     storeJob.cancelAndJoin()
-    childConnections.toList().forEach { it.closeAndJoin() }
+    connections.forEach { it.closeAndJoin() }
   }
 }
 

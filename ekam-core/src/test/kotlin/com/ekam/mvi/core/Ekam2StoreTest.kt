@@ -2,6 +2,7 @@ package com.ekam.mvi.core
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -176,6 +177,65 @@ class Ekam2StoreTest {
     runCurrent()
     assertEquals(1, events.filterIsInstance<UnhandledIntentEvent>().size)
     collector.cancel()
+    store.closeAndJoin()
+  }
+
+  @Test
+  fun `native child composition projects state and closes owned child`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val child = ekamStore2<CounterState, CounterIntent, CounterEffect>(
+      name = "child-counter",
+      initialState = CounterState(),
+      scope = backgroundScope,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+    ) {
+      on<CounterIntent.Increment> { reduce { copy(value = value + 5) } }
+    }
+    val parent = ekamStore2<CounterState, CounterIntent, CounterEffect>(
+      name = "parent-counter",
+      initialState = CounterState(),
+      scope = backgroundScope,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+    ) {
+      on<CounterIntent.Loaded> { result -> reduce { copy(value = result.value) } }
+    }
+    val connection = parent.connectChildStore(
+      child = child,
+      ownership = ChildStoreOwnership.OWNED,
+      mapStateToParentIntent = { CounterIntent.Loaded(it.value) },
+      mapEffectToParentIntent = { null },
+    )
+
+    child.send(CounterIntent.Increment)
+    advanceUntilIdle()
+    assertEquals(5, parent.state.value.value)
+    connection.closeAndJoin()
+    assertEquals(false, child.lifecycleJob.isActive)
+    parent.closeAndJoin()
+  }
+
+  @Test
+  fun `persistence callback runs after state commit and event sources feed intents`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val persisted = mutableListOf<CounterState>()
+    val store = ekamStore2<CounterState, CounterIntent, CounterEffect>(
+      name = "counter-persistence",
+      initialState = CounterState(),
+      scope = backgroundScope,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+      eventSources = listOf(
+        eventSource<CounterIntent>(name = "initial-load", mode = SubscriptionMode.AlwaysActive) {
+          flowOf(CounterIntent.Increment)
+        },
+      ),
+      onStatePersisted = { persisted += it },
+    ) {
+      on<CounterIntent.Increment> { reduce { copy(value = value + 1) } }
+    }
+
+    advanceUntilIdle()
+    assertEquals(1, store.state.value.value)
+    assertEquals(listOf(CounterState(value = 1)), persisted)
     store.closeAndJoin()
   }
 
