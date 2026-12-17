@@ -86,6 +86,14 @@ data class UnhandledIntentEvent(
   val intentType: String,
 ) : StoreEvent
 
+/** A registered intent handler failed before its transition could commit. */
+data class IntentProcessingFailedEvent(
+  override val storeName: String,
+  override val occurredAtEpochMs: Long,
+  val intentType: String,
+  val message: String,
+) : StoreEvent
+
 /** A synchronous reducer completed and its state snapshot was committed. */
 data class TransitionCommittedEvent(
   override val storeName: String,
