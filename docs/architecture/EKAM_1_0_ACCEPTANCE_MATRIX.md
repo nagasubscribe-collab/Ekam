@@ -19,12 +19,12 @@ This matrix is the release gate for the 1.0 redesign. A capability is complete o
 | Child-store composition and ownership | Attach/detach, competing parents, parent-close race, borrowed reattach and close/join tests | Hardened; deterministic parent-close/attach race repeated 12 times, competing attachment and reattachment-after-forwarder-stop tests pass |
 | Persistence and close hooks | Restore ordering, persistence failure and deterministic shutdown tests | Implemented; lifecycle soak review remains open |
 | Bounded effects and runtime events | Overflow tests, observable counters and documented single-consumer semantics | Implemented; overflow counters and contract documented |
-| Observer callbacks | Bounded asynchronous delivery, isolation and overflow accounting | Partial; callback exceptions (including `CancellationException`) are isolated, but `StoreObserver` callbacks are still invoked synchronously on the actor path; slow observers can stall transitions |
+| Observer callbacks | Bounded asynchronous delivery, exception isolation and overflow accounting | Implemented with a bounded ordered background queue; slow callbacks cannot block transitions, dropped notifications are counted and surfaced as `ObserverNotificationDroppedEvent`. Lifecycle registration callbacks remain synchronous and must be fast. CI verification pending |
 | Hilt runtime/observer wiring | Hilt component test proving injected runtime receives platform dispatchers, clock and observer set | Implemented; duplicate runtime provider removed; Hilt tests pass with Robolectric 4.17 and the Java 21 test-JVM access configuration |
-| Inspector, time travel and strict mode | Registration, historical/live-head separation, opt-in tooling controller and warning tests | Partial; opt-in config and history behavior exist, but `timeTravelObserver`, `timeTravelTo` and `resumeLive` remain on the everyday `EkamStore` surface |
+| Inspector, time travel and strict mode | Optional tooling module, lifecycle registration, bounded history, live-state isolation and warning tests | Implemented in `:ekam-inspector-runtime`; Core has lifecycle observer hooks only. `TimeTravelController` tracks unique store instances and scrubbing changes only the tooling projection; live `EkamStore.state` is never rewound. CI verification pending |
 | Platform-neutral core | Dependency graph and architecture boundary checks | Implemented; architecture-boundary job passed |
-| Handler matching and overload semantics | Exact/supertype matching, ambiguity, duplicate registration and unhandled intent tests | Partial; exact match wins, otherwise the first registered assignable handler wins; ambiguity policy is not explicit or covered by tests |
-| `send()` acceptance semantics | API docs and tests agree with ratified contract | Needs decision reconciliation; implementation waits for transition commit, while the original production plan specifies queue-acceptance semantics |
+| Handler matching and overload semantics | Exact/supertype matching, ambiguity, duplicate registration and unhandled intent tests | Exact matches take precedence; assignable fallback is deterministic and ambiguous matches fail with a diagnostic instead of silently choosing an arbitrary handler. Regression tests added; CI verification pending |
+| `send()` acknowledgement semantics | API docs and tests agree with ratified contract | Decision needs ratification: current `send()` waits for the synchronous transition commit, but never waits for effects/tasks. The original execution plan described queue acceptance. Record the stronger commit-acknowledgement choice in ADR-014 or change the implementation before release |
 
 ## Consumer migration
 
@@ -75,9 +75,10 @@ This matrix is the release gate for the 1.0 redesign. A capability is complete o
 - Robolectric is pinned to 4.17. Test JVMs receive narrowly scoped Java 21 module-access flags. The GCS-hosted Maven Central mirror is tried before Maven Central, which remains the Gradle fallback; Robolectric's runtime artifact fetch uses the mirror to avoid observed Central HTTP 429 throttling.
 - The acceptance/security documentation has since been clarified; a final full CI run on the updated PR head is required before review.
 - The release notes explicitly state the clean-break policy: no compatibility shims, adapters, aliases, or migration guide from the superseded prototype.
-- Recent API hardening adds the effect-free two-generic factory, single-reduce enforcement, and persistence callback cancellation isolation; these changes require the current CI run to finish on the exact head.
+- Recent API hardening adds the effect-free two-generic factory, single-reduce enforcement, persistence callback cancellation isolation, asynchronous bounded observer delivery, and the `StatePersistence<S>` port. These changes require the current CI run to finish on the exact head.
 - The first-release package version is 1.0.0. Existing GitHub Packages 1.0.0 artifacts are superseded prototypes; deletion remains blocked on package-version/download-count inventory.
 - Detekt/custom Android Lint, checked-in ABI baseline, documentation snippet compilation, external LLM evaluation, security/dependency audit, and broader concurrency/performance soak remain release blockers.
+- Vendor-isolated Firebase, LaunchDarkly and Sentry adapter modules from the original roadmap are not yet implemented; confirm whether these are required for the initial 1.0.0 release or a post-release extension set.
 - This is validation evidence, not release approval. Remote publication/signing and stable release remain intentionally unexecuted pending explicit project-owner approval.
 
 ## Release rule
