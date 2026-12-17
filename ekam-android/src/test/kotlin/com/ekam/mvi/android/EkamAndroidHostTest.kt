@@ -8,7 +8,6 @@ import com.ekam.mvi.core.EkamEffect
 import com.ekam.mvi.core.EkamExperimentalApi
 import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.EkamState
-import com.ekam.mvi.core.NoEffect
 import com.ekam.mvi.core.StateSaver
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -70,7 +69,7 @@ class EkamAndroidHostTest {
     stateSaver: StateSaver<DraftState>? = null,
     dispatchers: EkamDispatchers,
     bootstrap: Boolean = false,
-  ) : EkamViewModel<DraftState, DraftIntent, NoEffect>(
+  ) : EkamViewModel<DraftState, DraftIntent, Nothing>(
     storeName = storeName,
     defaultInitialState = DraftState(),
     savedStateHandle = savedStateHandle,
