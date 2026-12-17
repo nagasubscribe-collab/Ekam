@@ -13,12 +13,14 @@ data class EkamStoreConfig(
   val intentBufferCapacity: Int = 256,
   val taskBufferCapacity: Int = 128,
   val eventBufferCapacity: Int = 256,
+  val observerBufferCapacity: Int = 256,
 ) {
   init {
     require(effectBufferCapacity > 0) { "effectBufferCapacity must be positive" }
     require(intentBufferCapacity > 0) { "intentBufferCapacity must be positive" }
     require(taskBufferCapacity > 0) { "taskBufferCapacity must be positive" }
     require(eventBufferCapacity > 0) { "eventBufferCapacity must be positive" }
+    require(observerBufferCapacity > 0) { "observerBufferCapacity must be positive" }
   }
 }
 
@@ -92,6 +94,13 @@ data class IntentProcessingFailedEvent(
   override val occurredAtEpochMs: Long,
   val intentType: String,
   val message: String,
+) : StoreEvent
+
+/** A bounded observer callback queue dropped one or more diagnostic notifications. */
+data class ObserverNotificationDroppedEvent(
+  override val storeName: String,
+  override val occurredAtEpochMs: Long,
+  val droppedCount: Long,
 ) : StoreEvent
 
 /** A synchronous reducer completed and its state snapshot was committed. */
