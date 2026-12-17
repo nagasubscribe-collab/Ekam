@@ -1,6 +1,8 @@
 package com.ekam.mvi.hilt
 
 import android.content.Context
+import com.ekam.mvi.core.EkamRuntime
+import com.ekam.mvi.core.StoreObserver
 import com.ekam.mvi.platform.EkamPlatform
 import dagger.Module
 import dagger.Provides
@@ -21,4 +23,16 @@ object EkamPlatformHiltModule {
   ): EkamPlatform = EkamPlatform.build(context) {
     configurers.forEach { it.configure(this) }
   }
+
+  /** Builds the immutable runtime with all platform and application observer contributions. */
+  @Provides
+  @Singleton
+  fun provideEkamRuntime(
+    platform: EkamPlatform,
+    observers: Set<@JvmSuppressWildcards StoreObserver>,
+  ): EkamRuntime = EkamRuntime(
+    dispatchers = platform.dispatchers,
+    clock = platform.clock,
+    observers = observers.toList(),
+  )
 }
