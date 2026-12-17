@@ -1,6 +1,8 @@
 package com.ekam.mvi.core
 
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -237,6 +239,143 @@ class Ekam2StoreTest {
     assertEquals(1, store.state.value.value)
     assertEquals(listOf(CounterState(value = 1)), persisted)
     store.closeAndJoin()
+  }
+
+  @Test
+  fun `latest policy cancels superseded task before starting newest task`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val started = CompletableDeferred<Unit>()
+    var firstCancelled = false
+    val store = ekamStore2<CounterState, CounterIntent, CounterEffect>(
+      name = "latest-policy",
+      initialState = CounterState(),
+      scope = backgroundScope,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+    ) {
+      on<CounterIntent.StartSequential> { request ->
+        runAsync(key = "latest", policy = ConcurrencyPolicy.Latest) {
+          if (request.id == "first") {
+            try {
+              started.complete(Unit)
+              awaitCancellation()
+            } finally {
+              firstCancelled = true
+            }
+          } else {
+            send(CounterIntent.SequentialDone(request.id))
+          }
+        }
+      }
+      on<CounterIntent.SequentialDone> { result -> reduce { copy(order = order + result.id) } }
+    }
+
+    store.send(CounterIntent.StartSequential("first"))
+    runCurrent()
+    started.await()
+    store.send(CounterIntent.StartSequential("second"))
+    advanceUntilIdle()
+
+    assertEquals(true, firstCancelled)
+    assertEquals(listOf("second"), store.state.value.order)
+    store.closeAndJoin()
+  }
+
+  @Test
+  fun `drop policy reports duplicate work without queueing it`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val started = CompletableDeferred<Unit>()
+    val release = CompletableDeferred<Unit>()
+    val events = mutableListOf<StoreEvent>()
+    val store = ekamStore2<CounterState, CounterIntent, CounterEffect>(
+      name = "drop-policy",
+      initialState = CounterState(),
+      scope = backgroundScope,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+    ) {
+      on<CounterIntent.StartSequential> { request ->
+        runAsync(key = "drop", policy = ConcurrencyPolicy.Drop) {
+          if (request.id == "first") {
+            started.complete(Unit)
+            release.await()
+          }
+          send(CounterIntent.SequentialDone(request.id))
+        }
+      }
+      on<CounterIntent.SequentialDone> { result -> reduce { copy(order = order + result.id) } }
+    }
+    val collector = backgroundScope.launch { store.events.collect { events += it } }
+
+    store.send(CounterIntent.StartSequential("first"))
+    runCurrent()
+    started.await()
+    store.send(CounterIntent.StartSequential("second"))
+    runCurrent()
+    release.complete(Unit)
+    advanceUntilIdle()
+
+    assertEquals(listOf("first"), store.state.value.order)
+    assertEquals(1, events.filterIsInstance<TaskLifecycleEvent>().count { it.outcome == TaskLifecycleOutcome.DROPPED })
+    collector.cancel()
+    store.closeAndJoin()
+  }
+
+  @Test
+  fun `retry policy retries failed task within configured attempt limit`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    var attempts = 0
+    val store = ekamStore2<CounterState, CounterIntent, CounterEffect>(
+      name = "retry-policy",
+      initialState = CounterState(),
+      scope = backgroundScope,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+    ) {
+      on<CounterIntent.Load> {
+        runAsync(key = "retry", retryPolicy = RetryPolicy(initialDelayMs = 0, shouldRetry = { true })) {
+          attempts++
+          if (attempts == 1) error("transient")
+          send(CounterIntent.Loaded(7))
+        }
+      }
+      on<CounterIntent.Loaded> { result -> reduce { copy(value = result.value) } }
+    }
+
+    store.send(CounterIntent.Load)
+    advanceUntilIdle()
+
+    assertEquals(2, attempts)
+    assertEquals(7, store.state.value.value)
+    store.closeAndJoin()
+  }
+
+  @Test
+  fun `close and join waits for task cancellation cleanup`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val started = CompletableDeferred<Unit>()
+    var cleanedUp = false
+    val store = ekamStore2<CounterState, CounterIntent, CounterEffect>(
+      name = "close-and-join",
+      initialState = CounterState(),
+      scope = backgroundScope,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+    ) {
+      on<CounterIntent.Load> {
+        runAsync(key = "long-running") {
+          try {
+            started.complete(Unit)
+            awaitCancellation()
+          } finally {
+            cleanedUp = true
+          }
+        }
+      }
+    }
+
+    store.send(CounterIntent.Load)
+    runCurrent()
+    started.await()
+    store.closeAndJoin()
+
+    assertEquals(true, cleanedUp)
   }
 
   @Test
