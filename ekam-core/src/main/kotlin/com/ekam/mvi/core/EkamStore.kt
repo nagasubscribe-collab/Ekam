@@ -794,7 +794,15 @@ class EkamStoreBuilder<S : EkamState, I : EkamIntent, E : EkamEffect> {
   }
 }
 
-/** Creates an effect-free store without requiring a public NoEffect marker type. */
+/**
+ * Creates an effect-free store without requiring a public no-effect marker type.
+ *
+ * [persistence] restores the initial state synchronously before the store is exposed. Committed
+ * snapshots are persisted asynchronously on the runtime IO dispatcher through a conflated queue;
+ * slow persistence never blocks the transition actor and intermediate snapshots may be coalesced.
+ * [onStatePersisted], when supplied, runs on that same worker after the persistence port.
+ * [onClose] runs after the actor, persistence worker, and observer worker have drained.
+ */
 @kotlin.jvm.JvmName("ekamStoreWithoutEffects")
 fun <S : EkamState, I : EkamIntent> ekamStore(
   name: String,
@@ -820,7 +828,15 @@ fun <S : EkamState, I : EkamIntent> ekamStore(
   block = block,
 )
 
-/** Creates a production Ekam 1.0 store from the progressive DSL. */
+/**
+ * Creates a production Ekam 1.0 store from the progressive DSL.
+ *
+ * [persistence] restores the initial state synchronously before the store is exposed. Committed
+ * snapshots are persisted asynchronously on the runtime IO dispatcher through a conflated queue;
+ * slow persistence never blocks the transition actor and intermediate snapshots may be coalesced.
+ * [onStatePersisted], when supplied, runs on that same worker after the persistence port.
+ * [onClose] runs after the actor, persistence worker, and observer worker have drained.
+ */
 fun <S : EkamState, I : EkamIntent, E : EkamEffect> ekamStore(
   name: String,
   initialState: S,
