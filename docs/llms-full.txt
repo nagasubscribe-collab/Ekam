@@ -67,7 +67,7 @@ val runtime = EkamRuntime(
 )
 ~~~
 
-EkamRuntime captures an immutable snapshot of dispatchers, clock, default store configuration, and observers. A store captures its EkamStoreConfig at construction. There is no required mutable process-global configure call. Inspector and strict-mode behavior are optional observers in `:ekam-inspector-runtime`. Install them explicitly with `runtime.installTooling()`; this does not add a core-to-tooling dependency or mutate global configuration.
+EkamRuntime captures an immutable snapshot of dispatchers, clock, default store configuration, and observers. A store captures its EkamStoreConfig at construction. There is no required mutable process-global configure call. Inspector and strict-mode behavior are optional observers in `:ekam-tooling`. Install them explicitly with `Ekam.configure { installTooling() }`; this does not add a core-to-tooling dependency or mutate global configuration.
 
 ## 5. Task concurrency and retries
 
@@ -106,7 +106,7 @@ Use close() for immediate cancellation. Use closeAndJoin() when deterministic cl
 
 StoreObserver notifications are delivered in order on a bounded background queue, never on the serialized actor. Slow observers cannot stall state transitions; overflow increments `EkamStore.droppedObserverNotificationCount` and emits `ObserverNotificationDroppedEvent`. Store creation and close registration callbacks are synchronous and should remain fast.
 
-`EkamToolingObserver`, `EkamInspectorRegistry`, `TimeTravelController`, `StrictModeValidator`, and the wire protocol live in the optional `:ekam-inspector-runtime` module. Core has only observer registration contracts. Install tooling explicitly with `runtime.installTooling()`; the extension returns a new immutable runtime and does not mutate global configuration. Time travel changes only the inspector's historical projection, never the live store state.
+`EkamToolingObserver`, `EkamInspectorRegistry`, `TimeTravelController`, `StrictModeValidator`, and the wire protocol live in the optional `:ekam-tooling` module. Core has only observer registration contracts. Install tooling explicitly with `Ekam.configure { installTooling() }`; the extension returns a new immutable runtime and does not mutate global configuration. Time travel changes only the inspector's historical projection, never the live store state.
 
 ## 7. Android, DI, and persistence
 - :ekam-core is platform-neutral.
@@ -119,7 +119,7 @@ StoreObserver notifications are delivered in order on a bounded background queue
 
 ## 8. Inspector, time travel, and diagnostics
 
-Install the optional tooling observer with `runtime.installTooling()`. `EkamInspectorRegistry` and `TimeTravelController` live in `:ekam-inspector-runtime`. Scrubbing changes only `InspectableStoreHandle.observer.displayedState`; the application's live `EkamStore.state` is never rewound and reducers or side effects are never replayed.
+Install the optional tooling observer with `Ekam.configure { installTooling() }`. `EkamInspectorRegistry` and `TimeTravelController` live in `:ekam-tooling`. Scrubbing changes only `InspectableStoreHandle.observer.displayedState`; the application's live `EkamStore.state` is never rewound and reducers or side effects are never replayed.
 
 Pass StoreObserver instances through EkamRuntime. Observer callbacks are synchronous diagnostics: callback exceptions, including a thrown CancellationException, are isolated from the store actor. Cancellation from suspend tasks and event-source collection must still propagate normally.
 
