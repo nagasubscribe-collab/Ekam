@@ -1198,4 +1198,45 @@ class EkamStoreTest {
   }
 
 
+
+  @Test
+  fun `close drains observer and persistence workers before lifecycle hooks`() = runTest {
+    val order = CopyOnWriteArrayList<String>()
+    val observer = object : StoreObserver {
+      override fun onTransition(entry: TraceEntry) {
+        order += "transition"
+      }
+
+      override fun onStoreClosed(storeName: String, storeId: String) {
+        order += "store-closed"
+      }
+    }
+    val persistence = object : StatePersistence<CounterState> {
+      override fun restore(defaultState: CounterState): CounterState = defaultState
+      override suspend fun persist(state: CounterState) {
+        order += "persisted"
+      }
+    }
+    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
+      name = "close-drain-order",
+      initialState = CounterState(),
+      scope = this,
+      runtime = EkamRuntime(observers = listOf(observer)),
+      persistence = persistence,
+      onClose = { order += "on-close" },
+    ) {
+      on<CounterIntent.Increment> { reduce { copy(value = value + 1) } }
+    }
+
+    store.send(CounterIntent.Increment)
+    store.closeAndJoin()
+
+    assertTrue(order.indexOf("transition") >= 0)
+    assertTrue(order.indexOf("persisted") >= 0)
+    assertTrue(order.indexOf("store-closed") > order.indexOf("transition"))
+    assertTrue(order.indexOf("on-close") > order.indexOf("persisted"))
+    assertTrue(order.indexOf("on-close") > order.indexOf("store-closed"))
+  }
+
+
 }
