@@ -1,6 +1,6 @@
 # Tutorial 3: Process Death, Strict Mode, and Time-Travel Debugging
 
-Production Android apps must recover compact user data after process death, protect state immutability, and make difficult runtime behavior observable. Ekam 2.0 provides explicit tools for these jobs.
+Production Android apps must recover compact user data after process death, protect state immutability, and make difficult runtime behavior observable. Ekam 1.0 provides explicit tools for these jobs.
 
 ## 1. Process-death resilience
 
@@ -82,7 +82,7 @@ store.resumeLive()
 
 Time travel changes only the UI-facing state projection. The store's actor continues to process intents and update its live head; `resumeLive()` restores that latest state. Historical inspection does not replay reducers or repeat side effects.
 
-The Inspector can show transition history, field-level state diffs, task lifecycle events, and correlated platform diagnostics. Task lifecycle is expressed using 2.0 task IDs and outcomes—not the old public command model.
+The Inspector can show transition history, field-level state diffs, task lifecycle events, and correlated platform diagnostics. Task lifecycle is expressed using 1.0 task IDs and outcomes—not the old public command model.
 
 ## 4. Export AI-ready trace JSON
 
@@ -105,4 +105,4 @@ Trace data can help a coding assistant identify the transition sequence, task ou
 - Use one lifecycle-aware collector for single-consumer effect and event streams.
 - Verify process restoration and time travel with deterministic tests.
 
-Next: [Tutorial 4 — Testing Ekam 2.0](04-testing-pyramid.md).
+Next: [Tutorial 4 — Testing Ekam 1.0](04-testing-pyramid.md).
