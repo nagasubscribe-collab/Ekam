@@ -63,17 +63,22 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   private val observerScope = CoroutineScope(parentScope.coroutineContext + observerJob)
   private val observers: List<StoreObserver> = runtime.observers
   private val observerQueue = Channel<(StoreObserver) -> Unit>(config.observerBufferCapacity)
-  private val observerWorkerJob = observerScope.launch(runtime.dispatchers.default) {
-    for (notification in observerQueue) {
-      observers.forEach { observer ->
-        try {
-          notification(observer)
-        } catch (_: Exception) {
-          // Observer callbacks are diagnostics; failures must not affect actor execution or peers.
+  private val observerWorkerJob: Job? =
+    if (observers.isNotEmpty()) {
+      observerScope.launch(runtime.dispatchers.default) {
+        for (notification in observerQueue) {
+          observers.forEach { observer ->
+            try {
+              notification(observer)
+            } catch (_: Exception) {
+              // Observer callbacks are diagnostics; failures must not affect actor execution or peers.
+            }
+          }
         }
-      }
+      }.also { worker -> worker.invokeOnCompletion { observerJob.cancel() } }
+    } else {
+      null
     }
-  }.also { worker -> worker.invokeOnCompletion { observerJob.cancel() } }
   private val persistenceJob = SupervisorJob()
   private val persistenceScope = CoroutineScope(parentScope.coroutineContext + persistenceJob)
   private val persistenceQueue = Channel<S>(Channel.CONFLATED)
@@ -590,6 +595,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
         eventQueue.close()
       }
     }
+    if (observerWorkerJob == null) observerJob.cancel()
     sequentialQueues.values.forEach { it.close() }
     sequentialQueues.clear()
     sequentialWorkers.clear()
