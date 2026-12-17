@@ -25,7 +25,7 @@ jobs:
         run: |
           gradle --no-daemon --stacktrace \
             :ekam-core:test :ekam-flow-model:test :ekam-ai-api:test \
-            :ekam-inspector-runtime:test :studio:desktop:test
+            :ekam-tooling:test :studio:desktop:test
       - name: Generate initial core ABI baseline
         run: gradle --no-daemon --stacktrace :ekam-core:updateKotlinAbi
       - name: Upload generated core ABI baseline
@@ -77,15 +77,15 @@ jobs:
             :ekam-hilt:generatePomFileForReleasePublication \
             :ekam-ai-api:generatePomFileForMavenPublication \
             :ekam-flow-model:generatePomFileForMavenPublication \
-            :ekam-inspector-runtime:generatePomFileForMavenPublication \
+            :ekam-tooling:generatePomFileForMavenPublication \
             :ekam-bom:generatePomFileForMavenBomPublication \
             :ekam-catalog:generatePomFileForMavenCatalogPublication
           grep -q '<version>1.0.0</version>' ekam-hilt/build/publications/release/pom-default.xml
           grep -q '<artifactId>ekam-hilt</artifactId>' ekam-bom/build/publications/mavenBom/pom-default.xml
-          for module in ekam-ai-api ekam-flow-model ekam-inspector-runtime; do
+          for module in ekam-ai-api ekam-flow-model ekam-tooling; do
             grep -q "<artifactId>$module</artifactId>" ekam-bom/build/publications/mavenBom/pom-default.xml
           done
-          for module in ekam-ai-api ekam-flow-model ekam-inspector-runtime; do
+          for module in ekam-ai-api ekam-flow-model ekam-tooling; do
             grep -q '<version>1.0.0</version>' "$module/build/publications/maven/pom-default.xml"
             grep -q "<artifactId>$module</artifactId>" "$module/build/publications/maven/pom-default.xml"
           done
@@ -93,7 +93,7 @@ jobs:
           grep -q 'ekam-hilt = { group = "com.ekam.mvi", name = "ekam-hilt", version.ref = "ekam" }' gradle/libs.versions.toml
           grep -q 'ekam-ai-api = { group = "com.ekam.mvi", name = "ekam-ai-api", version.ref = "ekam" }' gradle/libs.versions.toml
           grep -q 'ekam-flow-model = { group = "com.ekam.mvi", name = "ekam-flow-model", version.ref = "ekam" }' gradle/libs.versions.toml
-          grep -q 'ekam-inspector-runtime = { group = "com.ekam.mvi", name = "ekam-inspector-runtime", version.ref = "ekam" }' gradle/libs.versions.toml
+          grep -q 'ekam-tooling = { group = "com.ekam.mvi", name = "ekam-tooling", version.ref = "ekam" }' gradle/libs.versions.toml
       - name: Publish Gradle convention plugins to local Maven for external-consumer verification
         run: gradle --no-daemon --stacktrace -p build-logic :convention:publishToMavenLocal
       - name: Publish core and BOM to local Maven for external-consumer verification
@@ -101,7 +101,7 @@ jobs:
           gradle --no-daemon --stacktrace -Pekam.publish.version=1.0.0 \
             :ekam-core:publishToMavenLocal :ekam-bom:publishToMavenLocal \
             :ekam-ai-api:publishToMavenLocal :ekam-flow-model:publishToMavenLocal \
-            :ekam-inspector-runtime:publishToMavenLocal
+            :ekam-tooling:publishToMavenLocal
       - name: Compile independent consumer against published 1.0 artifacts
         run: gradle --no-daemon --stacktrace -p verification/consumer-smoke clean build
       - name: Upload Android test reports
