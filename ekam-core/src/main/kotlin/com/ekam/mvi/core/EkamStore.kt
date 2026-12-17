@@ -532,7 +532,8 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   private fun notifyObservers(callback: (StoreObserver) -> Unit) {
     if (observers.isEmpty()) return
     if (observerQueue.trySend(callback).isFailure) {
-      val dropped = mutableDroppedObserverNotificationCount.updateAndGet { it + 1L }
+      mutableDroppedObserverNotificationCount.update { it + 1L }
+      val dropped = mutableDroppedObserverNotificationCount.value
       publishEvent(
         ObserverNotificationDroppedEvent(
           storeName = name,
