@@ -26,7 +26,11 @@ class EkamRuntime(
   val dispatchers: EkamDispatchers = DefaultEkamDispatchers,
   val clock: EkamClock = SystemEkamClock,
   val defaultStoreConfig: EkamStoreConfig = EkamStoreConfig(),
-)
+  observers: List<StoreObserver> = emptyList(),
+) {
+  /** Immutable observer snapshot shared by stores created from this runtime. */
+  val observers: List<StoreObserver> = observers.toList()
+
 
 /**
  * Extensible root for runtime events.

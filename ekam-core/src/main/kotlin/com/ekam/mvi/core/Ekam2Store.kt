@@ -34,6 +34,7 @@ import java.util.concurrent.atomic.AtomicLong
  * contract has no command type parameter: asynchronous work is compiled into internal typed
  * [TaskDescriptor]s by the builder.
  */
+@OptIn(EkamExperimentalApi::class)
 class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal constructor(
   val name: String,
   initialState: S,
@@ -64,6 +65,10 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   private val sequentialWorkers = ConcurrentHashMap<String, Job>()
   private val taskIdSequence = AtomicLong(0L)
   private val mutableState = MutableStateFlow(initialState)
+  // Reducers always operate on the live head; time travel only changes the UI-facing projection.
+  private var liveHeadState: S = initialState
+  private val mutableIsTimeTraveling = MutableStateFlow(false)
+  private val mutableTimeTravelCursor = MutableStateFlow<Int?>(null)
   private val childConnectionAttached = AtomicBoolean(false)
   private val childConnections = ConcurrentHashMap.newKeySet<EkamChildConnection>()
 
@@ -79,7 +84,44 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   /** Runtime events, distinct from the serialized tooling wire protocol. */
   val events: Flow<StoreEvent> = eventQueue.receiveAsFlow()
 
+  /** Whether the UI-facing state currently displays a historical snapshot. */
+  val isTimeTraveling: StateFlow<Boolean> = mutableIsTimeTraveling.asStateFlow()
+
+  /** Selected historical trace index, or null while displaying live state. */
+  val activeCursorIndex: StateFlow<Int?> = mutableTimeTravelCursor.asStateFlow()
+
+  /** Inspector timeline, available only when [EkamStoreConfig.enableInspector] is enabled. */
+  val timeTravelObserver: TimeTravelObserver? =
+    if (config.enableInspector) TimeTravelObserver(name).also {
+      it.recordInitial(initialState, runtime.clock.nowEpochMillis())
+    } else null
+
+  private val strictModeValidator: StrictModeValidator? =
+    if (config.enableStrictMode) StrictModeValidator(
+      enabled = true,
+      clock = runtime.clock,
+      onWarning = { warning -> notifyObservers { it.onStrictModeWarning(warning) } },
+    ) else null
+
+  private val observers: List<StoreObserver> = buildList {
+    addAll(runtime.observers)
+    timeTravelObserver?.let(::add)
+    strictModeValidator?.let(::add)
+  }.distinct()
+
+  private val inspectorHandle: InspectableStoreHandle? = timeTravelObserver?.let { observer ->
+    InspectableStoreHandle(
+      storeName = name,
+      observer = observer,
+      isTimeTraveling = isTimeTraveling,
+      activeCursorIndex = activeCursorIndex,
+      timeTravelTo = ::timeTravelTo,
+      resumeLive = ::resumeLive,
+    )
+  }
+
   init {
+    inspectorHandle?.let(EkamInspectorRegistry::register)
     scope.launch {
       try {
         for (queued in queue) {
@@ -144,18 +186,36 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
         }
         return
       }
-    val previousState = mutableState.value
+    notifyObservers { it.onIntentReceived(name, intent) }
+    val previousState = liveHeadState
+    val reducerStartedAtNanos = System.nanoTime()
     val transition = TransitionScope<S, I, E>(previousState) {
       name + "-task-" + taskIdSequence.incrementAndGet()
     }.apply {
       handler.handle(this, intent)
     }
+    val reducerDurationMicros = (System.nanoTime() - reducerStartedAtNanos) / 1_000L
     val nextSequence = transitionSequence.incrementAndGet()
-    mutableState.value = transition.currentState
+    liveHeadState = transition.currentState
+    if (!mutableIsTimeTraveling.value) mutableState.value = transition.currentState
+    val trace = TraceEntry(
+      index = nextSequence.toInt(),
+      storeName = name,
+      timestampMs = runtime.clock.nowEpochMillis(),
+      intentSummary = intent.toString(),
+      stateSnapshot = transition.currentState,
+      stateSummary = transition.currentState.toString(),
+      diffs = StateDiffCalculator.diff(previousState, transition.currentState),
+      commands = transition.tasks.map { "${it.typeName}[${it.concurrencyPolicy.name}]" },
+      effects = transition.effects.map { it.toString() },
+      reducerDurationMicros = reducerDurationMicros,
+    )
+    notifyObservers { it.onTransition(trace) }
     if (transition.currentState != previousState) {
       try {
         onStatePersisted?.invoke(transition.currentState)
       } catch (failure: Exception) {
+        notifyObservers { it.onStatePersistenceError(name, failure) }
         publishEvent(
           StatePersistenceFailedEvent(
             storeName = name,
@@ -173,7 +233,12 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
         intentType = intent.javaClass.simpleName,
       ),
     )
-    transition.effects.forEach { effect -> effectQueue.trySend(effect) }
+    strictModeValidator?.onTransition(trace)
+    transition.effects.forEach { effect ->
+      if (effectQueue.trySend(effect).isFailure) {
+        notifyObservers { it.onEffectDropped(name, effect) }
+      }
+    }
     transition.tasks.forEach(::schedule)
   }
 
@@ -211,6 +276,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
           if (callbackFailure !== failure) failure.addSuppressed(callbackFailure)
           null
         }
+        notifyObservers { it.onEventSourceError(name, source.name, failure) }
         publishEvent(
           EventSourceFailedEvent(
             storeName = name,
@@ -334,10 +400,34 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     outcome: TaskLifecycleOutcome,
     attempt: Int? = null,
   ) {
+    val timestamp = runtime.clock.nowEpochMillis()
+    val policyOutcome = when (outcome) {
+      TaskLifecycleOutcome.SCHEDULED -> CommandOutcome.Scheduled
+      TaskLifecycleOutcome.STARTED -> CommandOutcome.Started
+      TaskLifecycleOutcome.RETRIED -> CommandOutcome.Retried
+      TaskLifecycleOutcome.COMPLETED -> CommandOutcome.Executed
+      TaskLifecycleOutcome.CANCELLED -> CommandOutcome.Cancelled
+      TaskLifecycleOutcome.FAILED -> CommandOutcome.Failed
+      TaskLifecycleOutcome.DROPPED -> CommandOutcome.DroppedWhileBusy
+    }
+    notifyObservers { observer ->
+      observer.onCommandEvent(
+        CommandTraceEvent(
+          storeName = name,
+          timestampMs = timestamp,
+          commandName = task.typeName,
+          policy = task.concurrencyPolicy,
+          key = task.concurrencyKey,
+          outcome = policyOutcome,
+          commandId = task.id,
+          attempt = attempt,
+        ),
+      )
+    }
     publishEvent(
       TaskLifecycleEvent(
         storeName = name,
-        occurredAtEpochMs = runtime.clock.nowEpochMillis(),
+        occurredAtEpochMs = timestamp,
         taskId = task.id,
         taskType = task.typeName,
         outcome = outcome,
@@ -348,6 +438,43 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
 
   private fun publishEvent(event: StoreEvent) {
     eventQueue.trySend(event)
+  }
+
+  /** Observer failures are diagnostic-only and must never change store execution. */
+  private inline fun notifyObservers(callback: (StoreObserver) -> Unit) {
+    observers.forEach { observer ->
+      try {
+        callback(observer)
+      } catch (_: Exception) {
+        // Observability is deliberately isolated from reducers, tasks, and lifecycle.
+      }
+    }
+  }
+
+  /**
+   * Displays a recorded immutable state snapshot without replaying reducers or side effects.
+   * New live intents continue to update the hidden live head until [resumeLive] is called.
+   */
+  fun timeTravelTo(traceIndex: Int): Boolean {
+    synchronized(mutableIsTimeTraveling) {
+      val entry = timeTravelObserver?.entries?.value?.firstOrNull { it.index == traceIndex } ?: return false
+      @Suppress("UNCHECKED_CAST")
+      val snapshot = entry.stateSnapshot as S
+      mutableIsTimeTraveling.value = true
+      mutableTimeTravelCursor.value = traceIndex
+      mutableState.value = snapshot
+      return true
+    }
+  }
+
+  /** Restores the latest live state after historical inspection. */
+  fun resumeLive() {
+    synchronized(mutableIsTimeTraveling) {
+      if (!mutableIsTimeTraveling.value) return
+      mutableIsTimeTraveling.value = false
+      mutableTimeTravelCursor.value = null
+      mutableState.value = liveHeadState
+    }
   }
 
   private fun closeChannels() {
@@ -411,6 +538,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   override fun close() {
     if (!closed.compareAndSet(false, true)) return
     childConnections.toList().forEach(EkamChildConnection::close)
+    inspectorHandle?.let(EkamInspectorRegistry::unregister)
     storeJob.cancel()
     closeChannels()
     try {
