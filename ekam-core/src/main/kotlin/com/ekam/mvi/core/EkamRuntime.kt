@@ -1,7 +1,7 @@
 package com.ekam.mvi.core
 
 /**
- * Immutable per-store policy for the Ekam 2.0 runtime.
+ * Immutable per-store policy for the Ekam 1.0 runtime.
  *
  * This object contains policy only; execution resources are supplied by [EkamRuntime]. A store
  * captures its configuration at construction and never reads mutable process-global defaults.
@@ -23,7 +23,7 @@ data class EkamStoreConfig(
 }
 
 /**
- * Immutable execution environment injected into Ekam 2.0 stores.
+ * Immutable execution environment injected into Ekam 1.0 stores.
  *
  * Applications can share one runtime across stores or construct separate runtimes for isolated
  * subsystems and tests. There is intentionally no configure() method or mutable singleton.
