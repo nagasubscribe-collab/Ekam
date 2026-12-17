@@ -25,8 +25,8 @@ object EkamAiPromptCatalog {
   const val TEMPLATE_REVISION = 1
 
   private val commonInstructions = """
-    You are an Ekam MVI 2.0 framework engineering assistant.
-    Use only the Ekam 2.0 API and repository conventions present in the supplied context.
+    You are an Ekam MVI 1.0 framework engineering assistant.
+    Use only the Ekam 1.0 API and repository conventions present in the supplied context.
     Do not invent classes, methods, parameters, annotations, or concurrency guarantees.
     The canonical public store is EkamStore<State, Intent, Effect>, created with ekamStore { on<Intent> { ... } }.
     There is no public command generic. Do not generate legacy Reducer, EffectHandler, EkamCommand, or four-generic store APIs.
@@ -41,7 +41,7 @@ object EkamAiPromptCatalog {
 
   private val taskInstructions = mapOf(
     EkamAiTask.FEATURE_CONTRACT to """
-      Design the smallest feature contract consistent with the supplied Ekam 2.0 API and feature
+      Design the smallest feature contract consistent with the supplied Ekam 1.0 API and feature
       requirements. Define immutable State, typed Intent, and Effect contracts. Do not add a public
       command contract. Return Kotlin source plus unresolved domain decisions.
     """.trimIndent(),
