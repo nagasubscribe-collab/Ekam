@@ -13,6 +13,7 @@ data class EkamStoreConfig(
   val intentBufferCapacity: Int = 256,
   val taskBufferCapacity: Int = 128,
   val eventBufferCapacity: Int = 256,
+  /** Maximum queued observer notifications before overflow is counted and dropped. */
   val observerBufferCapacity: Int = 256,
 ) {
   init {
@@ -28,7 +29,8 @@ data class EkamStoreConfig(
  * Immutable execution environment injected into Ekam 1.0 stores.
  *
  * Applications can share one runtime across stores or construct separate runtimes for isolated
- * subsystems and tests. There is intentionally no configure() method or mutable singleton.
+ * subsystems and tests. Observer callbacks are delivered asynchronously by each store through
+ * its bounded observer queue. There is intentionally no configure() method or mutable singleton.
  */
 class EkamRuntime(
   val dispatchers: EkamDispatchers = DefaultEkamDispatchers,
