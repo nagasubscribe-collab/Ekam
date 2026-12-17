@@ -1,13 +1,13 @@
-# ADR-014: Ekam 2.0 public architecture ratification
+# ADR-014: Ekam 1.0 public architecture ratification
 
-- **Status:** Accepted for Ekam 2.0 implementation
+- **Status:** Accepted for Ekam 1.0 implementation
 - **Date:** 2026-12-16
 - **Decision owner:** Project owner
 - **Scope:** Public authoring model, runtime configuration, event contracts, retry, and persistence boundaries
 
 ## Context
 
-The Ekam 2.0 production plan proposed a clean-break public API and runtime architecture, with D2–D9 held as explicit project-owner decision gates. The project owner approved D2–D9 on 2026-12-16. This ADR records that approval so implementation, examples, documentation, and validation share one source of truth.
+The Ekam 1.0 production plan proposed a clean-break public API and runtime architecture, with D2–D9 held as explicit project-owner decision gates. The project owner approved D2–D9 on 2026-12-16. This ADR records that approval so implementation, examples, documentation, and validation share one source of truth.
 
 ## Decisions
 
