@@ -393,9 +393,7 @@ class RoastOpsStoreHolder(
     name = "RoastOpsFilterChild",
     initialState = FilterChildState(initialState.activeRoastFilter),
     scope = scope,
-    dispatchers = platform.dispatchers,
-    clock = platform.clock,
-    enableInspector = false,
+    runtime = EkamRuntime(dispatchers = platform.dispatchers, clock = platform.clock),
   ) {
     on<FilterChildIntent.Select> { intent ->
       reduce { copy(selectedRoast = intent.roast) }
@@ -412,7 +410,7 @@ class RoastOpsStoreHolder(
   private val handler = RoastOpsEffectHandler(platform)
 
   val store: EkamStore<RoastOpsContract.State, RoastOpsContract.Intent, RoastOpsContract.Effect> =
-    ekamStore(
+    ekamStore<RoastOpsContract.State, RoastOpsContract.Intent, RoastOpsContract.Effect>(
       name = "RoastOpsStore",
       initialState = initialState.copy(catalog = initialState.catalog.beginInitial()),
       scope = scope,

@@ -79,7 +79,6 @@ class LabStoreHolder(
     name = "LabMetricChild",
     initialState = LabMetricChildState(),
     scope = scope,
-    enableInspector = false,
   ) {
     on<LabMetricChildIntent.Bump> { reduce { copy(metric = metric + 5) } }
     on<LabMetricChildIntent.Reset> { reduce { copy(metric = 0) } }
@@ -296,7 +295,7 @@ class LabStoreHolder(
   }
 
   val store: EkamStore<LabContract.State, LabContract.Intent, LabContract.Effect> =
-    ekamStore(
+    ekamStore<LabContract.State, LabContract.Intent, LabContract.Effect>(
       name = "EkamLabStore",
       initialState = LabContract.State(),
       scope = scope,

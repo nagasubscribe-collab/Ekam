@@ -101,7 +101,6 @@ class EkamAndroidHostTest {
 
   @After
   fun tearDown() {
-    EkamInspectorRegistry.clear()
     Dispatchers.resetMain()
   }
 
