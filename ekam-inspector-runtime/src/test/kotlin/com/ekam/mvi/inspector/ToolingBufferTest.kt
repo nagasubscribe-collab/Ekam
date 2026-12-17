@@ -2,6 +2,8 @@ package com.ekam.mvi.inspector
 
 import com.ekam.mvi.core.EkamExperimentalApi
 import com.ekam.mvi.core.EkamIntent
+import com.ekam.mvi.inspector.ToolingEventEnvelope
+import com.ekam.mvi.inspector.ToolingEventSink
 import com.ekam.mvi.inspector.ToolingEventKind
 import com.ekam.mvi.inspector.ToolingEventPayload
 import com.ekam.mvi.inspector.ToolingEventSequencer
@@ -37,8 +39,8 @@ class ToolingBufferTest {
 
   @Test
   fun `redacting sink transforms free form payload fields before delegation`() {
-    val received = mutableListOf<com.ekam.mvi.core.ToolingEventEnvelope>()
-    val delegate = com.ekam.mvi.core.ToolingEventSink { received += it }
+    val received = mutableListOf<ToolingEventEnvelope>()
+    val delegate = ToolingEventSink { received += it }
     val sink = RedactingToolingEventSink(delegate) { value ->
       value.replace("secret-token", "[REDACTED]")
     }
@@ -67,6 +69,7 @@ class ToolingBufferTest {
     EkamToolingRuntime.clear()
     EkamToolingRuntime.observer.onIntentReceived(
       "AuthStore",
+      "auth-store-instance",
       object : EkamIntent {
         override fun toString() = "Login(token=secret-token, password=hunter2)"
       },
