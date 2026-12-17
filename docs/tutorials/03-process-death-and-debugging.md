@@ -45,13 +45,15 @@ Use the platform-neutral `StatePersistence<S>` port to restore before the store 
 Strict mode checks state snapshots for common immutability mistakes and warns about slow synchronous transitions. Enable it explicitly per store through immutable configuration:
 
 ```kotlin
+import com.ekam.mvi.core.Ekam
 import com.ekam.mvi.inspector.EkamInspectorRegistry
 import com.ekam.mvi.inspector.installTooling
 
-val runtime = EkamRuntime(
-  dispatchers = appDispatchers,
-  clock = appClock,
-).installTooling()
+val runtime = Ekam.configure {
+  dispatchers = appDispatchers
+  clock = appClock
+  installTooling()
+}
 
 val store = ekamStore<CheckoutState, CheckoutIntent, CheckoutEffect>(
   name = "CheckoutStore",
@@ -69,7 +71,7 @@ Configuration is captured by the store at construction. There is no mutable proc
 
 ## 3. In-app time-travel debugging
 
-When the opt-in tooling observer is installed through `EkamRuntime.installTooling()`, it registers a bounded historical projection with the inspector registry:
+When the opt-in tooling observer is installed through `Ekam.configure { installTooling() }`, it registers a bounded historical projection with the inspector registry:
 
 ```kotlin
 // Display a recorded historical snapshot.
