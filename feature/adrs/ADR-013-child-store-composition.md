@@ -1,4 +1,4 @@
-# ADR-013: 2.0-native child-store composition
+# ADR-013: 1.0-native child-store composition
 
 - **Status:** Accepted for Ekam 1.0 implementation
 - **Date:** 2026-12-16
@@ -46,7 +46,7 @@ The initial public surface will be a small core contract (EkamChildConnection, C
 
 ## Consequences
 
-- Child composition remains in the 2.0 capability set with explicit lifecycle semantics.
+- Child composition remains in the 1.0 capability set with explicit lifecycle semantics.
 - The old implicit connectChild behavior is not preserved as a compatibility shim.
 - Core remains platform-neutral; no Android lifecycle dependency is introduced.
 - Exact Kotlin factory signatures must be compile-tested for inference and JVM erasure before stabilization.
@@ -54,7 +54,7 @@ The initial public surface will be a small core contract (EkamChildConnection, C
 
 ## Alternatives considered
 
-- Exclude child composition from 2.0: rejected because the project owner explicitly requested a new native contract.
+- Exclude child composition from 1.0: rejected because the project owner explicitly requested a new native contract.
 - Implicitly close every child: rejected because it makes borrowed/shared ownership unsafe.
 - Automatically broadcast child effects: rejected because effects are one-shot and must have a single explicit delivery route.
 - Merge parent and child persistence/time-travel histories: rejected as ambiguous and outside the connection's responsibility.
