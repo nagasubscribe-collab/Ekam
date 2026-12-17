@@ -1,4 +1,4 @@
-# Ekam MVI 2.0 — LLM Feature Playbook
+# Ekam MVI 1.0 — LLM Feature Playbook
 
 Use this blueprint when building a feature against the 1.0 release branch. The public authoring model is one store DSL: state, intent, effect, synchronous on<Intent> handlers, and typed runAsync tasks. Do not create public command, reducer, or effect-handler classes.
 
