@@ -10,7 +10,6 @@ import com.ekam.mvi.core.EkamRuntime
 import com.ekam.mvi.core.EkamStoreBuilder
 import com.ekam.mvi.core.TaskScope
 import com.ekam.mvi.core.ConcurrencyPolicy
-import com.ekam.mvi.core.NoEffect
 import com.ekam.mvi.core.SubscriptionMode
 import com.ekam.mvi.core.ekamStore
 import com.ekam.mvi.core.eventSource
@@ -479,7 +478,7 @@ class RoastOpsStoreHolder(
   initialState: RoastOpsContract.State = RoastOpsContract.State(),
 ) {
   /** Child store created with the Tier-1 `ekamStore` DSL managing roast filter selection. */
-  val filterChildStore = ekamStore<FilterChildState, FilterChildIntent, NoEffect>(
+  val filterChildStore = ekamStore<FilterChildState, FilterChildIntent>(
     name = "RoastOpsFilterChild",
     initialState = FilterChildState(initialState.activeRoastFilter),
     scope = scope,
