@@ -175,6 +175,7 @@ private fun EkamStoreBuilder<
   RoastOpsContract.Effect,
 >.roastOpsHandlers(platform: EkamPlatform) {
   on<RoastOpsContract.Intent.SearchChanged> { intent ->
+    val roast = state.activeRoastFilter
     reduce { copy(searchQuery = intent.query, catalog = catalog.beginInitial()) }
     runAsync(
       key = "catalog",
@@ -185,20 +186,23 @@ private fun EkamStoreBuilder<
           isAppend = false,
         )
       },
-    ) { fetchCatalog(platform, intent.query, state.activeRoastFilter, null) }
+    ) { fetchCatalog(platform, intent.query, roast, null) }
   }
 
   on<RoastOpsContract.Intent.RoastFilterSelected> { intent ->
+    val query = state.searchQuery
     reduce { copy(activeRoastFilter = intent.roast, catalog = catalog.beginInitial()) }
     runAsync(key = "catalog", policy = com.ekam.mvi.core.ConcurrencyPolicy.Latest) {
-      fetchCatalog(platform, state.searchQuery, intent.roast, null)
+      fetchCatalog(platform, query, intent.roast, null)
     }
   }
 
   on<RoastOpsContract.Intent.RetryCatalog> {
+    val query = state.searchQuery
+    val roast = state.activeRoastFilter
     reduce { copy(catalog = catalog.beginInitial()) }
     runAsync(key = "catalog", policy = com.ekam.mvi.core.ConcurrencyPolicy.Latest) {
-      fetchCatalog(platform, state.searchQuery, state.activeRoastFilter, null)
+      fetchCatalog(platform, query, roast, null)
     }
   }
 
@@ -230,6 +234,7 @@ private fun EkamStoreBuilder<
   }
 
   on<RoastOpsContract.Intent.BeanClicked> { intent ->
+    val grind = state.selectedGrind
     reduce {
       copy(
         step = RoastOpsScreenStep.Detail,
@@ -240,7 +245,7 @@ private fun EkamStoreBuilder<
     }
     if (state.aiNotesEnabled) {
       runAsync(key = "ai-barista-tip", policy = com.ekam.mvi.core.ConcurrencyPolicy.Latest) {
-        generateBaristaTip(platform, intent.bean, state.selectedGrind)
+        generateBaristaTip(platform, intent.bean, grind)
       }
     }
   }
