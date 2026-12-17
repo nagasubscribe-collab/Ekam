@@ -1,12 +1,12 @@
-# Ekam MVI 2.0 — LLM context index
+# Ekam MVI 1.0 — LLM context index
 
-> **Status:** 2.0 redesign branch (feat/ekam-2.0), not yet a stable published artifact. Published 1.0.0 packages and legacy 1.0 pages are not the 2.0 API. Use this index and the source at the checked-out branch revision.
+> **Status:** 1.0 redesign branch (feat/ekam-2.0), not yet a stable published artifact. Published 1.0.0 packages and legacy 1.0 pages are not the 1.0 API. Use this index and the source at the checked-out branch revision.
 
-## Canonical 2.0 references
-- [Ekam 2.0 Getting Started](https://nagasubscribe-collab.github.io/Ekam/ekam-2.0.md) — canonical public API and end-to-end store example.
+## Canonical 1.0 references
+- [Ekam 1.0 Getting Started](https://nagasubscribe-collab.github.io/Ekam/ekam-1.0.md) — canonical public API and end-to-end store example.
 - [Core Concepts](https://nagasubscribe-collab.github.io/Ekam/core-concepts.md) — Store, State, Intent, Effect, tasks, and MVI fundamentals.
-- [Production Acceptance Matrix](https://nagasubscribe-collab.github.io/Ekam/architecture/EKAM_2_0_ACCEPTANCE_MATRIX.md) — release gates and current evidence.
-- [Complete LLM Context Pack](https://nagasubscribe-collab.github.io/Ekam/llms-full.txt) — one-file 2.0 coding reference.
+- [Production Acceptance Matrix](https://nagasubscribe-collab.github.io/Ekam/architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md) — release gates and current evidence.
+- [Complete LLM Context Pack](https://nagasubscribe-collab.github.io/Ekam/llms-full.txt) — one-file 1.0 coding reference.
 
 ## Tutorials
 - [01 — First Feature](https://nagasubscribe-collab.github.io/Ekam/tutorials/01-first-feature.md)
@@ -21,7 +21,7 @@
 - [Repository instructions](https://github.com/nagasubscribe-collab/Ekam/blob/feat/ekam-2.0/AGENTS.md)
 - [Feature playbook](https://nagasubscribe-collab.github.io/Ekam/llm/FEATURE_PLAYBOOK.md)
 - [Anti-patterns](https://nagasubscribe-collab.github.io/Ekam/llm/ANTI_PATTERNS.md)
-- [AI skills and workflow](https://nagasubscribe-collab.github.io/Ekam/ai/EKAM_2_0_AI_SKILLS.md)
+- [AI skills and workflow](https://nagasubscribe-collab.github.io/Ekam/ai/EKAM_1_0_AI_SKILLS.md)
 - [AI orchestration contract](https://nagasubscribe-collab.github.io/Ekam/ai/EKAM_AI.md)
 - [AI coding tools guide](https://nagasubscribe-collab.github.io/Ekam/ai-tools/AI_CODING_TOOLS_GUIDE.md)
 
@@ -34,4 +34,4 @@
 - ekam-hilt/src/main/kotlin/com/ekam/mvi/hilt/
 
 ## Version boundary
-The public 2.0 store is EkamStore<S, I, E>, created with ekamStore { on<Intent> { ... } }. There is no public command generic or consumer-facing Reducer/EffectHandler authoring model. Do not copy signatures from the published 1.0 artifacts into 2.0 code.
+The public 1.0 store is EkamStore<S, I, E>, created with ekamStore { on<Intent> { ... } }. There is no public command generic or consumer-facing Reducer/EffectHandler authoring model. Do not copy signatures from the published 1.0 artifacts into 1.0 code.
