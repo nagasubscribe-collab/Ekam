@@ -1,6 +1,6 @@
-# Tutorial 1: Build Your First Ekam 2.0 Feature
+# Tutorial 1: Build Your First Ekam 1.0 Feature
 
-Build a small task-list feature using the canonical 2.0 store. The same DSL handles synchronous state changes, UI effects, and asynchronous repository work.
+Build a small task-list feature using the canonical 1.0 store. The same DSL handles synchronous state changes, UI effects, and asynchronous repository work.
 
 ## 1. Define immutable contracts
 
