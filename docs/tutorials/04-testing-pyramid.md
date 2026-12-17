@@ -1,163 +1,79 @@
-# Tutorial 4: The 3-Layer Testing Pyramid
+# Tutorial 4: Testing Ekam 2.0
 
-Ekam MVI 1.0 ships `:ekam-testing` designed around a fast, flake-free **70 / 20 / 10** testing strategy (documented in [ADR-011](../adr/ADR-011.md)):
+Ekam 2.0 is designed to make state transitions and asynchronous work deterministic in tests. Start with fast JVM tests, then test Android integration and UI behavior at the layer where those behaviors actually exist.
 
-| Layer | Share | Runs On | Tooling | Goal |
-| :--- | :-: | :--- | :--- | :--- |
-| **Layer 1: Store & Logic** | **70%** | Pure JVM (~5 ms) | `StoreTestHarness`, `TestClock`, `TestEkamDispatchers` | Reducers, `Latest`/`Drop`/`Sequential` races, `RetryPolicy`, `onError`, platform fakes |
-| **Layer 2: BDD Compose UI** | **20%** | JVM Robolectric (~1–2 s) | `EkamComposeRobot` (`given` / `whenUser` / `thenVerify`) | Real Compose rendering, `testTag` semantics, navigation, A/B variants — **no emulator** |
-| **Layer 3: E2E Journeys** | **10%** | Device / Emulator | Android Studio Journeys (`.journey.xml`) | Natural-language smoke tests for critical checkout/onboarding flows |
+## 1. Test the store with virtual time
 
----
-
-## Layer 1: Deterministic Virtual-Time Store Tests (`StoreTestHarness`)
-
-Test concurrency policies, backoff retries, and one-shot effects in milliseconds with zero real delays:
-
-```kotlin
-@OptIn(ExperimentalCoroutinesApi::class)
-class SearchStoreTest {
-
-  @Test
-  fun `ConcurrencyPolicy Latest cancels stale typing and emits only newest results`() {
-    val dispatcher = StandardTestDispatcher()
-    runTest(dispatcher) {
-      val handler = object : EffectHandler<SearchContract.Command, SearchContract.Intent> {
-        override suspend fun handle(
-          command: SearchContract.Command,
-          emit: suspend (SearchContract.Intent) -> Unit,
-        ) {
-          if (command is SearchContract.Command.Fetch) {
-            delay(200)
-            emit(SearchContract.Intent.Loaded(listOf("Result for ${command.query}")))
-          }
-        }
-      }
-
-      val store = EkamStore(
-        name = "SearchTestStore",
-        initialState = SearchContract.State(),
-        reducer = SearchReducer(),
-        effectHandler = handler,
-        parentScope = this,
-        dispatchers = TestEkamDispatchers(dispatcher),
-        clock = TestClock(),
-        enableInspector = false,
-      )
-
-      store.test(this) {
-        send(SearchContract.Intent.QueryChanged("eth"))
-        advanceTimeBy(50) // Still in flight!
-        send(SearchContract.Intent.QueryChanged("ethiopia"))
-        advanceUntilIdle()
-
-        assertState("Only newest query should win") {
-          it.results.dataOrNull() == listOf("Result for ethiopia")
-        }
-        assertNoEffects()
-      }
-    }
-  }
-}
-```
-
-### Testing Platform Ports with `TestClock` and `InMemoryKeyValueStore`
-
-Because every platform port is a clean interface, testing cooldowns, A/B bucketing, or auth headers takes milliseconds:
+The `:ekam-testing` module provides `StoreTestScope`, `TestClock`, and `TestEkamDispatchers`.
 
 ```kotlin
 @Test
-fun `throttled reviewer enforces min actions and 7-day cooldown`() = runTest {
-  val clock = TestClock(1_700_000_000_000L)
-  val reviewer = DefaultThrottledAppReviewer(
-    kvStore = InMemoryKeyValueStore(),
-    clock = clock,
-    minActionsRequired = 2,
-  )
-
-  // 1st action is throttled
-  assertTrue(reviewer.recordQualifyingAction("order_1") is ReviewPromptResult.ThrottledMinActions)
-  // 2nd action triggers
-  assertTrue(reviewer.recordQualifyingAction("order_2") is ReviewPromptResult.Triggered)
-  // 3rd action within 7 days is throttled by cooldown
-  assertTrue(reviewer.recordQualifyingAction("order_3") is ReviewPromptResult.ThrottledCooldown)
-
-  // Advance virtual clock by 8 days -> triggers again!
-  clock.advanceBy(8L * 24L * 60L * 60L * 1000L)
-  assertTrue(reviewer.recordQualifyingAction("order_4") is ReviewPromptResult.Triggered)
-}
-```
-
----
-
-## Layer 2: BDD Compose UI Testing (`EkamComposeRobot` on Robolectric)
-
-Separate **what the user does** (readable BDD steps) from **how Compose finds nodes** (`testTag` selectors inside a Robot class):
-
-### Step 1: Create a Feature Robot
-
-```kotlin
-class TasksRobot(rule: ComposeTestRule) : EkamComposeRobot(rule) {
-  fun searchFor(query: String) {
-    typeIntoTag("tasks_search_input", query)
+fun increment_updates_state() = runTest {
+  val store = ekamStore<CounterState, CounterIntent, NoEffect>(
+    name = "CounterStore",
+    initialState = CounterState(),
+    scope = backgroundScope,
+    runtime = EkamRuntime(
+      dispatchers = TestEkamDispatchers(StandardTestDispatcher(testScheduler)),
+      clock = TestClock(),
+    ),
+  ) {
+    on<CounterIntent.Increment> {
+      reduce { copy(count = count + 1) }
+    }
   }
 
-  fun assertTaskVisible(title: String) {
-    assertTextVisible(title)
+  store.test(this) {
+    send(CounterIntent.Increment)
+    assertStateEquals(CounterState(count = 1))
+    assertNoEffects()
   }
 }
 ```
 
-### Step 2: Write Living-Spec BDD Tests
+The harness collects effects, exposes state assertions, advances virtual time, and calls `closeAndJoin()` in cleanup. Use `backgroundScope` for store lifetime so the test scheduler can control it.
 
-```kotlin
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w411dp-h915dp-xxhdpi")
-class TasksRobotTest {
+## 2. Test async work and task policies
 
-  @get:Rule
-  val composeRule = createComposeRule()
+Use a fake repository and test dispatchers. Assert observable outcomes rather than implementation details:
 
-  @Test
-  fun `user searches tasks and sees matching item`() {
-    composeRule.setContent { TasksScreen(store = testStore) }
+- Latest: a newer same-key task supersedes stale work.
+- Drop: a duplicate same-key task is reported as dropped.
+- Sequential: same-key mutations execute in FIFO order.
+- Retry: failures retry only within the configured attempt and delay bounds.
+- Cancellation: cancellation is not converted into a normal failure or retried.
+- Result dispatch: completed I/O is not replayed if dispatching its result intent fails.
 
-    TasksRobot(composeRule)
-      .given("Tasks screen is rendered") {
-        assertTagVisible("tasks_search_input")
-      }
-      .whenUser("User types 'Espresso' into search") {
-        searchFor("Espresso")
-      }
-      .thenVerify("Matching task appears in the list") {
-        assertTaskVisible("Dial in Espresso")
-      }
-  }
-}
-```
+Avoid real sleeps. Advance the test scheduler and virtual clock.
 
-Run both Layer 1 and Layer 2 together without booting an emulator:
+## 3. Test effects and overload
+
+The test harness captures effects and lets you assert their exact order. Also test bounded-queue behavior where relevant: queue overflow must be observable through the store's dropped counters/events. Remember that effects and runtime events are single-consumer streams, not broadcast streams.
+
+## 4. Test lifecycle and composition
+
+Add tests for:
+
+- `close()` being idempotent.
+- `closeAndJoin()` awaiting task and owned-child cleanup.
+- Borrowed children being detached but not closed.
+- Owned children being closed by their parent.
+- Child attach racing with parent/child close.
+- Observer and failure callback exceptions not corrupting state transitions.
+
+Use deterministic barriers or channels to control race ordering; do not rely on timing sleeps.
+
+## 5. Add Android and UI tests only where needed
+
+Use Android/Robolectric tests for SavedStateHandle bridges, Hilt wiring, and Android lifecycle behavior. Use Compose UI tests for rendering and user interaction. Do not duplicate pure reducer/task tests in UI tests.
+
+## 6. Suggested validation sequence
 
 ```bash
-./gradlew :ekam-core:test :ekam-platform:testDebugUnitTest :app:testDebugUnitTest
+./gradlew :ekam-core:test
+./gradlew :ekam-testing:test
+./gradlew :ekam-hilt:testDebugUnitTest
+./gradlew :ekam-android:testDebugUnitTest
 ```
 
----
-
-## Layer 3: Android Studio Journeys (`.journey.xml`)
-
-For release-gating end-to-end flows on real emulators or Firebase Test Lab, add concise natural-language journeys under `app/src/journeysTest/`:
-
-```xml
-<journey name="RoastOps Checkout Journey">
-  <description>Verifies browsing specialty beans, adding to cart, and completing checkout.</description>
-  <actions>
-    <action>Wait for the RoastOps coffee catalog to finish loading.</action>
-    <action>Tap on the Yirgacheffe Kochere coffee card to open its detail screen.</action>
-    <action>Tap Add to Cart, open the Cart, and tap the Checkout button.</action>
-    <action>Verify that the Order Receipt screen appears with a generated Order ID.</action>
-  </actions>
-</journey>
-```
-
-Next up: **[Tutorial 5: Customizing All 15 Platform Ports](05-customizing-platform-ports.md)** — learn how to plug in Firebase, LaunchDarkly, Statsig, Sentry, Retrofit/Ktor, Play Core, and custom AI!
+Then run the sample and Showcase checks used by the repository's CI workflow. A local test pass is not a substitute for the complete required CI matrix on the exact candidate commit.
