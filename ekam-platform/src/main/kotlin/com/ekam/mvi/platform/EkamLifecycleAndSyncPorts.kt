@@ -20,6 +20,7 @@ import com.ekam.mvi.core.EkamEffect
 import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.EkamStore
+import com.ekam.mvi.core.EkamRuntime
 import com.ekam.mvi.core.ekamStore
 import com.ekam.mvi.core.SystemEkamClock
 import kotlinx.coroutines.CoroutineScope
@@ -192,11 +193,13 @@ fun createAppUpdateChildStore(
   updater: EkamAppUpdater,
   scope: CoroutineScope,
   autoCheck: Boolean = true,
+  runtime: EkamRuntime = EkamRuntime(),
 ): EkamStore<AppUpdateContract.State, AppUpdateContract.Intent, AppUpdateContract.Effect> {
   val store = ekamStore<AppUpdateContract.State, AppUpdateContract.Intent, AppUpdateContract.Effect>(
     name = "AppUpdateChildStore",
     initialState = AppUpdateContract.State(),
     scope = scope,
+    runtime = runtime,
   ) {
     on<AppUpdateContract.Intent.CheckForUpdate> {
       reduce { copy(isChecking = true, dismissed = false) }
