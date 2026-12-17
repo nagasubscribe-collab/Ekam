@@ -8,6 +8,7 @@ import com.ekam.mvi.core.EkamExperimentalApi
 import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.TraceEntry
+import com.ekam.mvi.core.StateDiffField
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
