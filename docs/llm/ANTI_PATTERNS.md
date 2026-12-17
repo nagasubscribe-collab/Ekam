@@ -1,6 +1,6 @@
-# Ekam MVI 2.0 — Anti-Patterns and Corrective Guidance
+# Ekam MVI 1.0 — Anti-Patterns and Corrective Guidance
 
-| # | Anti-pattern | Why it is unsafe | 2.0 direction |
+| # | Anti-pattern | Why it is unsafe | 1.0 direction |
 |---:|---|---|---|
 | 1 | Reintroducing a public Reducer, EffectHandler, EkamCommand, or four-generic store | Recreates the retired authoring model and splits the API | Use EkamStore<S, I, E> and ekamStore { on<Intent> { ... } } |
 | 2 | Calling suspend functions or doing I/O inside on<Intent> | Blocks serialized transition processing and makes behavior harder to test | Put I/O in runAsync(key, policy) { ... } and return typed intents with send(...) |
