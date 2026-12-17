@@ -120,7 +120,7 @@ ekam-hilt = { group = "com.ekam.mvi", name = "ekam-hilt", version.ref = "ekam" }
 ekam-testing = { group = "com.ekam.mvi", name = "ekam-testing", version.ref = "ekam" }
 ekam-ai-api = { group = "com.ekam.mvi", name = "ekam-ai-api", version.ref = "ekam" }
 ekam-flow-model = { group = "com.ekam.mvi", name = "ekam-flow-model", version.ref = "ekam" }
-ekam-inspector-runtime = { group = "com.ekam.mvi", name = "ekam-inspector-runtime", version.ref = "ekam" }
+ekam-tooling = { group = "com.ekam.mvi", name = "ekam-tooling", version.ref = "ekam" }
 
 
 [plugins]
