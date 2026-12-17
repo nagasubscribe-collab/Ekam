@@ -8,7 +8,7 @@ This documentation site contains both the published **Ekam MVI 1.0** reference a
 
 1. [Core Concepts](core-concepts.md) — Understand Store, State, Intent, Task, Effect, and MVI vs MVVM.
 2. [Ekam 2.0 Getting Started](ekam-2.0.md) — Build a canonical three-generic store with the progressive DSL.
-3. [Ekam 2.0 release notes (draft)](releases/2.0.0.md) — Review the API changes and migration direction.
+3. [Ekam 2.0 release notes (draft)](releases/2.0.0.md) — Review the 2.0 API changes and clean-break policy.
 4. [Tutorial 1: Build Your First Feature](tutorials/01-first-feature.md).
 5. [Tutorial 2: Flows, Concurrency & Child Stores](tutorials/02-concurrency-and-flows.md).
 6. [Tutorial 3: Process Death & Time-Travel](tutorials/03-process-death-and-debugging.md).
