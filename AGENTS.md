@@ -1,6 +1,6 @@
 # AGENTS.md — Ekam repository engineering rules
 
-This repository is undergoing the Ekam MVI 1.0 redesign on the `feat/ekam-1.0` branch. The `main` branch and some existing documentation still describe Ekam 1.0. **Never assume that a 1.0 example is a valid 1.0 API.**
+This repository is undergoing the Ekam MVI 1.0 redesign on the `feat/ekam-2.0` branch. The `main` branch and some existing documentation still describe Ekam 1.0. **Never assume that a 1.0 example is a valid 1.0 API.**
 
 ## Required skills
 
