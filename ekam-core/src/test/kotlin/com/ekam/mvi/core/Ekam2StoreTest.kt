@@ -1103,7 +1103,7 @@ class EkamStoreTest {
       initialState = CounterState(),
       scope = this,
       runtime = EkamRuntime(observers = listOf(observer)),
-      config = EkamStoreConfig(observerBufferCapacity = 1),
+      config = EkamStoreConfig(observerBufferCapacity = 2),
     ) {
       on<CounterIntent.Increment> {
         reduce { copy(value = value + 1) }
