@@ -13,6 +13,8 @@ concurrency:
 jobs:
   core:
     name: Core and JVM modules
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -21,18 +23,44 @@ jobs:
         with: { distribution: temurin, java-version: '21', cache: gradle }
       - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947 # v4
         with: { gradle-version: '9.3.1' }
-      - name: Test core, flow, AI, inspector runtime, and Studio
+      - name: Test core, flow, AI, tooling, and Studio
         run: |
           gradle --no-daemon --stacktrace \
             :ekam-core:test :ekam-flow-model:test :ekam-ai-api:test \
             :ekam-tooling:test :studio:desktop:test
-      - name: Generate initial core ABI baseline
-        run: gradle --no-daemon --stacktrace :ekam-core:updateKotlinAbi
-      - name: Upload generated core ABI baseline
+      - name: Verify or generate public ABI baselines
+        shell: bash
+        run: |
+          modules=(ekam-core ekam-tooling ekam-platform ekam-android ekam-hilt ekam-testing ekam-ai-api ekam-flow-model)
+          missing=false
+          for module in "${modules[@]}"; do
+            if [[ ! -f "$module/api/$module.api" ]]; then missing=true; fi
+          done
+          tasks=()
+          if [[ "$missing" == "true" ]]; then
+            for module in "${modules[@]}"; do tasks+=(":$module:updateKotlinAbi"); done
+          else
+            for module in "${modules[@]}"; do tasks+=(":$module:checkKotlinAbi"); done
+          fi
+          gradle --no-daemon --stacktrace "${tasks[@]}"
+      - name: Check in initial public ABI baselines
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 58 && github.event.pull_request.head.repo.full_name == github.repository
+        shell: bash
+        env:
+          GITHUB_HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if git status --short | grep -qE 'api/[^ ]+\.api'; then
+            find . -path '*/api/*.api' -print0 | xargs -0 git add
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "chore(api): check in public Kotlin ABI baselines"
+            git push origin "HEAD:${GITHUB_HEAD_REF}"
+          fi
+      - name: Upload generated public ABI baselines
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ekam-core-api-baseline
-          path: '**/*.api'
+          name: ekam-public-api-baselines
+          path: '**/api/*.api'
           if-no-files-found: error
           retention-days: 7
       - name: Upload JVM test reports
