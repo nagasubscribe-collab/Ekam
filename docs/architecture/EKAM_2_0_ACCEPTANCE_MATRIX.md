@@ -3,7 +3,7 @@
 This matrix is the release gate for the 2.0 redesign. A capability is complete only when the implementation exists on the candidate revision and deterministic tests plus consumer builds pass on that exact commit.
 
 **Candidate branch:** `feat/ekam-2.0`  
-**Last fully verified candidate:** `64d51d0826ac1ce250f17d679b5c232eb4f63985`  
+**Last fully verified candidate:** `64d51d0826ac1ce250f17d679b5c232eb4f63985` (historical checkpoint; later commits require a fresh full matrix)  
 **PR:** [#58](https://github.com/nagasubscribe-collab/Ekam/pull/58) (draft; not approved for merge or release)
 
 ## Core runtime
@@ -43,7 +43,7 @@ This matrix is the release gate for the 2.0 redesign. A capability is complete o
 | Beginner concepts and tutorials | End-to-end learning path without stale 1.0 API examples | Core concepts and tutorials 01–07 describe the 2.0 path; complete snippet compile audit remains open |
 | API reference | Generated or verified against compiled public declarations | Pending; source-level public API reviewed, no generated API reference/baseline checked in |
 | AI skill pack | Skills use canonical names and exact implemented contracts | 2.0 prompt catalog, LLM context packs, feature playbook, anti-patterns and repository agent guidance updated; external agent evaluation remains open |
-| Architecture decisions | ADRs accurately describe implementation and accepted trade-offs | Review pending |
+| Architecture decisions | ADRs accurately describe implementation and accepted trade-offs | Reviewed against ADR-013 and ADR-014; implementation/API consistency review remains open |
 | Release notes and versioning | 2.0 version metadata, publication coordinates and reviewed release notes | Draft release notes added; final product/release review remains open |
 
 ## CI and release engineering
@@ -51,10 +51,10 @@ This matrix is the release gate for the 2.0 redesign. A capability is complete o
 | Gate | Evidence | Current assessment |
 |---|---|---|
 | Publication coverage | Every documented public artifact is represented in the BOM/catalog and release workflow | Runtime libraries, BOM/catalog and Gradle convention-plugin markers are configured for tagged publication; tooling modules remain source-only pending an explicit public-artifact decision |
-| Full required CI matrix | All required jobs green on exact candidate SHA | Passed on `64d51d0`: [run #49996328596](https://github.com/nagasubscribe-collab/Ekam/actions/runs/49996328596); all six required jobs succeeded |
+| Full required CI matrix | All required jobs green on exact candidate SHA | Historical pass on `64d51d0`: [run #49996328596](https://github.com/nagasubscribe-collab/Ekam/actions/runs/49996328596). Later candidate commits require a fresh successful run |
 | API/binary compatibility | Kotlin API dump plus JVM/Android ABI review | Pending; no checked-in ABI baseline or automated binary compatibility gate |
 | Concurrency and lifecycle stress | Repeated deterministic stress tests, no leaks/deadlocks | Deterministic lifecycle race and close/join tests pass; broader soak/performance testing remains open |
-| Security/privacy | Redaction, diagnostics payload and dependency review | Pending |
+| Security/privacy | Redaction, diagnostics payload and dependency review | Loopback transport is opt-in, loopback-only and outbound-only; bounded in-memory queues and a built-in assignment redactor are present. Redaction is defense in depth, not comprehensive. Dependency/security review remains open |
 | Dependency boundaries | Core/platform/Android/Studio dependency graph reviewed | Passed on the exact candidate; Studio optional-dependency boundary check green |
 | Publication metadata | Generated POM/module metadata and version catalog match 2.0.0 | Passed; Hilt POM, BOM POM and catalog checks green |
 | Local publication and consumer smoke | Publish core/BOM/plugin markers to Maven Local, then compile a separate consumer | Passed; independent Gradle project resolves the 2.0 BOM/core, applies `ekam.kotlin.library`, and compiles the canonical DSL |
@@ -63,11 +63,13 @@ This matrix is the release gate for the 2.0 redesign. A capability is complete o
 
 ## Current validation snapshot
 
-- Last fully verified candidate: `64d51d0826ac1ce250f17d679b5c232eb4f63985`.
+- Last fully verified candidate remains `64d51d0826ac1ce250f17d679b5c232eb4f63985`; it predates subsequent changes.
 - Full required CI: [run #49996328596](https://github.com/nagasubscribe-collab/Ekam/actions/runs/49996328596), completed successfully on that exact SHA.
-- The run passed core/JVM, Android platform and integrations, Showcase, standalone Todo, architecture boundaries, and required CI summary.
+- Run #49996328596 passed core/JVM, Android platform and integrations, Showcase, standalone Todo, architecture boundaries, and required CI summary on that older SHA.
 - The Android job also passed publication metadata generation, local Maven publication of core/BOM/convention plugins, and the independent consumer compile.
-- Robolectric was upgraded to 4.18.1 to use its Maven Central-to-Google-mirror fallback for large Android SDK artifacts; Hilt tests passed.
+- The later Robolectric 4.18.1 resolution attempt failed before tests could start. The dependency is now pinned to 4.17; Java 21 test JVMs receive narrowly scoped `--add-exports`/`--add-opens` flags for Robolectric's `jdk.internal.access` usage. Run #50104374583 exposed that runtime access issue; a new full run is required on the latest head.
+- Run #50106134725 was superseded/cancelled by a newer PR commit after Android tests had advanced successfully; it is not a complete validation result. Run #50106580926 is the active candidate validation for the then-current head. Verify the latest run and SHA again after this matrix update.
+- The release notes explicitly state the clean-break policy: no 1.0 compatibility shims, adapters, aliases, or migration guide.
 - This is a validation checkpoint, not release approval. Later commits must receive their own full CI run before becoming the release candidate.
 
 ## Release rule
