@@ -343,7 +343,7 @@ data class InspectableStoreHandle(
   val storeId: String = observer.storeId,
   val isTimeTraveling: StateFlow<Boolean>,
   val activeCursorIndex: StateFlow<Int?>,
-  val timeTravelTo: (Int) -> Unit,
+  val timeTravelTo: (Int) -> Boolean,
   val resumeLive: () -> Unit,
 )
 
