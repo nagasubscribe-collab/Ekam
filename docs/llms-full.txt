@@ -102,7 +102,7 @@ val connection = parent.connectChildStore(
 
 Use close() for immediate cancellation. Use closeAndJoin() when deterministic cleanup is required. Store owners—not composable recompositions—control store lifetime.
 
-## 6. Observer delivery and optional tooling
+### Observer delivery and optional tooling
 
 StoreObserver notifications are delivered in order on a bounded background queue, never on the serialized actor. Slow observers cannot stall state transitions; overflow increments `EkamStore.droppedObserverNotificationCount` and emits `ObserverNotificationDroppedEvent`. Store creation and close registration callbacks are synchronous and should remain fast.
 
