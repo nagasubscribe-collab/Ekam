@@ -13,7 +13,7 @@ pluginManagement {
 }
 
 // Build the sample against the exact Ekam source revision checked out by the parent repository.
-// This prevents a 2.0 sample from silently compiling against a published 1.x artifact.
+// This prevents a 1.0 sample from silently compiling against a superseded prototype package artifact.
 includeBuild("../..") {
   dependencySubstitution {
     substitute(module("com.ekam.mvi:ekam-bom")).using(project(":ekam-bom"))
