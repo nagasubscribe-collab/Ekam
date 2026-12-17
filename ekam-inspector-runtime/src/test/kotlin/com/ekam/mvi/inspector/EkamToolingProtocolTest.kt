@@ -160,6 +160,7 @@ class EkamToolingProtocolTest {
         commands = listOf("Search[Latest]"),
         effects = emptyList(),
         reducerDurationMicros = 15L,
+        storeId = "search-store-instance",
       ),
     )
     observer.onCommandEvent(
@@ -172,6 +173,7 @@ class EkamToolingProtocolTest {
         outcome = CommandOutcome.Started,
         commandId = "SearchStore-command-1",
         attempt = 1,
+        storeId = "search-store-instance",
       ),
     )
 
