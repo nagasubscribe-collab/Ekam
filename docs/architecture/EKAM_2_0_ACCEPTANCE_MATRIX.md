@@ -68,7 +68,7 @@ This matrix is the release gate for the 2.0 redesign. A capability is complete o
 - Run #49996328596 passed core/JVM, Android platform and integrations, Showcase, standalone Todo, architecture boundaries, and required CI summary on that older SHA.
 - The Android job also passed publication metadata generation, local Maven publication of core/BOM/convention plugins, and the independent consumer compile.
 - The later Robolectric 4.18.1 resolution attempt failed before tests could start. The dependency is now pinned to 4.17; Java 21 test JVMs receive narrowly scoped `--add-exports`/`--add-opens` flags for Robolectric's `jdk.internal.access` usage. Run #50104374583 exposed that runtime access issue; a new full run is required on the latest head.
-- Run #50106134725 was superseded/cancelled by a newer PR commit after Android tests had advanced successfully; it is not a complete validation result. Run #50106580926 is the active candidate validation for the then-current head. Verify the latest run and SHA again after this matrix update.
+- Two intermediate validation runs were superseded/cancelled as the PR head advanced. Neither is treated as full validation. The latest full CI run on the exact current PR head is the required candidate evidence; verify its SHA and all required jobs before review.
 - The release notes explicitly state the clean-break policy: no 1.0 compatibility shims, adapters, aliases, or migration guide.
 - This is a validation checkpoint, not release approval. Later commits must receive their own full CI run before becoming the release candidate.
 
