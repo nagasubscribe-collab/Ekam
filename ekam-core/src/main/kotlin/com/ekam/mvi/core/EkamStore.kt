@@ -153,6 +153,14 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
             queued.acknowledgement?.completeExceptionally(cancelled)
             throw cancelled
           } catch (failure: Exception) {
+            publishEvent(
+              IntentProcessingFailedEvent(
+                storeName = name,
+                occurredAtEpochMs = runtime.clock.nowEpochMillis(),
+                intentType = queued.intent.javaClass.simpleName,
+                message = failure.message ?: failure::class.java.simpleName,
+              ),
+            )
             queued.acknowledgement?.completeExceptionally(failure)
           }
         }
