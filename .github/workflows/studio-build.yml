@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Optional package version (for example 2.0.0).
+        description: Optional package version (for example 1.0.0).
         required: false
         default: ""
         type: string
