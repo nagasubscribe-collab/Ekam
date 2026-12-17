@@ -1,6 +1,6 @@
-# Tutorial 4: Testing Ekam 2.0
+# Tutorial 4: Testing Ekam 1.0
 
-Ekam 2.0 is designed to make state transitions and asynchronous work deterministic in tests. Start with fast JVM tests, then test Android integration and UI behavior at the layer where those behaviors actually exist.
+Ekam 1.0 is designed to make state transitions and asynchronous work deterministic in tests. Start with fast JVM tests, then test Android integration and UI behavior at the layer where those behaviors actually exist.
 
 ## 1. Test the store with virtual time
 
