@@ -72,6 +72,8 @@ jobs:
           grep -q '<artifactId>ekam-hilt</artifactId>' ekam-bom/build/publications/mavenBom/pom-default.xml
           grep -q 'ekam = "2.0.0"' gradle/libs.versions.toml
           grep -q 'ekam-hilt = { group = "com.ekam.mvi", name = "ekam-hilt", version.ref = "ekam" }' gradle/libs.versions.toml
+      - name: Publish Gradle convention plugins to local Maven for external-consumer verification
+        run: gradle --no-daemon --stacktrace -p build-logic :convention:publishToMavenLocal
       - name: Publish core and BOM to local Maven for external-consumer verification
         run: |
           gradle --no-daemon --stacktrace -Pekam.publish.version=2.0.0 \

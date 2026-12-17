@@ -110,6 +110,14 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then echo "::error::Invalid release tag."; exit 1; fi
           echo "value=$version" >> "$GITHUB_OUTPUT"
+      - name: Publish Gradle convention plugins to GitHub Packages
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EKAM_PUBLISH_VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          gradle --no-daemon --stacktrace -p build-logic \
+            :convention:publishAllPublicationsToGitHubPackagesRepository
       - name: Publish all Ekam libraries
         env:
           GITHUB_ACTOR: ${{ github.actor }}

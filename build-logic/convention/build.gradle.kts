@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.ekam.mvi.buildlogic"
-version = libs.versions.ekam.get()
+version = providers.environmentVariable("EKAM_PUBLISH_VERSION").orElse(libs.versions.ekam).get()
 
 java {
   sourceCompatibility = JavaVersion.VERSION_17
@@ -62,6 +62,19 @@ gradlePlugin {
       implementationClass = "com.ekam.mvi.buildlogic.EkamMavenPublishConventionPlugin"
       displayName = "Ekam Maven Publish Convention"
       description = "Publishes Ekam library AARs, JARs, and POM metadata to Maven Local or remote repositories."
+    }
+  }
+}
+
+publishing {
+  repositories {
+    maven {
+      name = "GitHubPackages"
+      url = uri("https://maven.pkg.github.com/nagasubscribe-collab/Ekam")
+      credentials {
+        username = providers.environmentVariable("GITHUB_ACTOR").orElse("").get()
+        password = providers.environmentVariable("GITHUB_TOKEN").orElse("").get()
+      }
     }
   }
 }

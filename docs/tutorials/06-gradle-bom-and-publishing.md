@@ -40,7 +40,13 @@ A 2.0 release candidate must have:
 
 The release workflow must not be treated as a substitute for these checks. Do not create a stable tag or publish 2.0 until the acceptance matrix is complete.
 
-## 4. Verify publication metadata
+## 4. Gradle convention plugins
+
+The `build-logic/convention` included build provides the optional `ekam.kotlin.library`, `ekam.android.library`, `ekam.android.compose`, `ekam.android.feature`, `ekam.android.application`, and `ekam.maven.publish` plugins. Source contributors receive these through the repository's `includeBuild("build-logic")` configuration.
+
+The release workflow publishes both the plugin implementation and Gradle plugin marker artifacts to GitHub Packages using the same version as the runtime libraries. External builds can resolve the plugins through the Ekam GitHub Packages Maven repository; configure package credentials through environment variables or CI secrets, never in source control. The independent consumer smoke test verifies plugin-marker resolution from Maven Local.
+
+## 5. Verify publication metadata
 
 Before release, inspect the generated POM/module metadata and confirm:
 
