@@ -1,13 +1,13 @@
 # ADR-013: 2.0-native child-store composition
 
-- **Status:** Accepted for Ekam 2.0 implementation
+- **Status:** Accepted for Ekam 1.0 implementation
 - **Date:** 2026-12-16
 - **Decision owner:** Project owner
 - **Scope:** Core composition contract; no 1.0 compatibility requirement
 
 ## Context
 
-Ekam 2.0 retains child-store composition as a first-class capability, but does not carry forward an undocumented or implicit connectChild contract. Composition must make state projection, intent routing, effect mapping, ownership, cancellation, and disconnection explicit.
+Ekam 1.0 retains child-store composition as a first-class capability, but does not carry forward an undocumented or implicit connectChild contract. Composition must make state projection, intent routing, effect mapping, ownership, cancellation, and disconnection explicit.
 
 ## Decision
 
