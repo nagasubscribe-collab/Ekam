@@ -2,6 +2,10 @@ package com.ekam.mvi.core
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
@@ -13,6 +17,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -409,6 +414,120 @@ class EkamStoreTest {
     collector.cancel()
     store.close()
   }
+  @Test
+  fun `event queue overflow is observable instead of silently dropping diagnostics`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
+      name = "bounded-events",
+      initialState = CounterState(),
+      scope = this,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+      config = EkamStoreConfig(eventBufferCapacity = 1),
+    ) {
+      on<CounterIntent.Increment> { reduce { copy(value = value + 1) } }
+    }
+
+    store.send(CounterIntent.Increment)
+
+    assertEquals(1L, store.droppedEventCount.value)
+    store.closeAndJoin()
+  }
+
+  @Test
+  fun `suspending send applies backpressure when the intent queue is full`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
+      name = "send-backpressure",
+      initialState = CounterState(),
+      scope = this,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+      config = EkamStoreConfig(intentBufferCapacity = 1),
+    ) {
+      on<CounterIntent.Increment> { reduce { copy(value = value + 1) } }
+    }
+
+    assertEquals(true, store.dispatch(CounterIntent.Increment))
+    val second = async { store.send(CounterIntent.Increment) }
+    assertFalse(second.isCompleted)
+    runCurrent()
+    second.await()
+
+    assertEquals(2, store.state.value.value)
+    store.closeAndJoin()
+  }
+
+  @Test
+  fun `onClose waits until cancelled tasks finish cleanup`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val started = CompletableDeferred<Unit>()
+    val cleanupStarted = CompletableDeferred<Unit>()
+    val finishCleanup = CompletableDeferred<Unit>()
+    var resourceClosed = false
+    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
+      name = "deferred-resource-close",
+      initialState = CounterState(),
+      scope = this,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+      onClose = { resourceClosed = true },
+    ) {
+      on<CounterIntent.Load> {
+        runAsync(key = "resource-user") {
+          try {
+            started.complete(Unit)
+            kotlinx.coroutines.awaitCancellation()
+          } finally {
+            withContext(NonCancellable) {
+              cleanupStarted.complete(Unit)
+              finishCleanup.await()
+            }
+          }
+        }
+      }
+    }
+
+    store.send(CounterIntent.Load)
+    runCurrent()
+    started.await()
+    store.close()
+    cleanupStarted.await()
+    assertFalse(resourceClosed)
+
+    finishCleanup.complete(Unit)
+    store.closeAndJoin()
+    assertEquals(true, resourceClosed)
+  }
+
+  @Test
+  fun `cancellation from retry predicate is not swallowed or reported as task failure`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val events = mutableListOf<StoreEvent>()
+    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
+      name = "retry-predicate-cancel",
+      initialState = CounterState(),
+      scope = this,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+    ) {
+      on<CounterIntent.Load> {
+        runAsync(
+          key = "retry",
+          retryPolicy = RetryPolicy(maxAttempts = 2, shouldRetry = { throw CancellationException("stop retry") }),
+        ) {
+          error("initial failure")
+        }
+      }
+    }
+    val collector = launch { store.events.collect { events += it } }
+
+    store.send(CounterIntent.Load)
+    advanceUntilIdle()
+
+    val outcomes = events.filterIsInstance<TaskLifecycleEvent>().map { it.outcome }
+    assertEquals(1, outcomes.count { it == TaskLifecycleOutcome.CANCELLED })
+    assertEquals(0, outcomes.count { it == TaskLifecycleOutcome.FAILED })
+    collector.cancel()
+    store.closeAndJoin()
+  }
+
   @Test
   fun `inspector records transitions and restores live state after time travel`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)

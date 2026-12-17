@@ -12,11 +12,13 @@ data class EkamStoreConfig(
   val effectBufferCapacity: Int = 64,
   val intentBufferCapacity: Int = 256,
   val taskBufferCapacity: Int = 128,
+  val eventBufferCapacity: Int = 256,
 ) {
   init {
     require(effectBufferCapacity > 0) { "effectBufferCapacity must be positive" }
     require(intentBufferCapacity > 0) { "intentBufferCapacity must be positive" }
     require(taskBufferCapacity > 0) { "taskBufferCapacity must be positive" }
+    require(eventBufferCapacity > 0) { "eventBufferCapacity must be positive" }
   }
 }
 

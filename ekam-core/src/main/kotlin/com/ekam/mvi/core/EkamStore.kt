@@ -7,6 +7,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
@@ -55,8 +58,10 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   private val scope = CoroutineScope(parentScope.coroutineContext + storeJob)
   private val queue = Channel<QueuedIntent<I>>(config.intentBufferCapacity)
   private val effectQueue = Channel<E>(config.effectBufferCapacity)
-  private val eventQueue = Channel<StoreEvent>(Channel.BUFFERED)
+  private val eventQueue = Channel<StoreEvent>(config.eventBufferCapacity)
   private val closed = AtomicBoolean(false)
+  private val onCloseInvoked = AtomicBoolean(false)
+  private val mutableDroppedEventCount = MutableStateFlow(0L)
   private val transitionSequence = AtomicLong(0L)
   private val latestJobs = ConcurrentHashMap<String, Job>()
   private val dropKeys = ConcurrentHashMap.newKeySet<String>()
@@ -85,6 +90,9 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
 
   /** Runtime events, distinct from the serialized tooling wire protocol. */
   val events: Flow<StoreEvent> = eventQueue.receiveAsFlow()
+
+  /** Number of runtime events dropped because the bounded diagnostic queue was full or closed. */
+  val droppedEventCount: StateFlow<Long> = mutableDroppedEventCount.asStateFlow()
 
   /** Whether the UI-facing state currently displays a historical snapshot. */
   val isTimeTraveling: StateFlow<Boolean> = mutableIsTimeTraveling.asStateFlow()
@@ -146,7 +154,23 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
         }
       }
     }
-    storeJob.invokeOnCompletion { closeChannels() }
+    storeJob.invokeOnCompletion {
+      if (closed.compareAndSet(false, true)) {
+        val children = synchronized(childConnectionsLock) {
+          childConnections.toList().also { childConnections.clear() }
+        }
+        children.forEach(EkamChildConnection::close)
+        inspectorHandle?.let(EkamInspectorRegistry::unregister)
+      }
+      closeChannels()
+      if (onCloseInvoked.compareAndSet(false, true)) {
+        try {
+          onClose?.invoke()
+        } catch (_: Exception) {
+          // Resource cleanup must not prevent the store from completing shutdown.
+        }
+      }
+    }
     startEventSources()
   }
 
@@ -162,10 +186,12 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
 
   /** Enqueues an intent and waits until its synchronous transition has committed. */
   suspend fun send(intent: I) {
+    currentCoroutineContext().ensureActive()
     check(!closed.get()) { "Ekam 2.0 store '" + name + "' is closed." }
     val acknowledgement = kotlinx.coroutines.CompletableDeferred<Unit>()
-    val result = queue.trySend(QueuedIntent(intent, acknowledgement))
-    check(result.isSuccess) { "Ekam 2.0 store '" + name + "' is closed or its intent queue is full." }
+    // Suspending send applies backpressure for tasks, event sources, and child forwarding.
+    // Use dispatch() when the caller explicitly wants a non-blocking drop-on-overload contract.
+    queue.send(QueuedIntent(intent, acknowledgement))
     acknowledgement.await()
   }
 
@@ -384,6 +410,9 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
         } else {
           try {
             retry.shouldRetry(failure)
+          } catch (cancelled: CancellationException) {
+            publishTask(task, TaskLifecycleOutcome.CANCELLED, attempt)
+            throw cancelled
           } catch (policyFailure: Exception) {
             if (policyFailure !== failure) failure.addSuppressed(policyFailure)
             false
@@ -412,7 +441,13 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
           break
         }
         publishTask(task, TaskLifecycleOutcome.RETRIED, attempt)
-        delay(requireNotNull(retry).computeDelayMs(baseDelay))
+        try {
+          delay(requireNotNull(retry).computeDelayMs(baseDelay))
+        } catch (cancelled: CancellationException) {
+          publishTask(task, TaskLifecycleOutcome.CANCELLED, attempt)
+          throw cancelled
+        }
+        currentCoroutineContext().ensureActive()
         baseDelay = (baseDelay.toDouble() * retry.backoffMultiplier)
           .coerceAtMost(retry.maxDelayMs.toDouble()).toLong()
         attempt++
@@ -465,7 +500,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   }
 
   private fun publishEvent(event: StoreEvent) {
-    eventQueue.trySend(event)
+    if (eventQueue.trySend(event).isFailure) mutableDroppedEventCount.update { it + 1L }
   }
 
   /** Observer failures are diagnostic-only and must never change store execution. */
@@ -527,48 +562,60 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     mapEffectToParentIntent: (CE) -> I?,
     onFailure: (Throwable) -> Unit = {},
   ): EkamChildConnection {
-    check(!closed.get()) { "Parent store '" + name + "' is closed." }
-    check(child.lifecycleJob.isActive) { "Child store '" + child.name + "' is closed." }
-    check(child.childConnectionAttached.compareAndSet(false, true)) {
-      "Child store '" + child.name + "' already has an active parent connection."
-    }
-    lateinit var connection: EkamChildConnection
-    fun report(failure: Throwable) {
+    val attachment = synchronized(childConnectionsLock) {
+      check(!closed.get()) { "Parent store '" + name + "' is closed." }
+      check(child.lifecycleJob.isActive) { "Child store '" + child.name + "' is closed." }
+      check(child.childConnectionAttached.compareAndSet(false, true)) {
+        "Child store '" + child.name + "' already has an active parent connection."
+      }
+      lateinit var connection: EkamChildConnection
+      fun report(failure: Throwable) {
+        try {
+          onFailure(failure)
+        } catch (cancelled: CancellationException) {
+          throw cancelled
+        } catch (_: Exception) {
+          // Diagnostic callbacks are isolated from parent/child execution.
+        }
+      }
+      fun forward(block: suspend () -> Unit): Job = scope.launch(start = CoroutineStart.LAZY) {
+        try {
+          block()
+        } catch (cancelled: CancellationException) {
+          throw cancelled
+        } catch (failure: Exception) {
+          report(failure)
+        }
+      }
       try {
-        onFailure(failure)
-      } catch (cancelled: CancellationException) {
-        throw cancelled
-      } catch (_: Exception) {
-        // Diagnostic callbacks are isolated from parent/child execution.
-      }
-    }
-    fun forward(block: suspend () -> Unit): Job = scope.launch(start = CoroutineStart.LAZY) {
-      try { block() } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { report(failure) }
-    }
-    val stateJob = forward {
-      child.state.collect { childState -> mapStateToParentIntent(childState)?.let { send(it) } }
-    }
-    val effectJob = forward {
-      child.effects.collect { childEffect -> mapEffectToParentIntent(childEffect)?.let { send(it) } }
-    }
-    connection = EkamChildConnection(
-      stateJob = stateJob,
-      effectJob = effectJob,
-      childJob = child.lifecycleJob,
-      awaitChildShutdown = ownership == ChildStoreOwnership.OWNED,
-      closeOwnedChild = { if (ownership == ChildStoreOwnership.OWNED) child.close() },
-      onClosed = {
+        val stateJob = forward {
+          child.state.collect { childState -> mapStateToParentIntent(childState)?.let { send(it) } }
+        }
+        val effectJob = forward {
+          child.effects.collect { childEffect -> mapEffectToParentIntent(childEffect)?.let { send(it) } }
+        }
+        connection = EkamChildConnection(
+          stateJob = stateJob,
+          effectJob = effectJob,
+          childJob = child.lifecycleJob,
+          awaitChildShutdown = ownership == ChildStoreOwnership.OWNED,
+          closeOwnedChild = { if (ownership == ChildStoreOwnership.OWNED) child.close() },
+          onClosed = {
+            child.childConnectionAttached.set(false)
+            synchronized(childConnectionsLock) { childConnections.remove(connection) }
+          },
+        )
+        childConnections.add(connection)
+        Triple(connection, stateJob, effectJob)
+      } catch (failure: Throwable) {
+        // A failed attach never transfers ownership of the child to this parent.
         child.childConnectionAttached.set(false)
-        synchronized(childConnectionsLock) { childConnections.remove(connection) }
-      },
-    )
-    synchronized(childConnectionsLock) {
-      check(!closed.get()) {
-        connection.close()
-        "Parent store '" + name + "' closed while attaching child."
+        throw failure
       }
-      childConnections.add(connection)
     }
+    val connection = attachment.first
+    val stateJob = attachment.second
+    val effectJob = attachment.third
     child.lifecycleJob.invokeOnCompletion { connection.close() }
     stateJob.start()
     effectJob.start()
@@ -583,13 +630,6 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     inspectorHandle?.let(EkamInspectorRegistry::unregister)
     storeJob.cancel()
     closeChannels()
-    try {
-      onClose?.invoke()
-    } catch (cancelled: CancellationException) {
-      throw cancelled
-    } catch (_: Exception) {
-      // Resource cleanup must not prevent the store from completing shutdown.
-    }
   }
 
   /** Cancels this store and suspends until its actor, tasks, and owned child stores terminate. */
