@@ -58,7 +58,7 @@ Do not perform I/O, suspend, launch coroutines, or access platform services insi
 - `send(intent)` suspends until the synchronous transition has committed. It fails if the store is closed or the bounded queue cannot accept the intent.
 - `state` is a `StateFlow<S>`.
 - `effects` is a bounded, single-consumer flow. Multiple collectors compete for effects; install one lifecycle-aware UI collector.
-- `events` is a single-consumer runtime diagnostic flow, distinct from the tooling wire protocol. Cross-cutting observers are invoked directly by the runtime.
+- `events` is a single-consumer runtime diagnostic flow, distinct from the tooling wire protocol. Cross-cutting observer callbacks are delivered in order on a bounded background queue, not on the transition actor. Overflow increments `droppedObserverNotificationCount` and emits `ObserverNotificationDroppedEvent`.
 
 ## 4. Async task policies
 
@@ -87,6 +87,7 @@ val config = EkamStoreConfig(
   effectBufferCapacity = 64,
   intentBufferCapacity = 256,
   taskBufferCapacity = 128,
+  observerBufferCapacity = 256,
 )
 ```
 
@@ -115,7 +116,13 @@ parent.connectChildStore(
 
 State and effects require explicit mappings. `OWNED` means the parent closes the child; `BORROWED` means the parent only detaches. A child can have one active parent connection. Use `closeAndJoin()` when shutdown must await task and child cleanup.
 
-## 8. Close stores
+## 8. Persist state without blocking transitions
+
+Core defines the platform-neutral `StatePersistence<S>` port. Its synchronous `restore(defaultState)` runs before the store is exposed; its suspendable `persist(state)` runs on the runtime IO dispatcher after commits. Persistence uses a conflated latest-snapshot queue, so a slow writer does not block the actor and intermediate snapshots may be coalesced.
+
+On Android, create the adapter with `savedStateHandle.persist(MyStateSaver)` from `:ekam-android` and pass it as `persistence = persistence` to `ekamStore`. The Android adapter keeps `SavedStateHandle` and AndroidX types out of core. The optional `onStatePersisted` callback is also asynchronous and runs after the persistence port.
+
+## 9. Close stores
 
 Tie store lifetime to its owning ViewModel or feature scope. Call `close()` for immediate cancellation, or suspend in `closeAndJoin()` when deterministic cleanup is required. Do not close a store from an individual Compose recomposition.
 
