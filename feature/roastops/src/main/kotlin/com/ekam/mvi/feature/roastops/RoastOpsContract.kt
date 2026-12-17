@@ -271,7 +271,7 @@ object RoastOpsContract {
   }
 
   /** Asynchronous side-effect commands declaring explicit per-key [ConcurrencyPolicy] rules. */
-  sealed interface Command : EkamCommand {
+  internal sealed interface Command : EkamCommand {
     /** Fetches either an initial/filtered page (`Latest`) or an append page (`Drop`). */
     data class FetchCatalog(val query: String, val roast: RoastLevel, val cursor: String?) : Command {
       override val concurrencyPolicy: ConcurrencyPolicy =

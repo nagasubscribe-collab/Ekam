@@ -2,12 +2,12 @@ package com.ekam.mvi.feature.roastops
 
 import com.ekam.mvi.core.ChildStoreOwnership
 import com.ekam.mvi.core.EffectHandler
-import com.ekam.mvi.core.EkamRuntimeConfig
 import com.ekam.mvi.core.EkamError
 import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.EkamResult
 import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.EkamStore
+import com.ekam.mvi.core.EkamRuntime
 import com.ekam.mvi.core.NoEffect
 import com.ekam.mvi.core.Reducer
 import com.ekam.mvi.core.SubscriptionMode
@@ -91,7 +91,7 @@ sealed interface FilterChildIntent : EkamIntent {
  * values and declares side-effect [RoastOpsContract.Command]s and one-shot [RoastOpsContract.Effect]s
  * without performing any I/O or coroutine launches.
  */
-class RoastOpsReducer :
+internal class RoastOpsReducer :
   Reducer<RoastOpsContract.State, RoastOpsContract.Intent, RoastOpsContract.Command, RoastOpsContract.Effect> {
   override fun reduce(
     state: RoastOpsContract.State,
@@ -272,7 +272,7 @@ class RoastOpsReducer :
  *
  * @param platform Shared [EkamPlatform] service container.
  */
-class RoastOpsEffectHandler(
+internal class RoastOpsEffectHandler(
   private val platform: EkamPlatform,
 ) : EffectHandler<RoastOpsContract.Command, RoastOpsContract.Intent> {
 
@@ -408,16 +408,15 @@ class RoastOpsStoreHolder(
     autoCheck = true,
   )
 
-  val store: EkamStore<RoastOpsContract.State, RoastOpsContract.Intent, RoastOpsContract.Command, RoastOpsContract.Effect> =
-    EkamStore(
+  private val reducer = RoastOpsReducer()
+  private val handler = RoastOpsEffectHandler(platform)
+
+  val store: EkamStore<RoastOpsContract.State, RoastOpsContract.Intent, RoastOpsContract.Effect> =
+    ekamStore(
       name = "RoastOpsStore",
       initialState = initialState.copy(catalog = initialState.catalog.beginInitial()),
-      reducer = RoastOpsReducer(),
-      effectHandler = RoastOpsEffectHandler(platform),
-      parentScope = scope,
-      dispatchers = platform.dispatchers,
-      clock = platform.clock,
-      bootstrapCommands = listOf(RoastOpsContract.Command.FetchCatalog(initialState.searchQuery, initialState.activeRoastFilter, null)),
+      scope = scope,
+      runtime = EkamRuntime(dispatchers = platform.dispatchers, clock = platform.clock),
       eventSources = listOf(
         eventSource("connectivity", SubscriptionMode.WhileSubscribed(2_000L)) {
           platform.connectivity.status.map { RoastOpsContract.Intent.ConnectivityUpdated(it is ConnectivityStatus.Offline) }
@@ -426,9 +425,7 @@ class RoastOpsStoreHolder(
           combine(
             platform.featureFlags.observeFlag(RoastOpsFlags.AiBaristaNotes),
             platform.featureFlags.observeFlag(RoastOpsFlags.ExpressRoastBadge),
-          ) { aiNotes, express ->
-            RoastOpsContract.Intent.FlagsUpdated(aiNotes, express)
-          }
+          ) { aiNotes, express -> RoastOpsContract.Intent.FlagsUpdated(aiNotes, express) }
         },
         eventSource("checkout_experiment", SubscriptionMode.WhileSubscribed(2_000L)) {
           platform.experiments.observe(RoastOpsExperiments.CheckoutCta, trackExposure = false).map {
@@ -436,18 +433,31 @@ class RoastOpsStoreHolder(
           }
         },
       ),
-      observers = platform.defaultObservers() +
-        if (EkamRuntimeConfig.enableInspectorByDefault) listOf(EkamToolingRuntime.observer) else emptyList(),
-    ).also { parent ->
+    ) {
+      on<RoastOpsContract.Intent> { intent ->
+        val transition = reducer.reduce(state, intent)
+        reduce { transition.state }
+        transition.effects.forEach(::effect)
+        transition.commands.forEach { command ->
+          runAsync(key = command.concurrencyKey, policy = command.concurrencyPolicy, retryPolicy = command.retryPolicy) {
+            try {
+              handler.handle(command) { result -> send(result) }
+            } catch (cancelled: CancellationException) {
+              throw cancelled
+            } catch (failure: Exception) {
+              handler.onError(command, failure)?.let { send(it) }
+            }
+          }
+        }
+      }
+    }.also { parent ->
       parent.connectChildStore(
         child = filterChildStore,
         ownership = ChildStoreOwnership.OWNED,
         mapStateToParentIntent = { childState ->
           if (childState.selectedRoast != parent.state.value.activeRoastFilter) {
             RoastOpsContract.Intent.RoastFilterSelected(childState.selectedRoast)
-          } else {
-            null
-          }
+          } else null
         },
         mapEffectToParentIntent = { null },
       )
@@ -457,7 +467,8 @@ class RoastOpsStoreHolder(
         mapStateToParentIntent = { RoastOpsContract.Intent.UpdateChildStateChanged(it) },
         mapEffectToParentIntent = { null },
       )
-    }
+    }.also { it.dispatch(RoastOpsContract.Intent.RetryCatalog) }
+
 
   /** Dispatches a roast level selection into [filterChildStore], which projects into [store]. */
   fun selectRoastFilter(roast: RoastLevel) {
