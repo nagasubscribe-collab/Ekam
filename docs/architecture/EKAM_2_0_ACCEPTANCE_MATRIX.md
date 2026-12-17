@@ -20,7 +20,7 @@ This matrix is the release gate for the 2.0 redesign. A capability is complete o
 | Persistence and close hooks | Restore ordering, persistence failure and deterministic shutdown tests | Implemented; lifecycle soak review remains open |
 | Bounded effects and runtime events | Overflow tests, observable counters and documented single-consumer semantics | Implemented; overflow counters and contract documented |
 | Observer callbacks | Observer isolation and callback contract tests | Implemented; callback cancellation isolation test passes |
-| Hilt runtime/observer wiring | Hilt component test proving injected runtime receives platform dispatchers, clock and observer set | Implemented; duplicate runtime provider removed; Hilt tests pass with Robolectric 4.18.1 |
+| Hilt runtime/observer wiring | Hilt component test proving injected runtime receives platform dispatchers, clock and observer set | Implemented; duplicate runtime provider removed; Hilt tests pass with Robolectric 4.17 and the Java 21 test-JVM access configuration |
 | Inspector, time travel and strict mode | Registration, historical/live-head separation and warning tests | Implemented; core/JVM job passed |
 | Platform-neutral core | Dependency graph and architecture boundary checks | Implemented; architecture-boundary job passed |
 
@@ -51,26 +51,25 @@ This matrix is the release gate for the 2.0 redesign. A capability is complete o
 | Gate | Evidence | Current assessment |
 |---|---|---|
 | Publication coverage | Every documented public artifact is represented in the BOM/catalog and release workflow | Core/platform/Android/Hilt/testing plus AI API, Flow Model and Inspector Runtime libraries are included in the BOM/catalog and tagged publication workflow; desktop Studio is distributed as native packages |
-| Full required CI matrix | All required jobs green on exact candidate SHA | Historical pass on `64d51d0`: [run #49996328596](https://github.com/nagasubscribe-collab/Ekam/actions/runs/49996328596). Later candidate commits require a fresh successful run |
-| API/binary compatibility | Kotlin API dump plus JVM/Android ABI review | Pending; no checked-in ABI baseline or automated binary compatibility gate |
+| Full required CI matrix | All required jobs green on exact candidate SHA | Full required CI passed on `fb01efe`: [run #50108544340](https://github.com/nagasubscribe-collab/Ekam/actions/runs/50108544340). All six required jobs succeeded; documentation-only security/acceptance updates after that run require a final full run on the updated PR head |
+| API/binary compatibility | Kotlin API dump plus JVM/Android ABI review | Generated ABI dump is available as a CI artifact and public API compile tests pass; checked-in baseline and automated compatibility enforcement remain open |
 | Concurrency and lifecycle stress | Repeated deterministic stress tests, no leaks/deadlocks | Deterministic lifecycle race and close/join tests pass; broader soak/performance testing remains open |
-| Security/privacy | Redaction, diagnostics payload and dependency review | Loopback transport is opt-in, loopback-only and outbound-only; bounded in-memory queues and a built-in assignment redactor are present. Redaction is defense in depth, not comprehensive. Dependency/security review remains open |
+| Security/privacy | Redaction, diagnostics payload and dependency review | Opt-in loopback-only, outbound-only transport with bounded queues and best-effort redaction; documentation now states loopback is not authentication and prohibits remote exposure. No client authentication/TLS is provided. Appropriate for trusted local development only; dependency/security audit remains open |
 | Dependency boundaries | Core/platform/Android/Studio dependency graph reviewed | Passed on the exact candidate; Studio optional-dependency boundary check green |
-| Publication metadata | Generated POM/module metadata and version catalog match 2.0.0 | Passed; Hilt POM, BOM POM and catalog checks green |
-| Local publication and consumer smoke | Publish core/BOM/plugin markers to Maven Local, then compile a separate consumer | Passed; independent Gradle project resolves the 2.0 BOM/core, applies `ekam.kotlin.library`, and compiles the canonical DSL |
+| Publication metadata | Generated POM/module metadata and version catalog match 2.0.0 | Passed on the last full CI run; Hilt, AI API, Flow Model and Inspector Runtime POMs, BOM/catalog checks all green |
+| Local publication and consumer smoke | Publish core/BOM/plugin markers to Maven Local, then compile a separate consumer | Passed on the last full CI run; independent Gradle project resolves the 2.0 BOM, core, AI API, Flow Model and Inspector Runtime artifacts, applies `ekam.kotlin.library`, and compiles the canonical DSL |
 | Remote publication and signing | Tagged GitHub Packages publication, sources/Javadoc and signing verification | Configured but intentionally not executed; no release tag or publication approval |
 | Android consumer validation | Standalone Android sample builds against candidate source | Todo tests and APK build pass; independent Maven consumer is currently JVM-based |
 
 ## Current validation snapshot
 
-- Last fully verified candidate remains `64d51d0826ac1ce250f17d679b5c232eb4f63985`; it predates subsequent changes.
-- Full required CI: [run #49996328596](https://github.com/nagasubscribe-collab/Ekam/actions/runs/49996328596), completed successfully on that exact SHA.
-- Run #49996328596 passed core/JVM, Android platform and integrations, Showcase, standalone Todo, architecture boundaries, and required CI summary on that older SHA.
-- The Android job also passed publication metadata generation, local Maven publication of core/BOM/convention plugins, and the independent consumer compile.
-- The later Robolectric 4.18.1 resolution attempt failed before tests could start. The dependency is now pinned to 4.17; Java 21 test JVMs receive narrowly scoped `--add-exports`/`--add-opens` flags for Robolectric's `jdk.internal.access` usage. Run #50104374583 exposed that runtime access issue; a new full run is required on the latest head.
-- Two intermediate validation runs were superseded/cancelled as the PR head advanced. Neither is treated as full validation. The latest full CI run on the exact current PR head is the required candidate evidence; verify its SHA and all required jobs before review.
+- Last full implementation validation: [run #50108544340](https://github.com/nagasubscribe-collab/Ekam/actions/runs/50108544340) passed on `fb01efe8a7bbd4aa2dd3ed3dbee8ef3acd870c75`.
+- All six required jobs passed: core/JVM (including AI API, Flow Model, Inspector Runtime and Studio tests), Android platform/Hilt, Showcase, standalone Todo, architecture boundaries, and required CI summary.
+- The Android job passed publication POM generation for Hilt and all three optional libraries, local Maven publication, and an independent consumer compile against the 2.0 BOM/core/AI/Flow/Inspector artifacts.
+- Robolectric is pinned to 4.17. Test JVMs receive narrowly scoped Java 21 module-access flags. The GCS-hosted Maven Central mirror is tried before Maven Central, which remains the Gradle fallback; Robolectric's runtime artifact fetch uses the mirror to avoid observed Central HTTP 429 throttling.
+- The acceptance/security documentation has since been clarified; a final full CI run on the updated PR head is required before review.
 - The release notes explicitly state the clean-break policy: no 1.0 compatibility shims, adapters, aliases, or migration guide.
-- This is a validation checkpoint, not release approval. Later commits must receive their own full CI run before becoming the release candidate.
+- This is validation evidence, not release approval. Remote publication/signing and stable release remain intentionally unexecuted pending explicit project-owner approval.
 
 ## Release rule
 
