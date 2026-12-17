@@ -1,9 +1,9 @@
 package com.ekam.mvi.inspector
 
 import com.ekam.mvi.core.EkamExperimentalApi
-import com.ekam.mvi.core.ToolingEventEnvelope
-import com.ekam.mvi.core.ToolingEventKind
-import com.ekam.mvi.core.ToolingEventPayload
+import com.ekam.mvi.inspector.ToolingEventEnvelope
+import com.ekam.mvi.inspector.ToolingEventKind
+import com.ekam.mvi.inspector.ToolingEventPayload
 import java.net.InetAddress
 import java.net.Socket
 import java.net.InetSocketAddress
