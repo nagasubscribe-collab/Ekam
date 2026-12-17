@@ -105,6 +105,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   private val eventQueue = Channel<StoreEvent>(config.eventBufferCapacity)
   private val storeId = UUID.randomUUID().toString()
   private val closed = AtomicBoolean(false)
+  private val channelsClosed = AtomicBoolean(false)
   private val onCloseInvoked = AtomicBoolean(false)
   private val mutableDroppedEventCount = MutableStateFlow(0L)
   private val mutableDroppedEffectCount = MutableStateFlow(0L)
@@ -194,14 +195,6 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
         children.forEach(EkamChildConnection::close)
       }
       closeChannels()
-      if (onCloseInvoked.compareAndSet(false, true)) {
-        notifyLifecycleObservers { it.onStoreClosed(name, storeId) }
-        try {
-          onClose?.invoke()
-        } catch (_: Exception) {
-          // Resource cleanup must not prevent the store from completing shutdown.
-        }
-      }
     }
     startEventSources()
   }
@@ -581,24 +574,41 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     }
   }
 
+  private fun finalizeClose() {
+    if (!onCloseInvoked.compareAndSet(false, true)) return
+    notifyLifecycleObservers { it.onStoreClosed(name, storeId) }
+    try {
+      onClose?.invoke()
+    } catch (_: Exception) {
+      // Resource cleanup must not prevent the store from completing shutdown.
+    }
+  }
+
   private fun closeChannels() {
+    if (!channelsClosed.compareAndSet(false, true)) return
     queue.close()
     effectQueue.close()
     persistenceQueue.close()
-    if (persistenceWorkerJob == null) {
-      persistenceJob.cancel()
-      observerQueue.close()
-      eventQueue.close()
-    } else {
-      persistenceWorkerJob.invokeOnCompletion {
-        observerQueue.close()
-        eventQueue.close()
-      }
-    }
-    if (observerWorkerJob == null) observerJob.cancel()
     sequentialQueues.values.forEach { it.close() }
     sequentialQueues.clear()
     sequentialWorkers.clear()
+
+    val closeDiagnostics = {
+      observerQueue.close()
+      eventQueue.close()
+      if (observerWorkerJob == null) {
+        finalizeClose()
+      } else {
+        observerWorkerJob.invokeOnCompletion { finalizeClose() }
+      }
+    }
+    if (persistenceWorkerJob == null) {
+      persistenceJob.cancel()
+      closeDiagnostics()
+    } else {
+      persistenceWorkerJob.invokeOnCompletion { closeDiagnostics() }
+    }
+    if (observerWorkerJob == null) observerJob.cancel()
   }
 
   /**
