@@ -1,101 +1,63 @@
-# Ekam MVI 1.0 — LLM Feature Playbook
+# Ekam MVI 2.0 — LLM Feature Playbook
 
-Copy this exact 3-file blueprint whenever building a new feature in Ekam MVI.
+Use this blueprint when building a feature against the 2.0 branch. The public authoring model is one store DSL: state, intent, effect, synchronous on<Intent> handlers, and typed runAsync tasks. Do not create public command, reducer, or effect-handler classes.
 
-## Step 1: Create the Module (`feature/<name>/build.gradle.kts`)
+## 1. Add a feature module
+~~~kotlin
+plugins { id("ekam.android.feature") }
+android { namespace = "com.example.feature.notes" }
+~~~
+Add the module to settings.gradle.kts and depend on the modules it actually uses.
 
-```kotlin
-plugins {
-  id("ekam.android.feature")
+## 2. Define the contract
+~~~kotlin
+data class NotesState(val query: String = "", val notes: List<Note> = emptyList(), val isLoading: Boolean = false) : EkamState
+sealed interface NotesIntent : EkamIntent {
+  data class QueryChanged(val value: String) : NotesIntent
+  data class NotesLoaded(val items: List<Note>) : NotesIntent
+  data class LoadFailed(val message: String) : NotesIntent
 }
-
-android {
-  namespace = "com.ekam.mvi.feature.<name>"
+sealed interface NotesEffect : EkamEffect {
+  data class ShowMessage(val value: String) : NotesEffect
 }
-```
+~~~
 
-Add `include(":feature:<name>")` to `settings.gradle.kts`.
+Keep state immutable. Intents represent user actions and asynchronous results. Effects are transient UI actions; durable visual information belongs in state.
 
-## Step 2: File 1 — `<Name>Contract.kt`
-
-```kotlin
-package com.ekam.mvi.feature.notes
-
-import com.ekam.mvi.core.*
-import com.ekam.mvi.platform.AnalyticsEvent
-import com.ekam.mvi.platform.TrackableIntent
-
-object NotesContract {
-  data class State(
-    val query: String = "",
-    val notes: Loadable<List<String>> = Loadable.Idle,
-    val isSubmitting: Boolean = false,
-  ) : EkamState
-
-  sealed interface Intent : EkamIntent {
-    data class QueryChanged(val query: String) : Intent
-    data class NotesLoaded(val items: List<String>) : Intent
-    data class LoadFailed(val error: EkamError) : Intent
-    data class AddClicked(val text: String) : Intent, TrackableIntent {
-      override fun toAnalyticsEvent() = AnalyticsEvent("note_add_clicked")
+## 3. Implement the store with the canonical DSL
+~~~kotlin
+fun createNotesStore(scope: CoroutineScope, repository: NotesRepository, runtime: EkamRuntime): EkamStore<NotesState, NotesIntent, NotesEffect> =
+  ekamStore(name = "NotesStore", initialState = NotesState(), scope = scope, runtime = runtime) {
+    on<NotesIntent.QueryChanged> { intent ->
+      reduce { copy(query = intent.value, isLoading = true) }
+      runAsync(key = "notes-search", policy = ConcurrencyPolicy.Latest) {
+        send(NotesIntent.NotesLoaded(repository.search(intent.value)))
+      }
     }
-    data object NoteSaved : Intent
-  }
-
-  sealed interface Command : EkamCommand {
-    data class Search(val query: String) : Command {
-      override val concurrencyKey = "notes_search"
-      override val concurrencyPolicy = ConcurrencyPolicy.Latest
-      override val retryPolicy = RetryPolicy(maxAttempts = 2)
-    }
-    data class SaveNote(val text: String) : Command {
-      override val concurrencyKey = "notes_save"
-      override val concurrencyPolicy = ConcurrencyPolicy.Drop
+    on<NotesIntent.NotesLoaded> { result -> reduce { copy(notes = result.items, isLoading = false) } }
+    on<NotesIntent.LoadFailed> { failure ->
+      reduce { copy(isLoading = false) }
+      effect(NotesEffect.ShowMessage(failure.message))
     }
   }
+~~~
 
-  sealed interface Effect : EkamEffect {
-    data class ShowMessage(val message: String) : Effect
-  }
-}
-```
+Rules:
+- An on<Intent> handler is synchronous.
+- Use reduce { ... } to compose state changes in one transition.
+- Use effect(value) for one-shot UI behavior.
+- Use runAsync(key, policy) { ... } for I/O and suspension.
+- Return typed result intents with send(...).
+- Add a narrow retry policy only for operations that are safe to repeat.
 
-## Step 3: File 2 — `<Name>Store.kt`
+## 4. Collect state and effects
 
-```kotlin
-class NotesReducer : Reducer<NotesContract.State, NotesContract.Intent, NotesContract.Command, NotesContract.Effect> {
-  override fun reduce(
-    state: NotesContract.State,
-    intent: NotesContract.Intent,
-  ): Transition<NotesContract.State, NotesContract.Command, NotesContract.Effect> = when (intent) {
-    is NotesContract.Intent.QueryChanged ->
-      state.copy(query = intent.query, notes = state.notes.toLoading())
-        .withCommand(NotesContract.Command.Search(intent.query))
-    is NotesContract.Intent.NotesLoaded ->
-      state.copy(notes = Loadable.Success(intent.items)).noChange()
-    is NotesContract.Intent.LoadFailed ->
-      state.copy(notes = state.notes.toFailure(intent.error))
-        .withEffect(NotesContract.Effect.ShowMessage(intent.error.message))
-    is NotesContract.Intent.AddClicked ->
-      state.copy(isSubmitting = true).withCommand(NotesContract.Command.SaveNote(intent.text))
-    NotesContract.Intent.NoteSaved ->
-      state.copy(isSubmitting = false).withEffect(NotesContract.Effect.ShowMessage("Saved!"))
-  }
-}
-```
+Collect store.state with lifecycle-aware Compose APIs. Install one lifecycle-aware collector for store.effects: the effect flow is bounded and single-consumer, so multiple collectors compete rather than receiving copies.
 
-## Step 4: File 3 — `<Name>Screen.kt`
+Do not launch untracked business work from a composable. Dispatch an intent and let the store own the task lifecycle.
 
-```kotlin
-@Composable
-fun NotesFeatureRoot(store: EkamStore<NotesContract.State, NotesContract.Intent, NotesContract.Command, NotesContract.Effect>) {
-  val state by store.collectState()
-  store.CollectEffects { effect -> /* Handle one-shot effects */ }
-  // Render state purely and assign Modifier.testTag(...) to interactive nodes
-}
-```
+## 5. Test the feature
 
-## Step 5: Verify with Layer 1 + Layer 2 Tests
+Use deterministic test dispatchers and the coroutine test scheduler. Cover state transitions, emitted effects, task policies, cancellation, retry eligibility, failures, and queue behavior. Add a Compose robot test for important user journeys when the feature has meaningful UI behavior.
 
-1. Test `NotesReducer` and `NotesStore` in pure JVM with `StoreTestHarness`.
-2. Add a BDD Robot extending `EkamComposeRobot` for the happy path and error state.
+Run the focused module test, then the relevant Showcase and standalone consumer builds. Record the exact commit and CI run; do not call a snippet compile-verified until it has been compiled.
