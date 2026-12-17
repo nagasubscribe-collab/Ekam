@@ -1,9 +1,9 @@
 package com.ekam.mvi.inspector
 
 import com.ekam.mvi.core.EkamExperimentalApi
-import com.ekam.mvi.core.EkamToolingObserver
+import com.ekam.mvi.inspector.EkamToolingObserver
 import com.ekam.mvi.core.StoreObserver
-import com.ekam.mvi.core.ToolingSession
+import com.ekam.mvi.inspector.ToolingSession
 import java.util.UUID
 
 /**
