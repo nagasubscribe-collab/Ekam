@@ -76,12 +76,6 @@ Optional `RetryPolicy` controls bounded retries. Cancellation is never a retry. 
 ## 5. Inject runtime policy and observers
 
 ```kotlin
-val runtime = EkamRuntime(
-  dispatchers = platform.dispatchers,
-  clock = platform.clock,
-  observers = applicationObservers,
-)
-
 val config = EkamStoreConfig(
   failOnUnhandledIntent = false,
   effectBufferCapacity = 64,
@@ -89,6 +83,13 @@ val config = EkamStoreConfig(
   taskBufferCapacity = 128,
   observerBufferCapacity = 256,
 )
+
+val runtime = Ekam.configure {
+  dispatchers = platform.dispatchers
+  clock = platform.clock
+  defaultStoreConfig = config
+  addObservers(applicationObservers)
+}
 ```
 
 Runtime and store configuration are immutable snapshots. Hilt integration can provide the application runtime with platform dispatchers, clock, and observer multibindings. Avoid relying on process-global mutable defaults.
