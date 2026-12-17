@@ -10,6 +10,14 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,6 +41,8 @@ class Ekam2Store<S : EkamState, I : EkamIntent, E : EkamEffect> internal constru
   private val runtime: EkamRuntime,
   private val config: EkamStoreConfig,
   private val handlers: Map<Class<out I>, TransitionHandler<S, I, E>>,
+  private val eventSources: List<EventSource<I>>,
+  private val onStatePersisted: ((S) -> Unit)?,
 ) : AutoCloseable {
   private data class QueuedIntent<I : EkamIntent>(
     val intent: I,
@@ -53,6 +63,11 @@ class Ekam2Store<S : EkamState, I : EkamIntent, E : EkamEffect> internal constru
   private val sequentialWorkers = ConcurrentHashMap<String, Job>()
   private val taskIdSequence = AtomicLong(0L)
   private val mutableState = MutableStateFlow(initialState)
+  private val childConnectionAttached = AtomicBoolean(false)
+  private val childConnections = ConcurrentHashMap.newKeySet<EkamChildConnection>()
+
+  internal val lifecycleJob: Job
+    get() = storeJob
 
   /** Current immutable state snapshot. */
   val state: StateFlow<S> = mutableState.asStateFlow()
@@ -87,6 +102,7 @@ class Ekam2Store<S : EkamState, I : EkamIntent, E : EkamEffect> internal constru
       }
     }
     storeJob.invokeOnCompletion { closeChannels() }
+    startEventSources()
   }
 
   /** Enqueues an intent without waiting for its transition to commit. */
@@ -127,13 +143,27 @@ class Ekam2Store<S : EkamState, I : EkamIntent, E : EkamEffect> internal constru
         }
         return
       }
-    val transition = TransitionScope<S, I, E>(mutableState.value) {
+    val previousState = mutableState.value
+    val transition = TransitionScope<S, I, E>(previousState) {
       name + "-task-" + taskIdSequence.incrementAndGet()
     }.apply {
       handler.handle(this, intent)
     }
     val nextSequence = transitionSequence.incrementAndGet()
     mutableState.value = transition.currentState
+    if (transition.currentState != previousState) {
+      try {
+        onStatePersisted?.invoke(transition.currentState)
+      } catch (failure: Exception) {
+        publishEvent(
+          StatePersistenceFailedEvent(
+            storeName = name,
+            occurredAtEpochMs = runtime.clock.nowEpochMillis(),
+            message = failure.message ?: failure::class.java.simpleName,
+          ),
+        )
+      }
+    }
     publishEvent(
       TransitionCommittedEvent(
         storeName = name,
@@ -144,6 +174,53 @@ class Ekam2Store<S : EkamState, I : EkamIntent, E : EkamEffect> internal constru
     )
     transition.effects.forEach { effect -> effectQueue.trySend(effect) }
     transition.tasks.forEach(::schedule)
+  }
+
+  private fun startEventSources() {
+    eventSources.forEach { source ->
+      when (val mode = source.mode) {
+        SubscriptionMode.AlwaysActive -> scope.launch { collectEventSourceSafely(source) }
+        is SubscriptionMode.WhileSubscribed -> scope.launch {
+          mutableState.subscriptionCount
+            .map { it > 0 }
+            .distinctUntilChanged()
+            .collectLatest { hasSubscribers ->
+              if (hasSubscribers) collectEventSourceSafely(source)
+            }
+        }
+      }
+    }
+  }
+
+  private suspend fun collectEventSourceSafely(source: EventSource<I>) {
+    val retry = source.retryPolicy
+    flow { emitAll(source.observe()) }
+      .retryWhen { failure, retryIndex ->
+        val attempt = retryIndex.toInt() + 1
+        val eligible = retry != null && attempt < retry.maxAttempts && failure !is CancellationException &&
+          try { retry.shouldRetry(failure) } catch (_: Exception) { false }
+        if (eligible) delay(retry!!.computeDelayMs(attempt))
+        eligible
+      }
+      .catch { failure ->
+        if (failure is CancellationException) throw failure
+        val recovery = try {
+          source.onError?.invoke(failure)
+        } catch (callbackFailure: Exception) {
+          if (callbackFailure !== failure) failure.addSuppressed(callbackFailure)
+          null
+        }
+        publishEvent(
+          EventSourceFailedEvent(
+            storeName = name,
+            occurredAtEpochMs = runtime.clock.nowEpochMillis(),
+            sourceName = source.name,
+            message = failure.message ?: failure::class.java.simpleName,
+          ),
+        )
+        recovery?.let(::dispatch)
+      }
+      .collect { send(it) }
   }
 
   private fun schedule(task: TaskDescriptor<I>) {
@@ -278,17 +355,70 @@ class Ekam2Store<S : EkamState, I : EkamIntent, E : EkamEffect> internal constru
     eventQueue.close()
   }
 
+  /**
+   * Attaches a child store using explicit state projection, effect mapping, and ownership.
+   * Forwarding failures are isolated and reported to [onFailure].
+   */
+  fun <CS : EkamState, CI : EkamIntent, CE : EkamEffect> connectChildStore(
+    child: Ekam2Store<CS, CI, CE>,
+    ownership: ChildStoreOwnership,
+    mapStateToParentIntent: (CS) -> I?,
+    mapEffectToParentIntent: (CE) -> I?,
+    onFailure: (Throwable) -> Unit = {},
+  ): EkamChildConnection {
+    check(!closed.get()) { "Parent store '" + name + "' is closed." }
+    check(child.lifecycleJob.isActive) { "Child store '" + child.name + "' is closed." }
+    check(child.childConnectionAttached.compareAndSet(false, true)) {
+      "Child store '" + child.name + "' already has an active parent connection."
+    }
+    lateinit var connection: EkamChildConnection
+    fun report(failure: Throwable) {
+      try { onFailure(failure) } catch (_: Exception) { /* diagnostic callbacks are isolated */ }
+    }
+    fun forward(block: suspend () -> Unit): Job = scope.launch(start = CoroutineStart.LAZY) {
+      try { block() } catch (cancelled: CancellationException) { throw cancelled } catch (failure: Exception) { report(failure) }
+    }
+    val stateJob = forward {
+      child.state.collect { childState -> mapStateToParentIntent(childState)?.let { send(it) } }
+    }
+    val effectJob = forward {
+      child.effects.collect { childEffect -> mapEffectToParentIntent(childEffect)?.let { send(it) } }
+    }
+    connection = EkamChildConnection(
+      stateJob = stateJob,
+      effectJob = effectJob,
+      childJob = child.lifecycleJob,
+      awaitChildShutdown = ownership == ChildStoreOwnership.OWNED,
+      closeOwnedChild = { if (ownership == ChildStoreOwnership.OWNED) child.close() },
+      onClosed = {
+        child.childConnectionAttached.set(false)
+        childConnections.remove(connection)
+      },
+    )
+    check(!closed.get()) {
+      connection.close()
+      "Parent store '" + name + "' closed while attaching child."
+    }
+    childConnections.add(connection)
+    child.lifecycleJob.invokeOnCompletion { connection.close() }
+    stateJob.start()
+    effectJob.start()
+    return connection
+  }
+
   /** Cancels the actor and all scheduled tasks. Safe to call repeatedly. */
   override fun close() {
     if (!closed.compareAndSet(false, true)) return
+    childConnections.toList().forEach(EkamChildConnection::close)
     storeJob.cancel()
     closeChannels()
   }
 
-  /** Cancels this store and suspends until its actor and child tasks have fully terminated. */
+  /** Cancels this store and suspends until its actor, tasks, and owned child stores terminate. */
   suspend fun closeAndJoin() {
     close()
     storeJob.cancelAndJoin()
+    childConnections.toList().forEach { it.closeAndJoin() }
   }
 }
 
@@ -372,6 +502,8 @@ fun <S : EkamState, I : EkamIntent, E : EkamEffect> ekamStore2(
   scope: CoroutineScope,
   runtime: EkamRuntime = EkamRuntime(),
   config: EkamStoreConfig = runtime.defaultStoreConfig,
+  eventSources: List<EventSource<I>> = emptyList(),
+  onStatePersisted: ((S) -> Unit)? = null,
   block: EkamStoreBuilder<S, I, E>.() -> Unit,
 ): Ekam2Store<S, I, E> {
   require(name.isNotBlank()) { "Store name must not be blank." }
@@ -383,5 +515,7 @@ fun <S : EkamState, I : EkamIntent, E : EkamEffect> ekamStore2(
     runtime = runtime,
     config = config,
     handlers = builder.handlers.toMap(),
+    eventSources = eventSources,
+    onStatePersisted = onStatePersisted,
   )
 }

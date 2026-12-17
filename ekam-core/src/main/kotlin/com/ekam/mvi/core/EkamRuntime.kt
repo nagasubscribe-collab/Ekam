@@ -47,6 +47,21 @@ data class IntentAcceptedEvent(
   val intentType: String,
 ) : StoreEvent
 
+/** A state persistence callback failed after the new state was committed. */
+data class StatePersistenceFailedEvent(
+  override val storeName: String,
+  override val occurredAtEpochMs: Long,
+  val message: String,
+) : StoreEvent
+
+/** An event source terminated after its configured retry policy was exhausted. */
+data class EventSourceFailedEvent(
+  override val storeName: String,
+  override val occurredAtEpochMs: Long,
+  val sourceName: String,
+  val message: String,
+) : StoreEvent
+
 /** An intent reached the actor but has no registered handler. */
 data class UnhandledIntentEvent(
   override val storeName: String,
