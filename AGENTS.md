@@ -1,6 +1,6 @@
 # AGENTS.md — Ekam repository engineering rules
 
-This repository is undergoing the Ekam MVI 1.0 redesign on the `feat/ekam-2.0` branch. The `main` branch and some existing documentation still describe Ekam 1.0. **Never assume that a 1.0 example is a valid 1.0 API.**
+This branch prepares Ekam MVI **1.0.0 as the first production release**. The `main` branch and previously published GitHub Packages 1.0.0 artifacts represent a superseded prototype API. **Never treat those prototype artifacts or examples as the new 1.0.0 public API.**
 
 ## Required skills
 
@@ -14,13 +14,13 @@ See `docs/ai/EKAM_1_0_AI_SKILLS.md` for the skill pack and AI-readiness roadmap.
 
 ## Source-of-truth order
 
-1. Accepted ADRs checked into this branch (currently ADR-012 for the shared tooling protocol), plus explicitly approved 1.0 design decisions.
+1. Accepted ADRs checked into this branch (including ADR-012 (shared tooling protocol), ADR-013 (child-store composition), and ADR-014 (public architecture ratification)), plus explicitly approved 1.0 design decisions.
 2. Compiled public source declarations at the checked-out commit.
 3. Executable tests and consumer samples compiled against that same commit.
 4. Version-matched tutorials and API reference.
 5. README summaries, prompt templates, generated context packs, and comments.
 
-If sources conflict, surface the conflict. Do not invent a missing API or copy a 1.0 snippet into a 1.0 implementation.
+If sources conflict, surface the conflict. Do not invent a missing API or copy superseded prototype examples into the new 1.0.0 implementation.
 
 ## Ratified Ekam 1.0 invariants
 
@@ -42,7 +42,7 @@ If sources conflict, surface the conflict. Do not invent a missing API or copy a
 - Bound queues and buffers; document overflow and delivery semantics.
 - Treat persistence schema evolution, process death, lifecycle ownership, and close races as first-class behavior.
 - Add deterministic tests for success, failure, cancellation, concurrency, retry, lifecycle, and resource cleanup.
-- Add consumer examples that compile against the actual 1.0 API. Todo's repository boundary refactor is not proof that Todo has migrated to 1.0.
+- Add consumer examples that compile against the actual 1.0 API. Todo must compile and run against the new 1.0.0 API through its repository boundary.
 - Keep AI tooling provider-neutral and optional. Never send project source or runtime traces externally without explicit consent; generated changes must be validated and reviewed before application.
 
 ## Verification
