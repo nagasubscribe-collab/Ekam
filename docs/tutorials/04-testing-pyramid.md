@@ -9,7 +9,7 @@ The `:ekam-testing` module provides `StoreTestScope`, `TestClock`, and `TestEkam
 ```kotlin
 @Test
 fun increment_updates_state() = runTest {
-  val store = ekamStore<CounterState, CounterIntent, NoEffect>(
+  val store = ekamStore<CounterState, CounterIntent >(
     name = "CounterStore",
     initialState = CounterState(),
     scope = backgroundScope,
