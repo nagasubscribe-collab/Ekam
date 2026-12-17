@@ -9,7 +9,6 @@ import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.EkamResult
 import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.EkamStore
-import com.ekam.mvi.core.EkamRuntime
 import com.ekam.mvi.core.StoreObserver
 import com.ekam.mvi.core.TaskLifecycleEvent
 import com.ekam.mvi.core.TaskLifecycleOutcome
@@ -20,6 +19,7 @@ import com.ekam.mvi.core.eventSource
 import com.ekam.mvi.platform.EkamHttpMethod
 import com.ekam.mvi.platform.EkamHttpRequest
 import com.ekam.mvi.platform.EkamPlatform
+import com.ekam.mvi.platform.toEkamRuntime
 import com.ekam.mvi.platform.EkamWorkRequest
 import com.ekam.mvi.platform.OnDeviceAiContract
 import com.ekam.mvi.platform.ReviewPromptResult
@@ -68,11 +68,7 @@ class LabStoreHolder(
   scope: CoroutineScope,
   observers: List<StoreObserver> = emptyList(),
 ) {
-  private val runtime = EkamRuntime(
-    dispatchers = platform.dispatchers,
-    clock = platform.clock,
-    observers = observers,
-  )
+  private val runtime = platform.toEkamRuntime(additionalObservers = observers)
   private val simulatedHandle = SavedStateHandle()
 
   /** Tier-1 `SimpleEkamStore` child store projecting numeric metric updates to [store]. */
