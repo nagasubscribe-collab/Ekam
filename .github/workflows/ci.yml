@@ -71,7 +71,7 @@ jobs:
           gradle --no-daemon --stacktrace \
             :ekam-platform:testDebugUnitTest :ekam-hilt:testDebugUnitTest \
             :ekam-android:testDebugUnitTest :ekam-testing:testDebugUnitTest
-      - name: Verify Ekam 2.0 BOM, catalog, and Hilt publication metadata
+      - name: Verify Ekam 1.0 BOM, catalog, and Hilt publication metadata
         run: |
           gradle --no-daemon --stacktrace -Pekam.publish.version=1.0.0 \
             :ekam-hilt:generatePomFileForReleasePublication \
@@ -102,7 +102,7 @@ jobs:
             :ekam-core:publishToMavenLocal :ekam-bom:publishToMavenLocal \
             :ekam-ai-api:publishToMavenLocal :ekam-flow-model:publishToMavenLocal \
             :ekam-inspector-runtime:publishToMavenLocal
-      - name: Compile independent consumer against published 2.0 artifacts
+      - name: Compile independent consumer against published 1.0 artifacts
         run: gradle --no-daemon --stacktrace -p verification/consumer-smoke clean build
       - name: Upload Android test reports
         if: failure()
