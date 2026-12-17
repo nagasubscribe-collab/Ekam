@@ -46,7 +46,7 @@ class StrictModeValidator(
    * @param state State instance to inspect.
    * @return List of newly discovered [StrictModeWarning]s (empty if valid or disabled).
    */
-  fun inspectState(storeName: String, state: EkamState): List<StrictModeWarning> {
+  fun inspectState(storeName: String, state: EkamState, storeId: String = storeName): List<StrictModeWarning> {
     if (!enabled) return emptyList()
     val found = mutableListOf<StrictModeWarning>()
     val fields = runCatching { state::class.java.declaredFields }.getOrDefault(emptyArray())
@@ -66,6 +66,7 @@ class StrictModeValidator(
             timestampMs = clock.nowEpochMillis(),
             message = "EkamStrictMode: State field '${field.name}' in ${state::class.simpleName} is mutable ($cls).",
             fixHint = "Replace with immutable List<T>/Set<T>/Map<K,V> created via listOf()/toList() so Compose & Time-Travel remain deterministic.",
+            storeId = storeId,
           )
         }
       }
@@ -109,14 +110,15 @@ class StrictModeValidator(
 
   override fun onTransition(entry: TraceEntry) {
     if (!enabled) return
-    inspectState(entry.storeName, entry.stateSnapshot)
+    inspectState(entry.storeName, entry.stateSnapshot, entry.storeId)
     if (entry.reducerDurationMicros > slowReducerThresholdMicros) {
       emitWarning(
         StrictModeWarning(
           storeName = entry.storeName,
           timestampMs = entry.timestampMs,
           message = "EkamStrictMode: Slow reducer in '${entry.storeName}' (${entry.reducerDurationMicros / 1000.0}ms > 16ms frame budget).",
-          fixHint = "Move heavy computation or IO out of Reducer.reduce() into an EffectHandler command.",
+          fixHint = "Move heavy computation or IO out of the synchronous handler into runAsync work.",
+          storeId = entry.storeId,
         ),
       )
     }
@@ -138,6 +140,7 @@ class StrictModeValidator(
 @EkamExperimentalApi
 class TimeTravelObserver(
   val storeName: String,
+  val storeId: String = storeName,
   private val maxEntries: Int = 100,
 ) : StoreObserver {
   init {
@@ -190,6 +193,7 @@ class TimeTravelObserver(
       commands = emptyList(),
       effects = emptyList(),
       reducerDurationMicros = 0L,
+      storeId = storeId,
     )
     _entries.value = listOf(entry)
     _displayedState.value = state
@@ -336,6 +340,7 @@ class TimeTravelObserver(
 data class InspectableStoreHandle(
   val storeName: String,
   val observer: TimeTravelObserver,
+  val storeId: String = observer.storeId,
   val isTimeTraveling: StateFlow<Boolean>,
   val activeCursorIndex: StateFlow<Int?>,
   val timeTravelTo: (Int) -> Unit,
@@ -427,43 +432,50 @@ class TimeTravelController(
     require(maxEntriesPerStore > 0) { "maxEntriesPerStore must be positive" }
   }
 
-  override fun onStoreCreated(storeName: String, initialState: EkamState) {
-    val observer = TimeTravelObserver(storeName, maxEntriesPerStore)
+  override fun onStoreCreated(storeName: String, storeId: String, initialState: EkamState) {
+    val observer = TimeTravelObserver(
+      storeName = storeName,
+      storeId = storeId,
+      maxEntries = maxEntriesPerStore,
+    )
     observer.recordInitial(initialState, clock.nowEpochMillis())
     val handle = InspectableStoreHandle(
       storeName = storeName,
       observer = observer,
+      storeId = storeId,
       isTimeTraveling = observer.isTimeTraveling,
       activeCursorIndex = observer.activeCursorIndex,
       timeTravelTo = { observer.timeTravelTo(it) },
       resumeLive = observer::resumeLive,
     )
-    observers.put(storeName, observer)?.let { previous ->
-      handles.remove(storeName)?.let(EkamInspectorRegistry::unregister)
-    }
-    handles[storeName] = handle
+    observers[storeId] = observer
+    handles[storeId] = handle
     EkamInspectorRegistry.register(handle)
   }
 
   override fun onTransition(entry: TraceEntry) {
-    observers[entry.storeName]?.onTransition(entry)
+    observers[entry.storeId]?.onTransition(entry)
   }
 
   override fun onCommandEvent(event: CommandTraceEvent) {
-    observers[event.storeName]?.onCommandEvent(event)
+    observers[event.storeId]?.onCommandEvent(event)
   }
 
   override fun onStrictModeWarning(warning: StrictModeWarning) {
-    observers[warning.storeName]?.onStrictModeWarning(warning)
+    val storeId = warning.storeId
+    if (storeId != null) observers[storeId]?.onStrictModeWarning(warning)
+    else observers.values.filter { it.storeName == warning.storeName }.forEach {
+      it.onStrictModeWarning(warning)
+    }
   }
 
-  override fun onStoreClosed(storeName: String) {
-    observers.remove(storeName)
-    handles.remove(storeName)?.let(EkamInspectorRegistry::unregister)
+  override fun onStoreClosed(storeName: String, storeId: String) {
+    observers.remove(storeId)
+    handles.remove(storeId)?.let(EkamInspectorRegistry::unregister)
   }
 
-  /** Active timeline observer for [storeName], if the store is registered. */
-  fun observerFor(storeName: String): TimeTravelObserver? = observers[storeName]
+  /** Active timeline observer for the unique [storeId], if the store is registered. */
+  fun observerFor(storeId: String): TimeTravelObserver? = observers[storeId]
 }
 
 /** Fans lifecycle and runtime observer callbacks out to a fixed set of opt-in tooling observers. */
