@@ -20,7 +20,7 @@ sealed interface CounterEffect : EkamEffect {
 }
 ```
 
-Keep state immutable. Intents represent user actions and internal results. Effects represent transient UI events such as navigation, snackbars, or haptics; durable UI information belongs in state.
+Keep state immutable. Intents represent user actions and internal results. Effects represent transient UI events such as navigation, snackbars, or haptics; durable UI information belongs in state. The effect queue is bounded and single-consumer; overflow drops the new effect and increments `droppedEffectCount`.
 
 ## 2. Create a store with the progressive DSL
 

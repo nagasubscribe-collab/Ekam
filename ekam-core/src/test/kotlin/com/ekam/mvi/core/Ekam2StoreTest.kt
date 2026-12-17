@@ -434,6 +434,28 @@ class EkamStoreTest {
   }
 
   @Test
+  fun `effect queue overflow is observable`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
+      name = "bounded-effects",
+      initialState = CounterState(),
+      scope = this,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+      config = EkamStoreConfig(effectBufferCapacity = 1),
+    ) {
+      on<CounterIntent.Increment> {
+        effect(CounterEffect.ReachedLimit)
+        effect(CounterEffect.ReachedLimit)
+      }
+    }
+
+    store.send(CounterIntent.Increment)
+
+    assertEquals(1L, store.droppedEffectCount.value)
+    store.closeAndJoin()
+  }
+
+  @Test
   fun `suspending send applies backpressure when the intent queue is full`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val store = ekamStore<CounterState, CounterIntent, CounterEffect>(

@@ -62,6 +62,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   private val closed = AtomicBoolean(false)
   private val onCloseInvoked = AtomicBoolean(false)
   private val mutableDroppedEventCount = MutableStateFlow(0L)
+  private val mutableDroppedEffectCount = MutableStateFlow(0L)
   private val transitionSequence = AtomicLong(0L)
   private val latestJobs = ConcurrentHashMap<String, Job>()
   private val dropKeys = ConcurrentHashMap.newKeySet<String>()
@@ -98,6 +99,9 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
 
   /** Number of runtime events dropped because the bounded diagnostic queue was full or closed. */
   val droppedEventCount: StateFlow<Long> = mutableDroppedEventCount.asStateFlow()
+
+  /** Number of one-shot effects dropped because the bounded effect queue was full or closed. */
+  val droppedEffectCount: StateFlow<Long> = mutableDroppedEffectCount.asStateFlow()
 
   /** Whether the UI-facing state currently displays a historical snapshot. */
   val isTimeTraveling: StateFlow<Boolean> = mutableIsTimeTraveling.asStateFlow()
@@ -274,6 +278,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     )
     transition.effects.forEach { effect ->
       if (effectQueue.trySend(effect).isFailure) {
+        mutableDroppedEffectCount.update { it + 1L }
         notifyObservers { it.onEffectDropped(name, effect) }
       }
     }
