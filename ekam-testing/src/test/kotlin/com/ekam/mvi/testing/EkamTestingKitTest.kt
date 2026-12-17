@@ -1,16 +1,12 @@
 package com.ekam.mvi.testing
 
-import com.ekam.mvi.core.EffectHandler
-import com.ekam.mvi.core.EkamCommand
 import com.ekam.mvi.core.EkamEffect
 import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.EkamResult
 import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.EkamStore
-import com.ekam.mvi.core.Reducer
-import com.ekam.mvi.core.noChange
-import com.ekam.mvi.core.withCommand
-import com.ekam.mvi.core.withEffect
+import com.ekam.mvi.core.EkamRuntime
+import com.ekam.mvi.core.ekamStore
 import com.ekam.mvi.platform.ConnectivityStatus
 import com.ekam.mvi.platform.EkamHttpRequest
 import com.ekam.mvi.platform.EkamHttpResponse
@@ -38,10 +34,6 @@ class EkamTestingKitTest {
     data object DelayedDone : CounterIntent
   }
 
-  private sealed interface CounterCommand : EkamCommand {
-    data object WaitAndFinish : CounterCommand
-  }
-
   private sealed interface CounterEffect : EkamEffect {
     data class Announced(val count: Int) : CounterEffect
   }
@@ -54,31 +46,26 @@ class EkamTestingKitTest {
     runTest(dispatcher) {
       val clock = TestClock(1_700_000_000_000L)
       val dispatchers = TestEkamDispatchers(dispatcher)
-      val store = EkamStore(
+      val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
         name = "HarnessTestStore",
         initialState = CounterState(),
-        reducer = Reducer { state, intent ->
-          when (intent) {
-            CounterIntent.Increment -> state.copy(count = state.count + 1)
-              .withEffect(CounterEffect.Announced(state.count + 1))
-            CounterIntent.TriggerDelayed -> state.copy(status = "pending")
-              .withCommand(CounterCommand.WaitAndFinish)
-            CounterIntent.DelayedDone -> state.copy(status = "done").noChange()
+        scope = this,
+        runtime = EkamRuntime(dispatchers = dispatchers, clock = clock),
+      ) {
+        on<CounterIntent.Increment> {
+          val nextCount = state.count + 1
+          reduce { copy(count = nextCount) }
+          effect(CounterEffect.Announced(nextCount))
+        }
+        on<CounterIntent.TriggerDelayed> {
+          reduce { copy(status = "pending") }
+          runAsync(key = "wait_and_finish") {
+            delay(500L)
+            send(CounterIntent.DelayedDone)
           }
-        },
-        effectHandler = object : EffectHandler<CounterCommand, CounterIntent> {
-          override suspend fun handle(command: CounterCommand, emit: suspend (CounterIntent) -> Unit) {
-            if (command == CounterCommand.WaitAndFinish) {
-              delay(500L)
-              emit(CounterIntent.DelayedDone)
-            }
-          }
-        },
-        parentScope = this,
-        dispatchers = dispatchers,
-        clock = clock,
-        enableInspector = false,
-      )
+        }
+        on<CounterIntent.DelayedDone> { reduce { copy(status = "done") } }
+      }
 
       store.test(this) {
         assertStateEquals(CounterState(count = 0, status = "idle"))
