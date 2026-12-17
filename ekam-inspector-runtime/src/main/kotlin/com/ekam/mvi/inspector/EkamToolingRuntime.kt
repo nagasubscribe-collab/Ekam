@@ -2,7 +2,6 @@ package com.ekam.mvi.inspector
 
 import com.ekam.mvi.core.EkamExperimentalApi
 import com.ekam.mvi.inspector.EkamToolingObserver
-import com.ekam.mvi.core.StoreObserver
 import com.ekam.mvi.inspector.ToolingSession
 import java.util.UUID
 
@@ -32,13 +31,23 @@ object EkamToolingRuntime {
     },
   )
 
-  val observer: StoreObserver = EkamToolingObserver(
-    session = ToolingSession(
-      sessionId = UUID.randomUUID().toString(),
-      frameworkVersion = "1.0.0",
-      startedAtEpochMs = System.currentTimeMillis(),
+  private val timeTravelController = TimeTravelController()
+  private val strictModeValidator = StrictModeValidator()
+
+  /** One opt-in observer that enables trace history, strict-mode diagnostics, and protocol export. */
+  val observer = CompositeStoreObserver(
+    listOf(
+      timeTravelController,
+      strictModeValidator,
+      EkamToolingObserver(
+        session = ToolingSession(
+          sessionId = UUID.randomUUID().toString(),
+          frameworkVersion = "1.0.0",
+          startedAtEpochMs = System.currentTimeMillis(),
+        ),
+        sink = safeSink,
+      ),
     ),
-    sink = safeSink,
   )
 
   /** Clears the process-local recording and its eviction counter. */
