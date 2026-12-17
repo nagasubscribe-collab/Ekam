@@ -6,16 +6,21 @@ This documentation site contains both the published **Ekam MVI 1.0** reference a
 
 ## Recommended Learning Path
 
-1. [Core Concepts](core-concepts.md) — Understand Store, State, Intent, Command, Effect, and MVI vs MVVM.
-2. [Getting Started](getting-started.md) — Add Ekam to Gradle, bootstrap EkamPlatform, and run the local test suite.
-3. [Tutorial 1: Build Your First Feature](tutorials/01-first-feature.md).
-4. [Tutorial 2: Flows, Concurrency & Child Stores](tutorials/02-concurrency-and-flows.md).
-5. [Tutorial 3: Process Death & Time-Travel](tutorials/03-process-death-and-debugging.md).
-6. [Tutorial 4: Testing Pyramid](tutorials/04-testing-pyramid.md).
-7. [Tutorial 5: Customizing Platform Ports](tutorials/05-customizing-platform-ports.md).
-8. [Tutorial 6: Gradle Plugins, BOM & Catalog](tutorials/06-gradle-bom-and-publishing.md).
-9. [Tutorial 7: Dependency Injection](tutorials/07-dependency-injection.md).
-10. [AI Coding Tools Guide](ai-tools/AI_CODING_TOOLS_GUIDE.md).
+1. [Core Concepts](core-concepts.md) — Understand Store, State, Intent, Task, Effect, and MVI vs MVVM.
+2. [Ekam 2.0 Getting Started](ekam-2.0.md) — Build a canonical three-generic store with the progressive DSL.
+3. [Ekam 2.0 release notes (draft)](releases/2.0.0.md) — Review the API changes and migration direction.
+4. [Tutorial 1: Build Your First Feature](tutorials/01-first-feature.md).
+5. [Tutorial 2: Flows, Concurrency & Child Stores](tutorials/02-concurrency-and-flows.md).
+6. [Tutorial 3: Process Death & Time-Travel](tutorials/03-process-death-and-debugging.md).
+7. [Tutorial 4: Testing Pyramid](tutorials/04-testing-pyramid.md).
+8. [Tutorial 5: Customizing Platform Ports](tutorials/05-customizing-platform-ports.md).
+9. [Tutorial 6: Gradle Plugins, BOM & Catalog](tutorials/06-gradle-bom-and-publishing.md).
+10. [Tutorial 7: Dependency Injection](tutorials/07-dependency-injection.md).
+11. [AI Coding Tools Guide](ai-tools/AI_CODING_TOOLS_GUIDE.md).
+
+## Historical Ekam 1.0 reference
+
+The [1.0 Getting Started](getting-started.md) and [1.0 FAQ](faq.md) describe the published 1.0 artifacts. Do not use their command/reducer examples for Ekam 2.0.
 
 ## Ekam Studio and Runtime Tooling
 

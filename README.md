@@ -4,7 +4,7 @@
 
 Ekam 2.0 uses one progressive store API: simple features start with a small typed DSL, and advanced features use the same model with task scheduling, persistence, observability, and child-store composition.
 
-> **Release status:** Ekam 2.0 is under active development on [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58). It is not a stable published release. The existing GitHub Packages artifacts remain 1.0.0; do not use a 1.0.0 dependency expecting the 2.0 API. The 2.0 acceptance matrix is the authoritative release gate.
+> **Release status:** Ekam 2.0 is under active development on [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58). It is not a stable published release. The existing GitHub Packages artifacts remain 1.0.0; do not use a 1.0.0 dependency expecting the 2.0 API. See the [2.0 release notes draft](docs/releases/2.0.0.md) and [acceptance matrix](docs/architecture/EKAM_2_0_ACCEPTANCE_MATRIX.md).
 
 ## Core principles
 
