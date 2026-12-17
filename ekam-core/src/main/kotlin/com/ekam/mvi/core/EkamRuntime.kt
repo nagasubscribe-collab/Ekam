@@ -116,7 +116,7 @@ enum class TaskLifecycleOutcome {
 }
 
 /**
- * Internal typed work descriptor used by the 2.0 scheduler.
+ * Internal typed work descriptor used by the 1.0 scheduler.
  *
  * Feature-facing APIs will register suspend work in the progressive DSL. The DSL compiler creates
  * these descriptors so no command type parameter or command marker interface leaks into Store APIs.
