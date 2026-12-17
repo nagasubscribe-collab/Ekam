@@ -9,7 +9,6 @@ import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.EkamResult
 import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.EkamStore
-import com.ekam.mvi.core.EkamStoreConfig
 import com.ekam.mvi.core.ekamStore
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
@@ -621,7 +620,6 @@ fun createOnDeviceAiChildStore(
     name = name,
     initialState = OnDeviceAiContract.State(),
     scope = scope,
-    config = EkamStoreConfig(enableInspector = false),
     onClose = { ai.close() },
   ) {
     on<OnDeviceAiContract.Intent.CheckAvailability> {
