@@ -6,7 +6,7 @@ The first AI milestone adds `:ekam-ai-api`, a provider-neutral Kotlin contract m
 
 It defines:
 
-- Task types for feature contracts, reducers, effect handlers, tests, concurrency analysis, trace diagnosis, and refactoring.
+- Task types for feature contracts, canonical store DSL implementation, async task generation, tests, concurrency analysis, trace diagnosis, and refactoring.
 - Typed context items with data sensitivity classifications.
 - Provider descriptors indicating whether data is processed externally.
 - Explicit project-source and runtime-trace upload consent.
@@ -43,7 +43,8 @@ The IDE/desktop host must still implement secret scanning and field-level trace 
 ## Planned Ekam-specific skills
 
 - Feature contract generation using the current Ekam API version.
-- Reducer and effect-handler generation.
+- Canonical ekamStore<State, Intent, Effect> DSL generation.
+- runAsync task generation with typed result intents and explicit concurrency policies.
 - Tests using `:ekam-testing` and the repository's established test harness.
 - Concurrency analysis for Latest, Sequential, Drop, and Concurrent semantics.
 - Trace diagnosis using correlated command IDs and Flow runtime graphs.

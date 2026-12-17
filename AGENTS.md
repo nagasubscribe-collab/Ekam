@@ -14,7 +14,7 @@ See `docs/ai/EKAM_2_0_AI_SKILLS.md` for the skill pack and AI-readiness roadmap.
 
 ## Source-of-truth order
 
-1. Accepted architecture decisions (especially ADR-013 and ADR-014 on the 2.0 branch).
+1. Accepted ADRs checked into this branch (currently ADR-012 for the shared tooling protocol), plus explicitly approved 2.0 design decisions.
 2. Compiled public source declarations at the checked-out commit.
 3. Executable tests and consumer samples compiled against that same commit.
 4. Version-matched tutorials and API reference.
@@ -38,7 +38,7 @@ If sources conflict, surface the conflict. Do not invent a missing API or copy a
 
 - Keep `:ekam-core` platform-neutral; Android/Compose/DI/tooling adapters belong in their respective modules.
 - Prefer immutable state and typed APIs. Avoid reflection, global mutable state, stringly typed routing, and speculative public extension points.
-- Do not catch and suppress `CancellationException`. Avoid catching fatal JVM `Error` in ordinary recovery/observer paths.
+- Propagate CancellationException from suspending tasks and event-source collection. StoreObserver callbacks are synchronous diagnostics; isolate callback exceptions (including a thrown CancellationException) so they cannot cancel the store actor. Do not catch fatal JVM Error in ordinary recovery paths.
 - Bound queues and buffers; document overflow and delivery semantics.
 - Treat persistence schema evolution, process death, lifecycle ownership, and close races as first-class behavior.
 - Add deterministic tests for success, failure, cancellation, concurrency, retry, lifecycle, and resource cleanup.

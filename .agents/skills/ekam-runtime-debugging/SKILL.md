@@ -31,7 +31,7 @@ Use this skill for concurrency bugs, missing or duplicated state changes, stale 
 1. Create a deterministic regression test that reproduces the failing sequence.
 2. Fix the smallest underlying cause; do not mask it with delays, broad catches, or global locks without proof.
 3. Preserve reducer purity and one-transition semantics.
-4. Ensure ordinary observer/diagnostic failures cannot corrupt core state, while cancellation and fatal JVM errors are not casually swallowed.
+4. Ensure synchronous observer/diagnostic callback exceptions cannot corrupt core state or cancel the actor; preserve cancellation propagation from suspending tasks/event-source collection and do not swallow fatal JVM errors.
 5. Verify resource cleanup and idempotent close behavior.
 6. Run the focused test repeatedly if scheduling or races are involved, then run the relevant module and consumer suites.
 

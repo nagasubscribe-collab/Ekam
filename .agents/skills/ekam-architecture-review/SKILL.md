@@ -21,7 +21,7 @@ Use this skill before stabilizing public APIs, adding framework modules, changin
 - Is reducer execution synchronous and pure?
 - Are task scheduling, identity, cancellation, result routing, retry, and shutdown semantics explicit?
 - Are buffers bounded and overflow behavior documented?
-- Are observer failures isolated without swallowing cancellation or fatal errors?
+- Are synchronous observer callback exceptions (including CancellationException) isolated from the actor, while cancellation from suspending work still propagates? Are fatal JVM errors allowed to surface?
 - Are parent/child ownership and close races safe and idempotent?
 - Are persistence restore barriers, schema evolution, and corruption behavior specified?
 
