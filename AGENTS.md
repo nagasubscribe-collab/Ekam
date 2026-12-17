@@ -1,6 +1,6 @@
 # AGENTS.md — Ekam repository engineering rules
 
-This repository is undergoing the Ekam MVI 2.0 redesign on the `feat/ekam-2.0` branch. The `main` branch and some existing documentation still describe Ekam 1.0. **Never assume that a 1.0 example is a valid 2.0 API.**
+This repository is undergoing the Ekam MVI 1.0 redesign on the `feat/ekam-1.0` branch. The `main` branch and some existing documentation still describe Ekam 1.0. **Never assume that a 1.0 example is a valid 1.0 API.**
 
 ## Required skills
 
@@ -10,19 +10,19 @@ Before substantial work, read the relevant skill:
 - Runtime/concurrency/lifecycle diagnosis: `.agents/skills/ekam-runtime-debugging/SKILL.md`
 - Public API and production-readiness review: `.agents/skills/ekam-architecture-review/SKILL.md`
 
-See `docs/ai/EKAM_2_0_AI_SKILLS.md` for the skill pack and AI-readiness roadmap.
+See `docs/ai/EKAM_1_0_AI_SKILLS.md` for the skill pack and AI-readiness roadmap.
 
 ## Source-of-truth order
 
-1. Accepted ADRs checked into this branch (currently ADR-012 for the shared tooling protocol), plus explicitly approved 2.0 design decisions.
+1. Accepted ADRs checked into this branch (currently ADR-012 for the shared tooling protocol), plus explicitly approved 1.0 design decisions.
 2. Compiled public source declarations at the checked-out commit.
 3. Executable tests and consumer samples compiled against that same commit.
 4. Version-matched tutorials and API reference.
 5. README summaries, prompt templates, generated context packs, and comments.
 
-If sources conflict, surface the conflict. Do not invent a missing API or copy a 1.0 snippet into a 2.0 implementation.
+If sources conflict, surface the conflict. Do not invent a missing API or copy a 1.0 snippet into a 1.0 implementation.
 
-## Ratified Ekam 2.0 invariants
+## Ratified Ekam 1.0 invariants
 
 - One progressive authoring DSL for simple and advanced stores.
 - No public command generic; typed task descriptors remain internal.
@@ -42,7 +42,7 @@ If sources conflict, surface the conflict. Do not invent a missing API or copy a
 - Bound queues and buffers; document overflow and delivery semantics.
 - Treat persistence schema evolution, process death, lifecycle ownership, and close races as first-class behavior.
 - Add deterministic tests for success, failure, cancellation, concurrency, retry, lifecycle, and resource cleanup.
-- Add consumer examples that compile against the actual 2.0 API. Todo's repository boundary refactor is not proof that Todo has migrated to 2.0.
+- Add consumer examples that compile against the actual 1.0 API. Todo's repository boundary refactor is not proof that Todo has migrated to 1.0.
 - Keep AI tooling provider-neutral and optional. Never send project source or runtime traces externally without explicit consent; generated changes must be validated and reviewed before application.
 
 ## Verification
@@ -54,4 +54,4 @@ If sources conflict, surface the conflict. Do not invent a missing API or copy a
 
 ## Release discipline
 
-PR #58 is the consolidated 2.0 implementation PR and must remain a draft until the acceptance matrix is complete. Do not merge it or publish stable 2.0 without separate explicit project-owner approval.
+PR #58 is the consolidated 1.0 implementation PR and must remain a draft until the acceptance matrix is complete. Do not merge it or publish stable 1.0 without separate explicit project-owner approval.
