@@ -10,6 +10,7 @@ import com.ekam.mvi.core.EkamResult
 import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.EkamStore
 import com.ekam.mvi.core.EkamRuntime
+import com.ekam.mvi.core.StoreObserver
 import com.ekam.mvi.core.TaskLifecycleEvent
 import com.ekam.mvi.core.TaskLifecycleOutcome
 import com.ekam.mvi.inspector.StrictModeValidator
@@ -65,7 +66,13 @@ sealed interface LabFilterChildIntent : EkamIntent {
 class LabStoreHolder(
   val platform: EkamPlatform,
   scope: CoroutineScope,
+  observers: List<StoreObserver> = emptyList(),
 ) {
+  private val runtime = EkamRuntime(
+    dispatchers = platform.dispatchers,
+    clock = platform.clock,
+    observers = observers,
+  )
   private val simulatedHandle = SavedStateHandle()
 
   /** Tier-1 `SimpleEkamStore` child store projecting numeric metric updates to [store]. */
@@ -73,6 +80,7 @@ class LabStoreHolder(
     name = "LabMetricChild",
     initialState = LabMetricChildState(),
     scope = scope,
+    runtime = runtime,
   ) {
     on<LabMetricChildIntent.Bump> { reduce { copy(metric = metric + 5) } }
     on<LabMetricChildIntent.Reset> { reduce { copy(metric = 0) } }
@@ -92,6 +100,7 @@ class LabStoreHolder(
     ai = platform.onDeviceAi,
     scope = scope,
     name = "LabOnDeviceAiStore",
+    runtime = runtime,
   )
 
 
@@ -103,7 +112,7 @@ class LabStoreHolder(
       name = "EkamLabStore",
       initialState = LabContract.State(),
       scope = scope,
-      runtime = EkamRuntime(dispatchers = platform.dispatchers, clock = platform.clock),
+      runtime = runtime,
       eventSources = listOf(
         eventSource("lab_while_subscribed_ticker", SubscriptionMode.WhileSubscribed(1_500L)) {
           flow {
