@@ -6,7 +6,6 @@ import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.EkamResult
 import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.EkamStore
-import com.ekam.mvi.core.EkamRuntime
 import com.ekam.mvi.core.StoreObserver
 import com.ekam.mvi.core.EkamStoreBuilder
 import com.ekam.mvi.core.TaskScope
@@ -19,6 +18,7 @@ import com.ekam.mvi.platform.ConnectivityStatus
 import com.ekam.mvi.platform.EkamHttpMethod
 import com.ekam.mvi.platform.EkamHttpRequest
 import com.ekam.mvi.platform.EkamPlatform
+import com.ekam.mvi.platform.toEkamRuntime
 import com.ekam.mvi.platform.EkamWorkRequest
 import com.ekam.mvi.platform.OnDevicePromptRequest
 import com.ekam.mvi.platform.ReviewPromptResult
@@ -479,11 +479,7 @@ class RoastOpsStoreHolder(
   initialState: RoastOpsContract.State = RoastOpsContract.State(),
   observers: List<StoreObserver> = emptyList(),
 ) {
-  private val runtime = EkamRuntime(
-    dispatchers = platform.dispatchers,
-    clock = platform.clock,
-    observers = observers,
-  )
+  private val runtime = platform.toEkamRuntime(additionalObservers = observers)
   /** Child store created with the Tier-1 `ekamStore` DSL managing roast filter selection. */
   val filterChildStore = ekamStore<FilterChildState, FilterChildIntent>(
     name = "RoastOpsFilterChild",
