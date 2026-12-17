@@ -466,7 +466,7 @@ class EkamStoreCoreTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val clock = FixedClock()
 
-    val child = ekamStore<CounterState, CounterIntent, NoEffect>(
+    val child = legacyEkamStore<CounterState, CounterIntent, NoEffect>(
       name = "ChildCounter",
       initialState = CounterState(1),
       scope = backgroundScope,
@@ -511,7 +511,7 @@ class EkamStoreCoreTest {
   @Test
   fun `BORROWED child remains usable after connection close`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val child = ekamStore<CounterState, CounterIntent, NoEffect>(
+    val child = legacyEkamStore<CounterState, CounterIntent, NoEffect>(
       name = "BorrowedChild",
       initialState = CounterState(1),
       scope = backgroundScope,
@@ -548,7 +548,7 @@ class EkamStoreCoreTest {
   @Test
   fun `OWNED child closes with connection and repeated close is safe`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val child = ekamStore<CounterState, CounterIntent, NoEffect>(
+    val child = legacyEkamStore<CounterState, CounterIntent, NoEffect>(
       name = "OwnedChild",
       initialState = CounterState(1),
       scope = backgroundScope,
@@ -586,7 +586,7 @@ class EkamStoreCoreTest {
   fun `child projection failures are reported without cancelling parent store`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val failures = mutableListOf<Throwable>()
-    val child = ekamStore<CounterState, CounterIntent, NoEffect>(
+    val child = legacyEkamStore<CounterState, CounterIntent, NoEffect>(
       name = "FailingProjectionChild",
       initialState = CounterState(1),
       scope = backgroundScope,
