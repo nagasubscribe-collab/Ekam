@@ -59,7 +59,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
 
   private val storeJob = SupervisorJob(parentScope.coroutineContext[Job])
   private val scope = CoroutineScope(parentScope.coroutineContext + storeJob)
-  private val observerJob = SupervisorJob(parentScope.coroutineContext[Job])
+  private val observerJob = SupervisorJob()
   private val observerScope = CoroutineScope(parentScope.coroutineContext + observerJob)
   private val observers: List<StoreObserver> = runtime.observers
   private val observerQueue = Channel<(StoreObserver) -> Unit>(config.observerBufferCapacity)
@@ -74,7 +74,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
       }
     }
   }.also { worker -> worker.invokeOnCompletion { observerJob.cancel() } }
-  private val persistenceJob = SupervisorJob(parentScope.coroutineContext[Job])
+  private val persistenceJob = SupervisorJob()
   private val persistenceScope = CoroutineScope(parentScope.coroutineContext + persistenceJob)
   private val persistenceQueue = Channel<S>(Channel.CONFLATED)
   private val persistenceWorkerJob: Job? =
