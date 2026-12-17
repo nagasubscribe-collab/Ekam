@@ -3,8 +3,6 @@ package com.ekam.mvi.feature.lab
 import androidx.lifecycle.SavedStateHandle
 import com.ekam.mvi.android.SavedStateHandleBridge
 import com.ekam.mvi.core.ChildStoreOwnership
-import com.ekam.mvi.core.CommandOutcome
-import com.ekam.mvi.core.CommandTraceEvent
 import com.ekam.mvi.core.ConcurrencyPolicy
 import com.ekam.mvi.core.EffectHandler
 import com.ekam.mvi.core.EkamExperimentalApi
@@ -12,9 +10,12 @@ import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.EkamResult
 import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.EkamStore
+import com.ekam.mvi.core.EkamRuntime
+import com.ekam.mvi.core.TaskLifecycleEvent
+import com.ekam.mvi.core.TaskLifecycleOutcome
+import com.ekam.mvi.core.StrictModeValidator
 import com.ekam.mvi.core.NoEffect
 import com.ekam.mvi.core.Reducer
-import com.ekam.mvi.core.StoreObserver
 import com.ekam.mvi.core.SubscriptionMode
 import com.ekam.mvi.core.ekamStore
 import com.ekam.mvi.core.eventSource
@@ -32,6 +33,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 
 /** State for the Lab's child store demonstrating explicit 2.0 state projection. */
 data class LabMetricChildState(val metric: Int = 42) : EkamState
@@ -97,26 +100,6 @@ class LabStoreHolder(
     name = "LabOnDeviceAiStore",
   )
 
-  private lateinit var backingStore: EkamStore<LabContract.State, LabContract.Intent, LabContract.Command, LabContract.Effect>
-
-  private val dropObserver = object : StoreObserver {
-    override fun onCommandEvent(event: CommandTraceEvent) {
-      if (event.outcome == CommandOutcome.DroppedWhileBusy && event.key.startsWith("lab_track_")) {
-        val currentRuns = backingStore.state.value.runs
-        val running = currentRuns.lastOrNull { it.policy == ConcurrencyPolicy.Drop && it.status == JobRunStatus.Running }
-        if (running != null) {
-          backingStore.dispatch(
-            LabContract.Intent.JobFinished(
-              jobId = running.id,
-              policy = ConcurrencyPolicy.Drop,
-              status = JobRunStatus.Dropped,
-              note = "Dropped duplicate tap while busy",
-            ),
-          )
-        }
-      }
-    }
-  }
 
   private val reducer = Reducer<LabContract.State, LabContract.Intent, LabContract.Command, LabContract.Effect> { state, intent ->
     when (intent) {
@@ -220,7 +203,7 @@ class LabStoreHolder(
         state.withCommand(LabContract.Command.ExecuteBackgroundSync)
 
       LabContract.Intent.TriggerStrictModeCheck -> {
-        val warnings = backingStore.strictModeValidator?.inspectState("StrictModeDemo", StrictModeDemoState()).orEmpty()
+        val warnings = StrictModeValidator(enabled = true, clock = platform.clock).inspectState("StrictModeDemo", StrictModeDemoState())
         val msg = warnings.firstOrNull()?.let { "${it.message}\nFix: ${it.fixHint}" }
           ?: "No violations detected"
         transition(
@@ -313,15 +296,12 @@ class LabStoreHolder(
       LabContract.Intent.HttpProbeResult("Crash safely recovered by onError(): ${throwable.message}")
   }
 
-  val store: EkamStore<LabContract.State, LabContract.Intent, LabContract.Command, LabContract.Effect> =
-    EkamStore(
+  val store: EkamStore<LabContract.State, LabContract.Intent, LabContract.Effect> =
+    ekamStore(
       name = "EkamLabStore",
       initialState = LabContract.State(),
-      reducer = reducer,
-      effectHandler = handler,
-      parentScope = scope,
-      dispatchers = platform.dispatchers,
-      clock = platform.clock,
+      scope = scope,
+      runtime = EkamRuntime(dispatchers = platform.dispatchers, clock = platform.clock),
       eventSources = listOf(
         eventSource("lab_while_subscribed_ticker", SubscriptionMode.WhileSubscribed(1_500L)) {
           flow {
@@ -333,9 +313,25 @@ class LabStoreHolder(
           }
         },
       ),
-      observers = platform.defaultObservers() + dropObserver,
-    ).also { parent ->
-      backingStore = parent
+      onStatePersisted = { next -> SavedStateHandleBridge.save(simulatedHandle, ProcessDeathDraftSaver, next.draft) },
+    ) {
+      on<LabContract.Intent> { intent ->
+        val transition = reducer.reduce(state, intent)
+        reduce { transition.state }
+        transition.effects.forEach(::effect)
+        transition.commands.forEach { command ->
+          runAsync(key = command.concurrencyKey, policy = command.concurrencyPolicy, retryPolicy = command.retryPolicy) {
+            try {
+              handler.handle(command) { result -> send(result) }
+            } catch (cancelled: CancellationException) {
+              throw cancelled
+            } catch (failure: Exception) {
+              handler.onError(command, failure)?.let { send(it) }
+            }
+          }
+        }
+      }
+    }.also { parent ->
       parent.connectChildStore(
         child = metricChildStore,
         ownership = ChildStoreOwnership.OWNED,
@@ -356,6 +352,33 @@ class LabStoreHolder(
       )
     }
 
+  private val taskLifecycleJob = scope.launch {
+    store.events.collect { event ->
+      if (event is TaskLifecycleEvent &&
+        event.outcome == TaskLifecycleOutcome.DROPPED &&
+        event.taskType.startsWith("lab_track_")
+      ) {
+        val policy = runCatching {
+          ConcurrencyPolicy.valueOf(event.taskType.removePrefix("lab_track_"))
+        }.getOrNull()
+        val running = policy?.let { selected ->
+          store.state.value.runs.lastOrNull { it.policy == selected && it.status == JobRunStatus.Running }
+        }
+        if (running != null) {
+          store.dispatch(
+            LabContract.Intent.JobFinished(
+              jobId = running.id,
+              policy = running.policy,
+              status = JobRunStatus.Dropped,
+              note = "Dropped duplicate tap while busy",
+            ),
+          )
+        }
+      }
+    }
+  }
+
+
   /** Closes `EkamLabStore` along with all connected child stores and event sources. */
-  fun close() = store.close()
+  fun close() { taskLifecycleJob.cancel(); store.close() }
 }
