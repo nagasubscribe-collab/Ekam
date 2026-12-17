@@ -1,5 +1,9 @@
 package com.ekam.mvi.core
 
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -27,12 +31,12 @@ class Ekam2PublicApiTest {
       }
     }
     val effects = mutableListOf<Effect>()
-    val collector = kotlinx.coroutines.launch { store.effects.collect { effects += it } }
+    val collector = launch { store.effects.collect { effects += it } }
 
     store.send(Intent.Increment)
 
     assertEquals(State(count = 1), store.state.value)
-    kotlinx.coroutines.test.runCurrent()
+    runCurrent()
     assertEquals(listOf(Effect.ReachedLimit), effects)
 
     collector.cancel()
