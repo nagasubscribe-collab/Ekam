@@ -41,7 +41,7 @@ import com.ekam.mvi.core.EkamStore
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodoScreen(
-  store: EkamStore<TodoState, TodoIntent, TodoCommand, TodoEffect>,
+  store: EkamStore<TodoState, TodoIntent, TodoEffect>,
 ) {
   val state by store.collectState()
   val snackbarHostState = remember { SnackbarHostState() }
