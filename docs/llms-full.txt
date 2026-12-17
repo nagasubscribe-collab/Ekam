@@ -1,0 +1,155 @@
+# Ekam MVI 1.0 — Complete LLM Context Pack
+
+> **Version boundary:** This context pack describes the unreleased feat/ekam-2.0 source branch. Previously published 1.0.0 prototype artifacts are superseded. Do not use their legacy API snippets as evidence for the new 1.0.0 production API. Compiled declarations at the checked-out commit are authoritative.
+
+## 1. Architecture at a glance
+
+Ekam 1.0 uses one progressive authoring model:
+- Public store type: EkamStore<S, I, E> — state, intent, effect; exactly three generic parameters.
+- Factory: effect-enabled `ekamStore<S, I, E>(...)`; effect-free `ekamStore<S, I>(...)` returns `EkamStore<S, I, Nothing>` and requires no public no-effect marker.
+- Synchronous intent handlers: on<Intent> { ... }.
+- State updates: reduce { copy(...) }.
+- One-shot UI events: effect(value).
+- Asynchronous work: runAsync(key, policy, retryPolicy, onFailure) { ... }.
+- Task results return through typed intents using send(resultIntent).
+- There is no public command generic and no consumer-facing Reducer or EffectHandler architecture. Legacy implementation types are internal migration infrastructure.
+
+Keep state immutable. A matched handler creates one serialized transition. Do not perform I/O, suspend, launch coroutines, or access platform services inside an on<Intent> handler.
+
+## 2. Minimal store example
+
+~~~kotlin
+data class SearchState(val query: String = "", val results: List<String> = emptyList(), val isLoading: Boolean = false) : EkamState
+sealed interface SearchIntent : EkamIntent {
+  data class QueryChanged(val value: String) : SearchIntent
+  data class ResultsLoaded(val items: List<String>) : SearchIntent
+}
+sealed interface SearchEffect : EkamEffect {
+  data class ShowMessage(val value: String) : SearchEffect
+}
+interface SearchRepository { suspend fun search(query: String): List<String> }
+fun createSearchStore(scope: CoroutineScope, repository: SearchRepository, runtime: EkamRuntime = EkamRuntime()): EkamStore<SearchState, SearchIntent, SearchEffect> =
+  ekamStore(name = "SearchStore", initialState = SearchState(), scope = scope, runtime = runtime) {
+    on<SearchIntent.QueryChanged> { intent ->
+      reduce { copy(query = intent.value, isLoading = true) }
+      runAsync(key = "search", policy = ConcurrencyPolicy.Latest) {
+        send(SearchIntent.ResultsLoaded(repository.search(intent.value)))
+      }
+    }
+    on<SearchIntent.ResultsLoaded> { result -> reduce { copy(results = result.items, isLoading = false) } }
+  }
+~~~
+
+The handler is synchronous. The task runs after the transition commits and sends a typed result intent back through the actor.
+
+## 3. Dispatch, state, effects, and events
+- dispatch(intent): Boolean is non-suspending. It returns false if the bounded queue cannot accept the intent or the store is closed.
+- send(intent) suspends until the synchronous transition commits. It fails when the store is closed or the queued transition fails.
+- state is a StateFlow<S>.
+- effects is a bounded single-consumer flow. Multiple collectors compete; they do not receive broadcast copies. Install one lifecycle-aware collector.
+- events is a bounded single-consumer diagnostic stream. Use StoreObserver for independent cross-cutting diagnostics.
+- Effect and event overflow is counted by droppedEffectCount and droppedEventCount.
+
+Durable UI information (loading state, validation errors, banners, dialogs) belongs in state. Use effects for transient actions such as navigation, snackbars, and haptics.
+
+## 4. Runtime and immutable store configuration
+~~~kotlin
+val runtime = EkamRuntime(
+  dispatchers = appDispatchers,
+  clock = appClock,
+  observers = listOf(analyticsObserver, diagnosticsObserver),
+  defaultStoreConfig = EkamStoreConfig(
+    intentBufferCapacity = 256,
+    effectBufferCapacity = 64,
+    taskBufferCapacity = 128,
+    eventBufferCapacity = 256,
+  ),
+)
+~~~
+
+EkamRuntime captures an immutable snapshot of dispatchers, clock, default store configuration, and observers. A store captures its EkamStoreConfig at construction. There is no required mutable process-global configure call. Inspector and strict-mode behavior are optional observers in `:ekam-tooling`. Install them explicitly with `Ekam.configure { installTooling() }`; the builder extension registers an observer through the core hook and does not add a core-to-tooling dependency or mutate global configuration.
+
+## 5. Task concurrency and retries
+
+runAsync accepts a stable key and one of four policies:
+| Policy | Semantics | Typical use |
+|---|---|---|
+| Latest | Cancel active same-key work and start newest | Search, refresh |
+| Drop | Drop new same-key work while active | Duplicate submit taps |
+| Sequential | Queue same-key work FIFO | Ordered writes |
+| Concurrent | Run independently | Independent reads |
+
+Retry is opt-in with RetryPolicy. Its default predicate retries only EkamErrorException values explicitly marked recoverable. Cancellation is never retried. Use narrow retry predicates and only repeat idempotent work. If external I/O completed but routing the result intent failed, the runtime does not replay the I/O operation.
+
+## 6. Event sources and child stores
+
+Use eventSource for external flows such as connectivity, database observations, or feature flags. SubscriptionMode.AlwaysActive follows store lifetime; WhileSubscribed follows subscriptions to the store's state flow. Event-source retry is separate from task retry.
+
+~~~kotlin
+val connection = parent.connectChildStore(
+  child = childStore,
+  ownership = ChildStoreOwnership.OWNED,
+  mapStateToParentIntent = { childState -> ParentIntent.ChildChanged(childState.value) },
+  mapEffectToParentIntent = { null },
+)
+~~~
+
+- OWNED: closing the connection closes the child.
+- BORROWED: closing the connection detaches the child but leaves it running.
+- A child supports one active parent connection.
+- State and effect mapping are explicit.
+- closeAndJoin() waits for forwarding collectors and owned child shutdown.
+
+Use close() for immediate cancellation. Use closeAndJoin() when deterministic cleanup is required. Store owners—not composable recompositions—control store lifetime.
+
+### Observer delivery and optional tooling
+
+StoreObserver notifications are delivered in order on a bounded background queue, never on the serialized actor. Slow observers cannot stall state transitions; overflow increments `EkamStore.droppedObserverNotificationCount` and emits `ObserverNotificationDroppedEvent`. Store creation and close registration callbacks are synchronous and should remain fast.
+
+`EkamToolingObserver`, `EkamInspectorRegistry`, `TimeTravelController`, `StrictModeValidator`, and the wire protocol live in the optional `:ekam-tooling` module. Core has only observer registration contracts. Install tooling explicitly with `Ekam.configure { installTooling() }`; the builder returns a new immutable runtime and does not mutate global configuration. Time travel changes only the inspector's historical projection, never the live store state.
+
+## 7. Android, DI, and persistence
+- :ekam-core is platform-neutral.
+- :ekam-platform provides platform ports and adapters.
+- :ekam-android provides Android lifecycle, ViewModel, and SavedState integration.
+- :ekam-hilt is optional Hilt wiring for platform ports, runtime, and observer multibindings.
+- Core defines `StatePersistence<S>` with synchronous restore-before-store-exposure and suspendable persistence after commits. Writes run on the runtime IO dispatcher through a conflated latest-snapshot queue; slow persistence never blocks the transition actor.
+- Android exposes `SavedStateHandle.persist(StateSaver)` in `:ekam-android`; pass the returned `StatePersistence<S>` to `ekamStore`.
+- Manual DI and Koin are also valid. Core has no mandatory DI dependency.
+
+## 8. Inspector, time travel, and diagnostics
+
+Install the optional tooling observer with `Ekam.configure { installTooling() }`. `EkamInspectorRegistry` and `TimeTravelController` live in `:ekam-tooling`. Scrubbing changes only `InspectableStoreHandle.observer.displayedState`; the application's live `EkamStore.state` is never rewound and reducers or side effects are never replayed.
+
+Pass StoreObserver instances through EkamRuntime. Observer callbacks are synchronous diagnostics: callback exceptions, including a thrown CancellationException, are isolated from the store actor. Cancellation from suspend tasks and event-source collection must still propagate normally.
+
+Treat trace payloads as potentially sensitive. Redact secrets and personal data before external processing. The AI contracts require explicit consent before project source or runtime traces are sent to an external provider.
+
+## 9. Testing guidance
+
+Use deterministic coroutine test dispatchers and the test scheduler. Cover transition ordering and state atomicity; task policy, retry eligibility, and cancellation; queue overflow and backpressure; event-source failure and recovery; observer exception isolation; parent/child ownership, close races, and cleanup; persistence callbacks and process restoration; Inspector time travel and return to the live head.
+
+The canonical consumer examples are the standalone Todo sample and the 1.0 core tests. Compile consumer examples against the exact source revision before documenting an API as supported.
+
+## 10. AI-agent rules
+1. Read AGENTS.md, the current ADRs, the acceptance matrix, and exact source declarations.
+2. Do not invent symbols or infer APIs from 1.0 docs.
+3. Use the three-generic store and progressive DSL.
+4. Keep handlers synchronous; use runAsync for I/O and suspension.
+5. Include deterministic tests for behavior changes.
+6. Keep core independent of Android, Compose, DI, Studio, and LLM providers.
+7. Never send source or runtime traces externally without explicit approval and redaction.
+8. Generated artifacts are proposals. Compile, test, review, and obtain explicit approval before applying them.
+
+## Primary references
+- [Ekam 1.0 guide](ekam-1.0.md)
+- [Core concepts](core-concepts.md)
+- [Production acceptance matrix](architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md)
+- [Tutorial 1](tutorials/01-first-feature.md)
+- [Tutorial 2](tutorials/02-concurrency-and-flows.md)
+- [Tutorial 3](tutorials/03-process-death-and-debugging.md)
+- [Tutorial 4](tutorials/04-testing-pyramid.md)
+- [Tutorial 5](tutorials/05-customizing-platform-ports.md)
+- [Tutorial 6](tutorials/06-gradle-bom-and-publishing.md)
+- [Tutorial 7](tutorials/07-dependency-injection.md)
+- [AI skills](ai/EKAM_1_0_AI_SKILLS.md)

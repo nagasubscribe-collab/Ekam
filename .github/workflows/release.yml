@@ -1,0 +1,156 @@
+name: Ekam Release
+on:
+  push:
+    tags: ["[0-9]*", "v[0-9]*"]
+concurrency:
+  group: ekam-release-${{ github.ref }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: Verify release candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with: { distribution: temurin, java-version: "21", cache: gradle }
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          accept-android-sdk-licenses: true
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947 # v4
+        with: { gradle-version: "9.3.1" }
+      - name: Prepare debug keystore
+        run: |
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then base64 -d debug.keystore.base64 > debug.keystore; fi
+      - name: Run required test suite
+        run: |
+          gradle --no-daemon --stacktrace \
+            :ekam-core:test :ekam-flow-model:test :ekam-ai-api:test \
+            :ekam-tooling:test :studio:desktop:test \
+            :ekam-platform:testDebugUnitTest :ekam-hilt:testDebugUnitTest \
+            :ekam-android:testDebugUnitTest :ekam-testing:testDebugUnitTest \
+            :feature:inspector:testDebugUnitTest :feature:roastops:testDebugUnitTest \
+            :app:testDebugUnitTest verifyStudioOptionalDependencies
+          gradle --no-daemon --stacktrace -p samples/todo-app :app:testDebugUnitTest
+      - name: Upload verification reports
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-test-reports
+          path: '**/build/test-results/**/*.xml'
+          if-no-files-found: ignore
+          retention-days: 7
+  android-artifacts:
+    name: Build Android release APKs
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with: { distribution: temurin, java-version: "21", cache: gradle }
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          accept-android-sdk-licenses: true
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947 # v4
+        with: { gradle-version: "9.3.1" }
+      - name: Generate debug keystore
+        run: keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+      - name: Build showcase and Todo APKs
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gradle --no-daemon --stacktrace :app:assembleDebug
+          gradle --no-daemon --stacktrace -p samples/todo-app :app:assembleDebug
+      - name: Stage APKs
+        run: |
+          mkdir -p release-assets
+          cp app/build/outputs/apk/debug/*.apk release-assets/ekam-showcase-debug.apk
+          cp samples/todo-app/app/build/outputs/apk/debug/*.apk release-assets/ekam-todo-sample-debug.apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ekam-android-release-assets
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 5
+  studio-artifacts:
+    name: Build Studio native packages
+    needs: verify
+    uses: ./.github/workflows/studio-build.yml
+    with:
+      version: ${{ github.ref_name }}
+  publish-packages:
+    name: Publish libraries to GitHub Packages
+    needs: [verify, android-artifacts, studio-artifacts]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: github-packages
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with: { distribution: temurin, java-version: "21", cache: gradle }
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          accept-android-sdk-licenses: true
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947 # v4
+        with: { gradle-version: "9.3.1" }
+      - name: Resolve release version
+        id: version
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then echo "::error::Invalid release tag."; exit 1; fi
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+      - name: Publish Gradle convention plugins to GitHub Packages
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EKAM_PUBLISH_VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          gradle --no-daemon --stacktrace -p build-logic \
+            :convention:publishAllPublicationsToGitHubPackagesRepository
+      - name: Publish all Ekam libraries
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EKAM_PUBLISH_VERSION: ${{ steps.version.outputs.value }}
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_KEY_ID: ${{ secrets.SIGNING_KEY_ID }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          gradle --no-daemon --stacktrace --no-configuration-cache \
+            :ekam-core:publishAllPublicationsToGitHubPackagesRepository \
+            :ekam-platform:publishAllPublicationsToGitHubPackagesRepository \
+            :ekam-android:publishAllPublicationsToGitHubPackagesRepository \
+            :ekam-hilt:publishAllPublicationsToGitHubPackagesRepository \
+            :ekam-testing:publishAllPublicationsToGitHubPackagesRepository \
+            :ekam-ai-api:publishAllPublicationsToGitHubPackagesRepository \
+            :ekam-flow-model:publishAllPublicationsToGitHubPackagesRepository \
+            :ekam-tooling:publishAllPublicationsToGitHubPackagesRepository \
+            :ekam-bom:publishAllPublicationsToGitHubPackagesRepository \
+            :ekam-catalog:publishAllPublicationsToGitHubPackagesRepository
+  publish-release:
+    name: Create GitHub Release
+    needs: [android-artifacts, studio-artifacts, publish-packages]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          generate_release_notes: true
+          files: release-assets/*

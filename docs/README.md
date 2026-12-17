@@ -1,0 +1,41 @@
+# Ekam MVI Documentation
+
+> **1.0 branch documentation:** Start with the [Ekam 1.0 guide](ekam-1.0.md), [1.0 tutorials](tutorials/01-first-feature.md), and [production acceptance matrix](architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md). The legacy Getting Started and FAQ pages describe the superseded prototype API and must not be used as 1.0 API guidance.
+
+This documentation site contains both the historical prototype documentation and the in-progress **Ekam MVI 1.0** redesign. The `feat/ekam-2.0` development branch is the canonical source for the new 1.0.0 release; old package instructions are historical.
+
+## Recommended Learning Path
+
+1. [Core Concepts](core-concepts.md) — Understand Store, State, Intent, Task, Effect, and MVI vs MVVM.
+2. [Ekam 1.0 Getting Started](ekam-1.0.md) — Build a canonical three-generic store with the progressive DSL.
+3. [Ekam 1.0 release notes (draft)](releases/1.0.0.md) — Review the 1.0 API changes and clean-break policy.
+4. [Tutorial 1: Build Your First Feature](tutorials/01-first-feature.md).
+5. [Tutorial 2: Flows, Concurrency & Child Stores](tutorials/02-concurrency-and-flows.md).
+6. [Tutorial 3: Process Death & Time-Travel](tutorials/03-process-death-and-debugging.md).
+7. [Tutorial 4: Testing Pyramid](tutorials/04-testing-pyramid.md).
+8. [Tutorial 5: Customizing Platform Ports](tutorials/05-customizing-platform-ports.md).
+9. [Tutorial 6: Gradle Plugins, BOM & Catalog](tutorials/06-gradle-bom-and-publishing.md).
+10. [Tutorial 7: Dependency Injection](tutorials/07-dependency-injection.md).
+11. [AI Coding Tools Guide](ai-tools/AI_CODING_TOOLS_GUIDE.md).
+
+## Historical prototype documentation
+
+The [prototype Getting Started](getting-started.md) and [prototype FAQ](faq.md) describe the published superseded prototype artifacts. Do not use their command/reducer examples for the new Ekam 1.0 API.
+
+## Ekam Studio and Runtime Tooling
+
+The repository includes an opt-in runtime-to-desktop tooling path. The standalone Compose Desktop client inspects structured event details, intent/transition/command correlation, transition and command summaries, and bounded allowlisted state snapshots with read-only field diffs.
+
+- [Ekam Studio overview](tooling/EKAM_STUDIO.md)
+- [Desktop application: run, connect, build, and download](tooling/EKAM_STUDIO_DESKTOP_MVP.md)
+- [Runtime tooling architecture](tooling/DEVELOPER_TOOLING_ARCHITECTURE.md)
+- [Inspector runtime and event buffering](tooling/INSPECTOR_RUNTIME.md)
+- [Loopback transport and security boundary](tooling/LOOPBACK_TRANSPORT.md)
+- [Structured state snapshot bridge](tooling/STATE_SNAPSHOT_BRIDGE.md)
+- [Read-only snapshot time travel](tooling/READ_ONLY_TIME_TRAVEL.md)
+
+Start the desktop client with `./gradlew :studio:desktop:run`. The host must explicitly start the loopback server and attach an observer; Studio does not automatically instrument applications. The standard core/platform/testing modules are guarded in CI against accidental dependencies on inspector runtime or desktop UI.
+
+## GitHub Pages
+
+The static documentation site is deployed by `.github/workflows/pages.yml`. Configure **Settings → Pages → Build and deployment → GitHub Actions**. After documentation changes are merged to the configured deployment branch, the workflow publishes the contents of `docs/`.

@@ -46,16 +46,6 @@ tasks.register("verifyStudioOptionalDependencies") {
     logger.lifecycle("Studio optional dependency boundary verified for ${consumers.joinToString()}")
   }
 }
-// Aggregate static analysis across every Kotlin module. The convention plugins apply Detekt
-// to each production module; keeping this lifecycle task at the root makes CI invoke one
-// deterministic verification target without silently skipping modules.
-// Robolectric uses JDK internals for Android runtime emulation on Java 21.
-tasks.register("detekt") {
-  group = "verification"
-  description = "Runs Detekt for all Ekam Kotlin and Android modules."
-  dependsOn(subprojects.map { "${it.path}:detekt" })
-}
-
 // Robolectric uses JDK internals for Android runtime emulation on Java 21.
 // Keep the required module access scoped to test JVMs only.
 allprojects {
