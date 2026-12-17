@@ -14,18 +14,20 @@ These use the portable Agent Skills `SKILL.md` convention. They are repository g
 
 ## Critical versioning rule
 
-The current 2.0 implementation branch is a work in progress. The existing public source and the AI prompt catalog still contain 1.0-era APIs. Therefore:
+The 2.0 branch now contains the canonical public `EkamStore<S, I, E>` and progressive `ekamStore { on<Intent> { ... } }` runtime. Migration, documentation, and release validation are still in progress. Therefore:
 
-- Do not present the 1.0 DSL or `EkamStore` APIs as the final 2.0 API.
-- Do not update the 2.0 prompt catalog to claim support until the production DSL/runtime is implemented and compile-tested.
-- Resolve every example against the checked-out revision.
+- Use the 2.0 DSL, `EkamRuntime`, and `EkamStoreConfig` shown in `ekam-2.0.md` for new 2.0 work.
+- Do not copy legacy `Reducer` / `EffectHandler` examples from the 1.0 documentation into 2.0 features.
+- Resolve every example against the checked-out revision and compile it against the exact source.
 - If an API is missing or ambiguous, ask for source/ADR evidence rather than hallucinating a signature.
-- Keep the 2.0 AI skills version-neutral until the 2.0 API surface is stable; add versioned recipes only after compile verification.
+- Treat the acceptance matrix as the release gate; do not claim stable 2.0 until every required row and CI check is complete.
 
 ## Next AI-readiness milestones
 
-1. Canonical, minimal 2.0 feature examples compiled in CI.
-2. A versioned API/context pack generated from source and ADR metadata.
+1. Finish direct DSL migration of remaining Lab and RoastOps legacy adapters.
+2. Remove or internalize unintended 1.0 public authoring APIs after all consumers are migrated.
+3. Complete versioned tutorials and API reference compiled against 2.0.
+4. A versioned API/context pack generated from source and ADR metadata.
 3. IDE/agent retrieval that fetches only relevant declarations, docs, and tests.
 4. Prompt regression fixtures for hallucinated APIs, invalid DSL inference, wrong concurrency policy, swallowed cancellation, and missing failure tests.
 5. Structured, privacy-redacted runtime diagnostics with stable event IDs and causal links.
