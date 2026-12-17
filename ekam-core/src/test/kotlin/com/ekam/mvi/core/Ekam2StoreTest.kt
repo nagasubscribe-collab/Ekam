@@ -520,4 +520,32 @@ class EkamStoreTest {
     store.closeAndJoin()
   }
 
+  @Test
+  fun `task failure mapper returns a typed intent after retry policy terminates`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
+      name = "task-failure-mapping",
+      initialState = CounterState(),
+      scope = this,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+    ) {
+      on<CounterIntent.Load> {
+        runAsync(
+          key = "load",
+          retryPolicy = RetryPolicy(maxAttempts = 2, shouldRetry = { false }),
+          onFailure = { CounterIntent.Loaded(-1) },
+        ) {
+          error("repository unavailable")
+        }
+      }
+      on<CounterIntent.Loaded> { result -> reduce { copy(value = result.value) } }
+    }
+
+    store.send(CounterIntent.Load)
+    advanceUntilIdle()
+
+    assertEquals(-1, store.state.value.value)
+    store.closeAndJoin()
+  }
+
 }
