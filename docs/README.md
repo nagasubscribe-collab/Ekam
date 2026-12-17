@@ -1,14 +1,14 @@
 # Ekam MVI Documentation
 
-> **2.0 branch documentation:** Start with the [Ekam 2.0 guide](ekam-2.0.md), [2.0 tutorials](tutorials/01-first-feature.md), and [production acceptance matrix](architecture/EKAM_2_0_ACCEPTANCE_MATRIX.md). The published-package Getting Started and FAQ material below still describes 1.0 and must not be used as 2.0 API guidance.
+> **1.0 branch documentation:** Start with the [Ekam 1.0 guide](ekam-1.0.md), [1.0 tutorials](tutorials/01-first-feature.md), and [production acceptance matrix](architecture/EKAM_2_0_ACCEPTANCE_MATRIX.md). The legacy Getting Started and FAQ pages describe the superseded prototype API and must not be used as 1.0 API guidance.
 
-This documentation site contains both the published **Ekam MVI 1.0** reference and the in-progress **Ekam MVI 2.0** redesign. The 2.0 branch is the canonical source for current development; 1.0 package instructions remain historical.
+This documentation site contains both the historical prototype documentation and the in-progress **Ekam MVI 1.0** redesign. The 1.0 branch is the canonical source for current development; 1.0 package instructions remain historical.
 
 ## Recommended Learning Path
 
 1. [Core Concepts](core-concepts.md) — Understand Store, State, Intent, Task, Effect, and MVI vs MVVM.
-2. [Ekam 2.0 Getting Started](ekam-2.0.md) — Build a canonical three-generic store with the progressive DSL.
-3. [Ekam 2.0 release notes (draft)](releases/2.0.0.md) — Review the 2.0 API changes and clean-break policy.
+2. [Ekam prototype Getting Started](ekam-1.0.md) — Build a canonical three-generic store with the progressive DSL.
+3. [Ekam 1.0 release notes (draft)](releases/1.0.0.md) — Review the 1.0 API changes and clean-break policy.
 4. [Tutorial 1: Build Your First Feature](tutorials/01-first-feature.md).
 5. [Tutorial 2: Flows, Concurrency & Child Stores](tutorials/02-concurrency-and-flows.md).
 6. [Tutorial 3: Process Death & Time-Travel](tutorials/03-process-death-and-debugging.md).
@@ -18,9 +18,9 @@ This documentation site contains both the published **Ekam MVI 1.0** reference a
 10. [Tutorial 7: Dependency Injection](tutorials/07-dependency-injection.md).
 11. [AI Coding Tools Guide](ai-tools/AI_CODING_TOOLS_GUIDE.md).
 
-## Historical Ekam 1.0 reference
+## Historical prototype documentation
 
-The [1.0 Getting Started](getting-started.md) and [1.0 FAQ](faq.md) describe the published 1.0 artifacts. Do not use their command/reducer examples for Ekam 2.0.
+The [prototype Getting Started](getting-started.md) and [prototype FAQ](faq.md) describe the published superseded prototype artifacts. Do not use their command/reducer examples for the new Ekam 1.0 API.
 
 ## Ekam Studio and Runtime Tooling
 
