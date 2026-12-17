@@ -152,7 +152,7 @@ class EkamObservabilityAndPrimitivesTest {
     runTest(dispatcher) {
       val clock = FixedClock()
       var commandRuns = 0
-      val store = EkamStore(
+      val store = LegacyEkamStore(
         name = "TimeTravelUnitStore",
         initialState = SampleState(count = 0),
         reducer = reducer,
@@ -248,7 +248,7 @@ class EkamObservabilityAndPrimitivesTest {
       var whileSubStarts = 0
       var whileSubStops = 0
 
-      val store = EkamStore(
+      val store = LegacyEkamStore(
         name = "EventSourceStore",
         initialState = SampleState(),
         reducer = reducer,
@@ -304,7 +304,7 @@ class EkamObservabilityAndPrimitivesTest {
       var nonRetryAttempts = 0
       val persisted = mutableListOf<SampleState>()
 
-      val store = EkamStore(
+      val store = LegacyEkamStore(
         name = "ParallelAndRetryStore",
         initialState = SampleState(),
         reducer = reducer,
@@ -386,7 +386,7 @@ class EkamObservabilityAndPrimitivesTest {
           events += event
         }
       }
-      val store = EkamStore(
+      val store = LegacyEkamStore(
         name = "CommandIdentityStore",
         initialState = SampleState(),
         reducer = reducer,

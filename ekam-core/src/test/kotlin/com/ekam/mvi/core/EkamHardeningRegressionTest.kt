@@ -92,7 +92,7 @@ class EkamHardeningRegressionTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val persistedLogs = mutableListOf<List<Int>>()
 
-    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+    val store = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
       name = "FifoStore",
       initialState = HardeningState(),
       reducer = { state, intent ->
@@ -123,7 +123,7 @@ class EkamHardeningRegressionTest {
   @Test
   fun `dynamic concurrency keys auto-evict cleanly across Latest Drop and Sequential`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+    val store = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
       name = "DynamicKeyCleanupStore",
       initialState = HardeningState(),
       reducer = { state, intent ->
@@ -175,7 +175,7 @@ class EkamHardeningRegressionTest {
       }
     }
 
-    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+    val store = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
       name = "EventSourceGuardStore",
       initialState = HardeningState(),
       reducer = { state, intent ->
@@ -225,7 +225,7 @@ class EkamHardeningRegressionTest {
     val recoverableAttempts = AtomicInteger(0)
     val nonRecoverableAttempts = AtomicInteger(0)
 
-    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+    val store = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
       name = "RetryResultStore",
       initialState = HardeningState(),
       reducer = { state, intent ->
@@ -282,7 +282,7 @@ class EkamHardeningRegressionTest {
     EkamInspectorRegistry.clear()
     try {
       EkamRuntimeConfig.configure(isDebug = false)
-      val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+      val store = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
         name = "ReleaseModeStore",
         initialState = HardeningState(),
         reducer = { state, _ -> state.noChange() },
@@ -304,14 +304,14 @@ class EkamHardeningRegressionTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     EkamInspectorRegistry.clear()
 
-    val storeA = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+    val storeA = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
       name = "ProductDetailStore",
       initialState = HardeningState(status = "bean-A"),
       reducer = { state, _ -> state.noChange() },
       parentScope = this,
       dispatchers = testDispatchers(dispatcher),
     )
-    val storeB = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+    val storeB = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
       name = "ProductDetailStore",
       initialState = HardeningState(status = "bean-B"),
       reducer = { state, _ -> state.noChange() },
@@ -334,7 +334,7 @@ class EkamHardeningRegressionTest {
   @Test
   fun `send after close fails instead of acknowledging an unprocessed intent`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+    val store = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
       name = "ClosedStoreSend",
       initialState = HardeningState(),
       reducer = { state, intent ->
@@ -362,7 +362,7 @@ class EkamHardeningRegressionTest {
   @Test
   fun `observer cancellation is not swallowed by diagnostic isolation`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+    val store = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
       name = "ObserverCancellationStore",
       initialState = HardeningState(),
       reducer = { state, intent ->
@@ -393,7 +393,7 @@ class EkamHardeningRegressionTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val received = AtomicInteger(0)
     val transitions = AtomicInteger(0)
-    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+    val store = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
       name = "ObserverIsolationStore",
       initialState = HardeningState(),
       reducer = { state, intent ->
@@ -441,7 +441,7 @@ class EkamHardeningRegressionTest {
     val unhandledErrors = mutableListOf<Throwable>()
     val onErrorCalls = AtomicInteger(0)
 
-    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+    val store = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
       name = "ResultIntentFailureStore",
       initialState = HardeningState(),
       reducer = { state, intent ->
@@ -496,8 +496,8 @@ class EkamHardeningRegressionTest {
     val commandStarted = CompletableDeferred<Unit>()
     val sourceFlow = MutableSharedFlow<HardeningIntent>(extraBufferCapacity = 1)
 
-    lateinit var store: EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>
-    store = EkamStore(
+    lateinit var store: LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>
+    store = LegacyEkamStore(
       name = "ShutdownRaceStore",
       initialState = HardeningState(),
       reducer = { state, intent ->
@@ -555,7 +555,7 @@ class EkamHardeningRegressionTest {
   fun `sequential worker continues after terminal error callback throws`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val handled = mutableListOf<Int>()
-    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+    val store = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
       name = "SequentialWorkerRecoveryStore",
       initialState = HardeningState(),
       reducer = { state, intent ->
@@ -593,7 +593,7 @@ class EkamHardeningRegressionTest {
 
   @Test
   fun `concurrent time travel and sends preserve the latest live state`() = runTest {
-    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+    val store = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
       name = "ConcurrentTimeTravelStore",
       initialState = HardeningState(),
       reducer = { state, intent ->
@@ -630,7 +630,7 @@ class EkamHardeningRegressionTest {
   @Test
   fun `time travel and live intent processing preserve a serialized live head`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+    val store = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
       name = "SerializedTimeTravelStore",
       initialState = HardeningState(),
       reducer = { state, intent ->
@@ -667,7 +667,7 @@ class EkamHardeningRegressionTest {
   fun `effect buffer is bounded and reports overflow before collection`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val dropped = AtomicInteger(0)
-    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, HardeningEffect>(
+    val store = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, HardeningEffect>(
       name = "BoundedEffectQueueStore",
       initialState = HardeningState(),
       reducer = { state, intent ->
@@ -708,7 +708,7 @@ class EkamHardeningRegressionTest {
   fun `default retry policy does not retry programming exceptions`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val attempts = AtomicInteger(0)
-    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+    val store = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
       name = "NoProgrammingRetryStore",
       initialState = HardeningState(),
       reducer = { state, intent ->
@@ -767,7 +767,7 @@ class EkamHardeningRegressionTest {
       }
     }
 
-    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+    val store = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
       name = "EventSourceReconnectStore",
       initialState = HardeningState(),
       reducer = { state, intent ->
@@ -802,7 +802,7 @@ class EkamHardeningRegressionTest {
   fun `configured snapshotter isolates historical state from mutable nested collections`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val initial = MutableHistoryState()
-    val store = EkamStore<MutableHistoryState, EkamIntent, SnapshotNoCommand, NoEffect>(
+    val store = LegacyEkamStore<MutableHistoryState, EkamIntent, SnapshotNoCommand, NoEffect>(
       name = "DeepSnapshotStore",
       initialState = initial,
       reducer = { state, intent ->
@@ -932,7 +932,7 @@ class EkamHardeningRegressionTest {
   @Test
   fun `connecting child after parent close is rejected without taking ownership`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    fun newStore(storeName: String) = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+    fun newStore(storeName: String) = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
       name = storeName,
       initialState = HardeningState(),
       reducer = { state, _ -> state.noChange() },
@@ -965,8 +965,8 @@ class EkamHardeningRegressionTest {
   fun `command scheduling observer can close store without leaving work registered`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val executions = AtomicInteger(0)
-    lateinit var store: EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>
-    store = EkamStore(
+    lateinit var store: LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>
+    store = LegacyEkamStore(
       name = "ReentrantCloseDuringScheduling",
       initialState = HardeningState(),
       reducer = { state, intent ->
@@ -1018,7 +1018,7 @@ class EkamHardeningRegressionTest {
         }
       }
     }
-    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+    val store = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
       name = "WhileSubscribedRaceStore",
       initialState = HardeningState(),
       reducer = { state, _ -> state.noChange() },
@@ -1064,7 +1064,7 @@ class EkamHardeningRegressionTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val parentJob = SupervisorJob()
     val ownedScope = CoroutineScope(coroutineContext + parentJob)
-    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+    val store = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
       name = "PendingSendParentCancellation",
       initialState = HardeningState(),
       reducer = { state, intent ->
@@ -1099,7 +1099,7 @@ class EkamHardeningRegressionTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val parentJob = Job()
     val parentScope = CoroutineScope(dispatcher + parentJob)
-    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+    val store = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
       name = "ParentScopeCancelledStore",
       initialState = HardeningState(),
       reducer = { state, intent ->
@@ -1130,7 +1130,7 @@ class EkamHardeningRegressionTest {
   @Test
   fun `connecting an already closed child does not forward its current state`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val parent = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+    val parent = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
       name = "AlreadyClosedChildParent",
       initialState = HardeningState(),
       reducer = { state, intent ->
@@ -1142,7 +1142,7 @@ class EkamHardeningRegressionTest {
       parentScope = this,
       dispatchers = testDispatchers(dispatcher),
     )
-    val child = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+    val child = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
       name = "AlreadyClosedChild",
       initialState = HardeningState(status = "closed-child"),
       reducer = { state, _ -> state.noChange() },
@@ -1169,7 +1169,7 @@ class EkamHardeningRegressionTest {
   @Test
   fun `closing child independently stops its forwarding lifecycle without affecting parent`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    fun newStore(storeName: String) = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+    fun newStore(storeName: String) = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
       name = storeName,
       initialState = HardeningState(),
       reducer = { state, intent ->
@@ -1208,7 +1208,7 @@ class EkamHardeningRegressionTest {
   @Test
   fun `child effects are consumed when the explicit parent mapper filters them`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val child = EkamStore<HardeningState, HardeningIntent, HardeningCommand, HardeningEffect>(
+    val child = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, HardeningEffect>(
       name = "ChildEffectOwner",
       initialState = HardeningState(),
       reducer = { state, intent ->
@@ -1223,7 +1223,7 @@ class EkamHardeningRegressionTest {
       parentScope = this,
       dispatchers = testDispatchers(dispatcher),
     )
-    val parent = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+    val parent = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
       name = "ParentWithExplicitEffectFilter",
       initialState = HardeningState(),
       reducer = { state, _ -> state.noChange() },
@@ -1251,7 +1251,7 @@ class EkamHardeningRegressionTest {
   @Test
   fun `child effects are forwarded when mapper is explicitly provided`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val child = EkamStore<HardeningState, HardeningIntent, HardeningCommand, HardeningEffect>(
+    val child = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, HardeningEffect>(
       name = "ForwardingChild",
       initialState = HardeningState(),
       reducer = { state, intent ->
@@ -1266,7 +1266,7 @@ class EkamHardeningRegressionTest {
       parentScope = this,
       dispatchers = testDispatchers(dispatcher),
     )
-    val parent = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+    val parent = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
       name = "ForwardingParent",
       initialState = HardeningState(),
       reducer = { state, intent ->
@@ -1299,7 +1299,7 @@ class EkamHardeningRegressionTest {
     val persistenceErrors = mutableListOf<Throwable>()
     val observedTransitions = AtomicInteger(0)
     val handledCommands = AtomicInteger(0)
-    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, HardeningEffect>(
+    val store = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, HardeningEffect>(
       name = "PersistenceFailureStore",
       initialState = HardeningState(),
       reducer = { state, intent ->
@@ -1351,7 +1351,7 @@ class EkamHardeningRegressionTest {
     val started = CompletableDeferred<Unit>()
     val cancelled = CompletableDeferred<Unit>()
     val completed = mutableListOf<Int>()
-    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+    val store = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
       name = "LatestCancellationContractStore",
       initialState = HardeningState(),
       reducer = { state, intent ->
@@ -1395,7 +1395,7 @@ class EkamHardeningRegressionTest {
     val started = CompletableDeferred<Unit>()
     val cancelled = CompletableDeferred<Unit>()
     val executed = mutableListOf<String>()
-    val store = EkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
+    val store = LegacyEkamStore<HardeningState, HardeningIntent, HardeningCommand, NoEffect>(
       name = "SequentialCloseContractStore",
       initialState = HardeningState(),
       reducer = { state, intent ->
