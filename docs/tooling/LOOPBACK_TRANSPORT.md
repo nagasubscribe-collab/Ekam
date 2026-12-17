@@ -1,6 +1,6 @@
 # Ekam Studio loopback transport
 
-The optional `:ekam-inspector-runtime` transport streams tooling event and state-snapshot frames to a local Studio process as newline-delimited JSON (one JSON object per line).
+The optional `:ekam-tooling` transport streams tooling event and state-snapshot frames to a local Studio process as newline-delimited JSON (one JSON object per line).
 
 ## Security and lifecycle
 
