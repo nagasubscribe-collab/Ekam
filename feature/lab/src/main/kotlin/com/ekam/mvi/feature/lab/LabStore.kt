@@ -89,7 +89,6 @@ class LabStoreHolder(
     name = "LabFilterChild",
     initialState = LabFilterChildState(),
     scope = scope,
-    enableInspector = false,
   ) {
     on<LabFilterChildIntent.SelectTag> { intent -> reduce { copy(activeTag = intent.tag) } }
   }
