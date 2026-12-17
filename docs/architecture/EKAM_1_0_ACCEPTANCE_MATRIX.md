@@ -10,19 +10,21 @@ This matrix is the release gate for the 1.0 redesign. A capability is complete o
 
 | Capability | Acceptance evidence | Current assessment |
 |---|---|---|
-| Canonical `EkamStore<S, I, E>`; no public command generic | Public API compile test and independent published-artifact consumer | Implemented; external consumer compiles against the locally published candidate core/BOM and applies the Gradle plugin. Automated ABI baseline remains open |
+| Canonical `EkamStore<S, I, E>`; no public command generic; no-effect store needs no public marker | Compile tests for effect-enabled three-generic and effect-free two-generic factories; independent consumer | Implemented; two-generic `ekamStore<S, I>` returns `EkamStore<S, I, Nothing>` and is compile-tested. Local Maven consumer passes on prior verified head. Automated ABI baseline remains open |
 | Progressive typed `on<Intent>` DSL | Core DSL tests and external consumer store | Implemented; core/JVM job passed on the last verified candidate |
-| Serialized synchronous transitions | Actor ordering and state atomicity tests | Implemented; core/JVM job passed |
+| Serialized synchronous transitions and one-reduce atomicity | Actor ordering, state atomicity, and second-reduce rejection tests | Implemented; a second `reduce` now fails before state/effect/task commit; regression test verifies actor continues |
 | Typed asynchronous tasks and result dispatch | Result routing, retry, cancellation and task lifecycle tests | Implemented; core/JVM job passed |
 | Concurrent, Latest, Drop and Sequential | Deterministic ordering and cancellation tests | Implemented; broader performance/soak review remains open |
 | Retry and cancellation isolation | Retry predicate, backoff, cancellation and result-dispatch tests | Implemented; broader fault-injection review remains open |
 | Child-store composition and ownership | Attach/detach, competing parents, parent-close race, borrowed reattach and close/join tests | Hardened; deterministic parent-close/attach race repeated 12 times, competing attachment and reattachment-after-forwarder-stop tests pass |
 | Persistence and close hooks | Restore ordering, persistence failure and deterministic shutdown tests | Implemented; lifecycle soak review remains open |
 | Bounded effects and runtime events | Overflow tests, observable counters and documented single-consumer semantics | Implemented; overflow counters and contract documented |
-| Observer callbacks | Observer isolation and callback contract tests | Implemented; callback cancellation isolation test passes |
+| Observer callbacks | Bounded asynchronous delivery, isolation and overflow accounting | Partial; callback exceptions (including `CancellationException`) are isolated, but `StoreObserver` callbacks are still invoked synchronously on the actor path; slow observers can stall transitions |
 | Hilt runtime/observer wiring | Hilt component test proving injected runtime receives platform dispatchers, clock and observer set | Implemented; duplicate runtime provider removed; Hilt tests pass with Robolectric 4.17 and the Java 21 test-JVM access configuration |
-| Inspector, time travel and strict mode | Registration, historical/live-head separation and warning tests | Implemented; core/JVM job passed |
+| Inspector, time travel and strict mode | Registration, historical/live-head separation, opt-in tooling controller and warning tests | Partial; opt-in config and history behavior exist, but `timeTravelObserver`, `timeTravelTo` and `resumeLive` remain on the everyday `EkamStore` surface |
 | Platform-neutral core | Dependency graph and architecture boundary checks | Implemented; architecture-boundary job passed |
+| Handler matching and overload semantics | Exact/supertype matching, ambiguity, duplicate registration and unhandled intent tests | Partial; exact match wins, otherwise the first registered assignable handler wins; ambiguity policy is not explicit or covered by tests |
+| `send()` acceptance semantics | API docs and tests agree with ratified contract | Needs decision reconciliation; implementation waits for transition commit, while the original production plan specifies queue-acceptance semantics |
 
 ## Consumer migration
 
@@ -53,12 +55,16 @@ This matrix is the release gate for the 1.0 redesign. A capability is complete o
 | Publication coverage | Every documented public artifact is represented in the BOM/catalog and release workflow | Core/platform/Android/Hilt/testing plus AI API, Flow Model and Inspector Runtime libraries are included in the BOM/catalog and tagged publication workflow; desktop Studio is distributed as native packages |
 | Full required CI matrix | All required jobs green on exact candidate SHA | Full required CI passed on `fb01efe`: [run #50108544340](https://github.com/nagasubscribe-collab/Ekam/actions/runs/50108544340). All six required jobs succeeded; documentation-only security/acceptance updates after that run require a final full run on the updated PR head |
 | API/binary compatibility | Kotlin API dump plus JVM/Android ABI review | Generated ABI dump is available as a CI artifact and public API compile tests pass; checked-in baseline and automated compatibility enforcement remain open |
-| Concurrency and lifecycle stress | Repeated deterministic stress tests, no leaks/deadlocks | Deterministic lifecycle race and close/join tests pass; broader soak/performance testing remains open |
+| Concurrency and lifecycle stress | Repeated deterministic stress tests, no leaks/deadlocks and measured performance baselines | Deterministic lifecycle race and close/join tests pass; broader soak/performance baseline and thresholds remain open |
 | Security/privacy | Redaction, diagnostics payload and dependency review | Opt-in loopback-only, outbound-only transport with bounded queues and best-effort redaction; documentation now states loopback is not authentication and prohibits remote exposure. No client authentication/TLS is provided. Appropriate for trusted local development only; dependency/security audit remains open |
 | Dependency boundaries | Core/platform/Android/Studio dependency graph reviewed | Passed on the exact candidate; Studio optional-dependency boundary check green |
 | Publication metadata | Generated POM/module metadata and version catalog match 1.0.0 | Passed on the last full CI run; Hilt, AI API, Flow Model and Inspector Runtime POMs, BOM/catalog checks all green |
 | Local publication and consumer smoke | Publish core/BOM/plugin markers to Maven Local, then compile a separate consumer | Passed on the last full CI run; independent Gradle project resolves the 1.0 BOM, core, AI API, Flow Model and Inspector Runtime artifacts, applies `ekam.kotlin.library`, and compiles the canonical DSL |
 | Remote publication and signing | Tagged GitHub Packages publication, sources/Javadoc and signing verification | Configured but intentionally not executed; no release tag or publication approval |
+| Static analysis | Detekt, immutable-state rules, Android Lint checks in CI | Open; no Detekt configuration or custom Android Lint checks are present on this branch |
+| External release-candidate validation | Clean consumer resolves a non-stable candidate from the remote registry | Open; current independent Gradle consumer uses Maven Local, not a remotely published candidate |
+| Old package cleanup | Inventory all old package versions, download counts and dependency references; remove only superseded artifacts | Open; package-version inventory/download counts and deletion have not been completed |
+| Distribution target | Explicit decision on GitHub Packages versus Maven Central | Open; this PR configures GitHub Packages publication; Maven Central publishing is not implemented |
 | Android consumer validation | Standalone Android sample builds against candidate source | Todo tests and APK build pass; independent Maven consumer is currently JVM-based |
 
 ## Current validation snapshot
@@ -69,6 +75,9 @@ This matrix is the release gate for the 1.0 redesign. A capability is complete o
 - Robolectric is pinned to 4.17. Test JVMs receive narrowly scoped Java 21 module-access flags. The GCS-hosted Maven Central mirror is tried before Maven Central, which remains the Gradle fallback; Robolectric's runtime artifact fetch uses the mirror to avoid observed Central HTTP 429 throttling.
 - The acceptance/security documentation has since been clarified; a final full CI run on the updated PR head is required before review.
 - The release notes explicitly state the clean-break policy: no compatibility shims, adapters, aliases, or migration guide from the superseded prototype.
+- Recent API hardening adds the effect-free two-generic factory, single-reduce enforcement, and persistence callback cancellation isolation; these changes require the current CI run to finish on the exact head.
+- The first-release package version is 1.0.0. Existing GitHub Packages 1.0.0 artifacts are superseded prototypes; deletion remains blocked on package-version/download-count inventory.
+- Detekt/custom Android Lint, checked-in ABI baseline, documentation snippet compilation, external LLM evaluation, security/dependency audit, and broader concurrency/performance soak remain release blockers.
 - This is validation evidence, not release approval. Remote publication/signing and stable release remain intentionally unexecuted pending explicit project-owner approval.
 
 ## Release rule
