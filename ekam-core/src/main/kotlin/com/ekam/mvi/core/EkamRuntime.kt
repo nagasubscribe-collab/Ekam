@@ -30,7 +30,8 @@ data class EkamStoreConfig(
  *
  * Applications can share one runtime across stores or construct separate runtimes for isolated
  * subsystems and tests. Observer callbacks are delivered asynchronously by each store through
- * its bounded observer queue. There is intentionally no configure() method or mutable singleton.
+ * its bounded observer queue. [Ekam.configure] creates an immutable runtime snapshot; it does not
+ * mutate process-global configuration or introduce a singleton runtime.
  */
 class EkamRuntime(
   val dispatchers: EkamDispatchers = DefaultEkamDispatchers,
@@ -40,6 +41,49 @@ class EkamRuntime(
 ) {
   /** Immutable observer snapshot shared by stores created from this runtime. */
   val observers: List<StoreObserver> = observers.toList()
+}
+
+/**
+ * Mutable construction DSL for an immutable [EkamRuntime].
+ *
+ * Runtime extensions can contribute observers through [addObserver] without creating a dependency
+ * from core to those extensions.
+ */
+class EkamRuntimeBuilder {
+  var dispatchers: EkamDispatchers = DefaultEkamDispatchers
+  var clock: EkamClock = SystemEkamClock
+  var defaultStoreConfig: EkamStoreConfig = EkamStoreConfig()
+
+  private val configuredObservers = mutableListOf<StoreObserver>()
+
+  /** Registers an observer once by identity. */
+  fun addObserver(observer: StoreObserver) {
+    if (configuredObservers.none { it === observer }) configuredObservers += observer
+  }
+
+  /** Registers a collection of observers while preserving their order and identity uniqueness. */
+  fun addObservers(observers: Iterable<StoreObserver>) {
+    observers.forEach(::addObserver)
+  }
+
+  /** Builds an immutable runtime snapshot. */
+  fun build(): EkamRuntime = EkamRuntime(
+    dispatchers = dispatchers,
+    clock = clock,
+    defaultStoreConfig = defaultStoreConfig,
+    observers = configuredObservers,
+  )
+}
+
+/**
+ * Entry point for constructing an Ekam runtime.
+ *
+ * Example: `Ekam.configure { installTooling() }` works when the optional tooling module's
+ * extension is on the classpath. Core exposes only the observer registration hook.
+ */
+object Ekam {
+  fun configure(block: EkamRuntimeBuilder.() -> Unit = {}): EkamRuntime =
+    EkamRuntimeBuilder().apply(block).build()
 }
 
 /**
