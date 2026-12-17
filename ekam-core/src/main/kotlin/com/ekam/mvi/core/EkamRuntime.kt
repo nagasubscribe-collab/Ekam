@@ -47,6 +47,13 @@ data class IntentAcceptedEvent(
   val intentType: String,
 ) : StoreEvent
 
+/** An intent reached the actor but has no registered handler. */
+data class UnhandledIntentEvent(
+  override val storeName: String,
+  override val occurredAtEpochMs: Long,
+  val intentType: String,
+) : StoreEvent
+
 /** A synchronous reducer completed and its state snapshot was committed. */
 data class TransitionCommittedEvent(
   override val storeName: String,

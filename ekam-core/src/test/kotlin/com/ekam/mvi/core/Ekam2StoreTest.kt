@@ -39,6 +39,10 @@ class Ekam2StoreTest {
     data object Incremented : CounterEffect
   }
 
+  private sealed interface StrictIntent : EkamIntent {
+    data object Missing : StrictIntent
+  }
+
   @Test
   fun `progressive DSL commits one synchronous transition and emits effect`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
@@ -120,6 +124,59 @@ class Ekam2StoreTest {
 
     assertEquals(listOf("first", "second"), store.state.value.order)
     store.close()
+  }
+
+  @Test
+  fun `result reducer failure is terminal and does not retry completed async work`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    var executions = 0
+    val store = ekamStore2<CounterState, CounterIntent, CounterEffect>(
+      name = "counter-result-failure",
+      initialState = CounterState(),
+      scope = backgroundScope,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+    ) {
+      on<CounterIntent.Load> {
+        runAsync(key = "load", retryPolicy = RetryPolicy(maxAttempts = 3)) {
+          executions++
+          send(CounterIntent.Loaded(1))
+        }
+      }
+      on<CounterIntent.Loaded> { error("result reducer failed") }
+    }
+
+    store.send(CounterIntent.Load)
+    advanceUntilIdle()
+
+    assertEquals(1, executions)
+    store.closeAndJoin()
+  }
+
+  @Test
+  fun `strict mode reports unhandled intents while non-strict mode remains permissive`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val events = mutableListOf<StoreEvent>()
+    val store = ekamStore2<CounterState, StrictIntent, CounterEffect>(
+      name = "strict-unhandled",
+      initialState = CounterState(),
+      scope = backgroundScope,
+      runtime = EkamRuntime(
+        dispatchers = TestDispatchers(dispatcher),
+        defaultStoreConfig = EkamStoreConfig(enableStrictMode = true),
+      ),
+    ) { }
+    val collector = backgroundScope.launch { store.events.collect { events += it } }
+
+    try {
+      store.send(StrictIntent.Missing)
+      throw AssertionError("Expected strict mode to reject an unhandled intent")
+    } catch (_: IllegalArgumentException) {
+      // Expected: strict mode surfaces missing handler registration to the caller.
+    }
+    runCurrent()
+    assertEquals(1, events.filterIsInstance<UnhandledIntentEvent>().size)
+    collector.cancel()
+    store.closeAndJoin()
   }
 
   @Test

@@ -6,6 +6,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -113,7 +114,19 @@ class Ekam2Store<S : EkamState, I : EkamIntent, E : EkamEffect> internal constru
     )
     val handler = handlers[intent.javaClass]
       ?: handlers.entries.firstOrNull { it.key.isInstance(intent) }?.value
-      ?: return
+      ?: run {
+        publishEvent(
+          UnhandledIntentEvent(
+            storeName = name,
+            occurredAtEpochMs = runtime.clock.nowEpochMillis(),
+            intentType = intent.javaClass.simpleName,
+          ),
+        )
+        if (config.enableStrictMode) {
+          throw IllegalArgumentException("No Ekam 2.0 handler registered for intent '" + intent.javaClass.name + "'.")
+        }
+        return
+      }
     val transition = TransitionScope<S, I, E>(mutableState.value) {
       name + "-task-" + taskIdSequence.incrementAndGet()
     }.apply {
@@ -192,15 +205,37 @@ class Ekam2Store<S : EkamState, I : EkamIntent, E : EkamEffect> internal constru
     while (true) {
       publishTask(task, TaskLifecycleOutcome.STARTED, attempt)
       try {
-        task.execute { result -> send(result) }
+        task.execute { result ->
+          try {
+            send(result)
+          } catch (cancelled: CancellationException) {
+            throw cancelled
+          } catch (failure: Exception) {
+            // The I/O already completed. A reducer/result-routing failure must never replay it.
+            throw ResultIntentDispatchException(failure)
+          }
+        }
         publishTask(task, TaskLifecycleOutcome.COMPLETED, attempt)
         break
       } catch (cancelled: CancellationException) {
         publishTask(task, TaskLifecycleOutcome.CANCELLED, attempt)
         throw cancelled
+      } catch (failure: ResultIntentDispatchException) {
+        publishTask(task, TaskLifecycleOutcome.FAILED, attempt)
+        break
       } catch (failure: Exception) {
         val retry = task.retryPolicy
-        if (retry == null || attempt >= retry.maxAttempts || !retry.shouldRetry(failure)) {
+        val shouldRetry = if (retry == null || attempt >= retry.maxAttempts) {
+          false
+        } else {
+          try {
+            retry.shouldRetry(failure)
+          } catch (policyFailure: Exception) {
+            if (policyFailure !== failure) failure.addSuppressed(policyFailure)
+            false
+          }
+        }
+        if (!shouldRetry) {
           publishTask(task, TaskLifecycleOutcome.FAILED, attempt)
           break
         }
@@ -212,6 +247,9 @@ class Ekam2Store<S : EkamState, I : EkamIntent, E : EkamEffect> internal constru
       }
     }
   }
+
+  private class ResultIntentDispatchException(cause: Exception) :
+    Exception("Async work completed but its result intent could not be processed.", cause)
 
   private fun publishTask(
     task: TaskDescriptor<I>,
@@ -245,6 +283,12 @@ class Ekam2Store<S : EkamState, I : EkamIntent, E : EkamEffect> internal constru
     if (!closed.compareAndSet(false, true)) return
     storeJob.cancel()
     closeChannels()
+  }
+
+  /** Cancels this store and suspends until its actor and child tasks have fully terminated. */
+  suspend fun closeAndJoin() {
+    close()
+    storeJob.cancelAndJoin()
   }
 }
 
