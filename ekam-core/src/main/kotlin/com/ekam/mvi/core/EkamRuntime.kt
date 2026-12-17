@@ -7,8 +7,8 @@ package com.ekam.mvi.core
  * captures its configuration at construction and never reads mutable process-global defaults.
  */
 data class EkamStoreConfig(
-  val enableInspector: Boolean = false,
-  val enableStrictMode: Boolean = false,
+  /** Fail fast in tests when an intent has no registered handler. */
+  val failOnUnhandledIntent: Boolean = false,
   val effectBufferCapacity: Int = 64,
   val intentBufferCapacity: Int = 256,
   val taskBufferCapacity: Int = 128,
