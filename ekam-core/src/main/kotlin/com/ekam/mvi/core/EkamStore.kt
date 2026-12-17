@@ -9,6 +9,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -672,7 +673,6 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     }
     children.forEach(EkamChildConnection::close)
     storeJob.cancel()
-    closeChannels()
   }
 
   /** Cancels this store and suspends until its actor, tasks, owned child stores, and onClose cleanup terminate. */
