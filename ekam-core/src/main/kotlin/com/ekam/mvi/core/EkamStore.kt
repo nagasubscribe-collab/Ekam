@@ -780,6 +780,7 @@ fun <S : EkamState, I : EkamIntent> ekamStore(
   runtime: EkamRuntime = EkamRuntime(),
   config: EkamStoreConfig = runtime.defaultStoreConfig,
   eventSources: List<EventSource<I>> = emptyList(),
+  persistence: StatePersistence<S>? = null,
   onStatePersisted: ((S) -> Unit)? = null,
   onClose: (() -> Unit)? = null,
   block: EkamStoreBuilder<S, I, Nothing>.() -> Unit,
@@ -790,6 +791,7 @@ fun <S : EkamState, I : EkamIntent> ekamStore(
   runtime = runtime,
   config = config,
   eventSources = eventSources,
+  persistence = persistence,
   onStatePersisted = onStatePersisted,
   onClose = onClose,
   block = block,
@@ -803,20 +805,23 @@ fun <S : EkamState, I : EkamIntent, E : EkamEffect> ekamStore(
   runtime: EkamRuntime = EkamRuntime(),
   config: EkamStoreConfig = runtime.defaultStoreConfig,
   eventSources: List<EventSource<I>> = emptyList(),
+  persistence: StatePersistence<S>? = null,
   onStatePersisted: ((S) -> Unit)? = null,
   onClose: (() -> Unit)? = null,
   block: EkamStoreBuilder<S, I, E>.() -> Unit,
 ): EkamStore<S, I, E> {
   require(name.isNotBlank()) { "Store name must not be blank." }
   val builder = EkamStoreBuilder<S, I, E>().apply(block)
+  val restoredState = persistence?.restore(initialState) ?: initialState
   return EkamStore(
     name = name,
-    initialState = initialState,
+    initialState = restoredState,
     parentScope = scope,
     runtime = runtime,
     config = config,
     handlers = builder.handlers.toMap(),
     eventSources = eventSources,
+    persistence = persistence,
     onStatePersisted = onStatePersisted,
     onClose = onClose,
   )
