@@ -50,7 +50,7 @@ sealed interface CounterIntent : EkamIntent {
   data object Reset : CounterIntent
 }
 
-val counterStore = ekamStore<CounterState, CounterIntent, NoEffect>(
+val counterStore = ekamStore<CounterState, CounterIntent >(
   name = "CounterStore",
   initialState = CounterState(),
   scope = viewModelScope,
@@ -79,7 +79,7 @@ data class SearchState(
   val items: List<String> = emptyList(),
 ) : EkamState
 
-val searchStore = ekamStore<SearchState, SearchIntent, NoEffect>(
+val searchStore = ekamStore<SearchState, SearchIntent >(
   name = "SearchStore",
   initialState = SearchState(),
   scope = viewModelScope,
