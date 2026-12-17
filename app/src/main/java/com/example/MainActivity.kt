@@ -397,6 +397,9 @@ fun EkamShowcaseAppShell(
             EkamDestination.Lab -> LabFeatureRoot(
               holder = hostViewModel.labHolder,
               snackbarHostState = snackbarHostState,
+              traceProvider = {
+                EkamInspectorRegistry.stores.value.values.firstOrNull()?.observer?.exportTraceJson(5)
+              },
             )
 
             EkamDestination.Inspector -> InspectorFeatureRoot(
