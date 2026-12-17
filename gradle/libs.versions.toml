@@ -46,6 +46,7 @@ googleid = "1.1.1"
 workRuntimeKtx = "2.10.0"
 mlkitGenaiPrompt = "1.0.0-beta4"
 composeMultiplatform = "1.13.0"
+detekt = "2.0.0"
 
 
 [libraries]
@@ -53,6 +54,7 @@ composeMultiplatform = "1.13.0"
 android-gradlePlugin = { group = "com.android.tools.build", name = "gradle", version.ref = "agp" }
 kotlin-gradlePlugin = { group = "org.jetbrains.kotlin", name = "kotlin-gradle-plugin", version.ref = "kotlin" }
 compose-gradlePlugin = { group = "org.jetbrains.kotlin", name = "compose-compiler-gradle-plugin", version.ref = "kotlin" }
+detekt-gradlePlugin = { group = "dev.detekt", name = "detekt-gradle-plugin", version.ref = "detekt" }
 
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }

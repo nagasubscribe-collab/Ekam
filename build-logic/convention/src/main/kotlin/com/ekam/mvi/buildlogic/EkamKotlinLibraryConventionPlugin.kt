@@ -19,6 +19,7 @@ class EkamKotlinLibraryConventionPlugin : Plugin<Project> {
   override fun apply(target: Project) {
     with(target) {
       pluginManager.apply("org.jetbrains.kotlin.jvm")
+      pluginManager.apply("dev.detekt")
 
       extensions.configure<JavaPluginExtension> {
         sourceCompatibility = JavaVersion.VERSION_11

@@ -23,6 +23,7 @@ dependencies {
   compileOnly(libs.android.gradlePlugin)
   compileOnly(libs.kotlin.gradlePlugin)
   compileOnly(libs.compose.gradlePlugin)
+  implementation(libs.detekt.gradlePlugin)
 }
 
 gradlePlugin {

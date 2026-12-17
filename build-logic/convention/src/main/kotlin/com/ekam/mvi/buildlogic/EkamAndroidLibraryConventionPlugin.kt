@@ -17,6 +17,7 @@ class EkamAndroidLibraryConventionPlugin : Plugin<Project> {
   override fun apply(target: Project) {
     with(target) {
       pluginManager.apply("com.android.library")
+      pluginManager.apply("dev.detekt")
 
       extensions.configure<LibraryExtension> {
         compileSdk = 36
@@ -27,6 +28,11 @@ class EkamAndroidLibraryConventionPlugin : Plugin<Project> {
           if (file("consumer-rules.pro").exists()) {
             consumerProguardFiles("consumer-rules.pro")
           }
+        }
+
+        lint {
+          abortOnError = true
+          checkReleaseBuilds = true
         }
 
         compileOptions {

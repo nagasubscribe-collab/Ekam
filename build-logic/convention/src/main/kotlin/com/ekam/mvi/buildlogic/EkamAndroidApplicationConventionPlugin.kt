@@ -18,11 +18,16 @@ class EkamAndroidApplicationConventionPlugin : Plugin<Project> {
     with(target) {
       pluginManager.apply("com.android.application")
       pluginManager.apply("ekam.android.compose")
+      pluginManager.apply("dev.detekt")
 
       extensions.configure<ApplicationExtension> {
         defaultConfig {
           minSdk = 24
           targetSdk = 36
+        }
+        lint {
+          abortOnError = true
+          checkReleaseBuilds = true
         }
         compileOptions {
           sourceCompatibility = JavaVersion.VERSION_11
