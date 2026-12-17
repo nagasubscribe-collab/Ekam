@@ -50,7 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ekam.mvi.core.EkamExperimentalApi
-import com.ekam.mvi.core.EkamInspectorRegistry
+import com.ekam.mvi.inspector.EkamInspectorRegistry
 import com.ekam.mvi.core.CommandTraceEvent
 import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.StateDiffCalculator
