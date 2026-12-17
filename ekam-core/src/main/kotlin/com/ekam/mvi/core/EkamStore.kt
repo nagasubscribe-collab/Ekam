@@ -579,10 +579,17 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   private fun closeChannels() {
     queue.close()
     effectQueue.close()
-    eventQueue.close()
-    observerQueue.close()
     persistenceQueue.close()
-    if (persistenceWorkerJob == null) persistenceJob.cancel()
+    if (persistenceWorkerJob == null) {
+      persistenceJob.cancel()
+      observerQueue.close()
+      eventQueue.close()
+    } else {
+      persistenceWorkerJob.invokeOnCompletion {
+        observerQueue.close()
+        eventQueue.close()
+      }
+    }
     sequentialQueues.values.forEach { it.close() }
     sequentialQueues.clear()
     sequentialWorkers.clear()
@@ -685,8 +692,8 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     }
     storeJob.cancelAndJoin()
     connections.forEach { it.closeAndJoin() }
-    observerWorkerJob.join()
     persistenceWorkerJob?.join()
+    observerWorkerJob.join()
     synchronized(childConnectionsLock) {
       closingChildConnections.removeAll(connections.toSet())
     }
