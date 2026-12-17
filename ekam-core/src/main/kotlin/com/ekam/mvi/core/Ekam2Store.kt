@@ -43,6 +43,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   private val handlers: Map<Class<out I>, TransitionHandler<S, I, E>>,
   private val eventSources: List<EventSource<I>>,
   private val onStatePersisted: ((S) -> Unit)?,
+  private val onClose: (() -> Unit)?,
 ) : AutoCloseable {
   private data class QueuedIntent<I : EkamIntent>(
     val intent: I,
@@ -412,6 +413,11 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     childConnections.toList().forEach(EkamChildConnection::close)
     storeJob.cancel()
     closeChannels()
+    try {
+      onClose?.invoke()
+    } catch (_: Exception) {
+      // Resource cleanup must not prevent the store from completing shutdown.
+    }
   }
 
   /** Cancels this store and suspends until its actor, tasks, and owned child stores terminate. */
@@ -505,6 +511,7 @@ fun <S : EkamState, I : EkamIntent, E : EkamEffect> ekamStore(
   config: EkamStoreConfig = runtime.defaultStoreConfig,
   eventSources: List<EventSource<I>> = emptyList(),
   onStatePersisted: ((S) -> Unit)? = null,
+  onClose: (() -> Unit)? = null,
   block: EkamStoreBuilder<S, I, E>.() -> Unit,
 ): EkamStore<S, I, E> {
   require(name.isNotBlank()) { "Store name must not be blank." }
@@ -518,5 +525,6 @@ fun <S : EkamState, I : EkamIntent, E : EkamEffect> ekamStore(
     handlers = builder.handlers.toMap(),
     eventSources = eventSources,
     onStatePersisted = onStatePersisted,
+    onClose = onClose,
   )
 }

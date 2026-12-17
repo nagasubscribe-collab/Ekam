@@ -1,7 +1,6 @@
 package com.ekam.mvi.testing
 
 import com.ekam.mvi.core.EkamClock
-import com.ekam.mvi.core.EkamCommand
 import com.ekam.mvi.core.EkamDispatchers
 import com.ekam.mvi.core.EkamEffect
 import com.ekam.mvi.core.EkamIntent
@@ -75,8 +74,8 @@ class TestEkamDispatchers(
  * @property store The [EkamStore] instance being exercised.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class StoreTestScope<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEffect>(
-  val store: EkamStore<S, I, C, E>,
+class StoreTestScope<S : EkamState, I : EkamIntent, E : EkamEffect>(
+  val store: EkamStore<S, I, E>,
   private val testScope: TestScope,
   private val capturedEffects: MutableList<E>,
 ) {
@@ -157,7 +156,7 @@ class StoreTestScope<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
 @OptIn(ExperimentalCoroutinesApi::class)
 suspend fun <S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEffect> EkamStore<S, I, C, E>.test(
   testScope: TestScope,
-  block: suspend StoreTestScope<S, I, C, E>.() -> Unit,
+  block: suspend StoreTestScope<S, I, E>.() -> Unit,
 ) {
   val capturedEffects = mutableListOf<E>()
   val collectorJob = testScope.backgroundScope.launch(UnconfinedTestDispatcher(testScope.testScheduler)) {
@@ -168,6 +167,6 @@ suspend fun <S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEffect> Eka
     harness.block()
   } finally {
     collectorJob.cancel()
-    close()
+    closeAndJoin()
   }
 }

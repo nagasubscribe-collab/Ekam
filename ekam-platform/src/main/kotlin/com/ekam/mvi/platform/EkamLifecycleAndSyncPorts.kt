@@ -176,21 +176,6 @@ object AppUpdateContract {
     data class ProgressChanged(val progress: UpdateProgress) : Intent
   }
 
-  sealed interface Command : EkamCommand {
-    data object RunCheck : Command {
-      override val concurrencyPolicy = ConcurrencyPolicy.Drop
-      override val concurrencyKey = "app_update_check"
-    }
-    data class RunUpdate(val mode: UpdateMode) : Command {
-      override val concurrencyPolicy = ConcurrencyPolicy.Drop
-      override val concurrencyKey = "app_update_flow"
-    }
-    data object RunComplete : Command {
-      override val concurrencyPolicy = ConcurrencyPolicy.Drop
-      override val concurrencyKey = "app_update_complete"
-    }
-  }
-
   sealed interface Effect : EkamEffect {
     data class UpdateInstalled(val versionName: String) : Effect
   }
