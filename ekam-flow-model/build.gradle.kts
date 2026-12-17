@@ -5,6 +5,6 @@ plugins {
 
 dependencies {
   api(projects.ekamCore)
-  api(projects.ekamInspectorRuntime)
+  api(projects.ekamTooling)
   testImplementation(libs.junit)
 }
