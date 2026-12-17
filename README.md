@@ -1,6 +1,6 @@
 <div align="center">
   <img src="docs/assets/ekam-logo.svg" alt="Ekam MVI Logo" width="120" height="120" />
-  <h1>Ekam MVI 1.0</h1>
+  <h1>Ekam MVI 2.0</h1>
   <p><strong>One State. One Truth. Zero Boilerplate.</strong></p>
   <p>
     A modular, Kotlin-Flows-powered, <strong>LLM-first Android MVI framework</strong> for Jetpack Compose — shipping a pure-JVM MVI engine, 15 pluggable platform ports, Gradle convention plugins + BOM, a 3-layer test kit, and an interactive 4-tab showcase app.
@@ -30,6 +30,8 @@
 </div>
 
 ---
+
+> **Ekam 2.0 redesign branch:** this branch is migrating the public runtime to the 2.0-native `EkamStore<S, I, E>` DSL. Some sections below still describe the published 1.0 API and are historical until the documentation migration is complete. Do not copy 1.0 `Reducer` / `EffectHandler` examples into new 2.0 code. The 2.0 release gate is tracked in [the acceptance matrix](docs/architecture/EKAM_2_0_ACCEPTANCE_MATRIX.md).
 
 *Ekam* (Sanskrit: **एकम्** — *"The One / Singular Truth"*) was built because most Android MVI libraries give you a `StateFlow` wrapper and leave you to reinvent concurrency cancellation, process-death restoration, analytics, A/B testing, on-device AI, Gradle plugins, and UI tests. **Ekam MVI 1.0** gives you a razor-sharp pure-Kotlin MVI core paired with a vendor-agnostic Android production kit — engineered for both **human teams** and **AI coding assistants**.
 

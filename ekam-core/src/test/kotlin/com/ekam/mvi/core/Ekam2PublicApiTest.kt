@@ -1,0 +1,41 @@
+package com.ekam.mvi.core
+
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** Compile-and-behavior test for the canonical, consumer-visible Ekam 2.0 API. */
+class Ekam2PublicApiTest {
+  private data class State(val count: Int = 0) : EkamState
+  private sealed interface Intent : EkamIntent {
+    data object Increment : Intent
+  }
+  private sealed interface Effect : EkamEffect {
+    data object ReachedLimit : Effect
+  }
+
+  @Test
+  fun canonicalStoreDslCompilesAndCommitsStateAndEffects() = runTest {
+    val store = ekamStore<State, Intent, Effect>(
+      name = "public-api-contract",
+      initialState = State(),
+      scope = this,
+    ) {
+      on<Intent.Increment> {
+        reduce { copy(count = count + 1) }
+        if (state.count == 1) effect(Effect.ReachedLimit)
+      }
+    }
+    val effects = mutableListOf<Effect>()
+    val collector = kotlinx.coroutines.launch { store.effects.collect { effects += it } }
+
+    store.send(Intent.Increment)
+
+    assertEquals(State(count = 1), store.state.value)
+    kotlinx.coroutines.test.runCurrent()
+    assertEquals(listOf(Effect.ReachedLimit), effects)
+
+    collector.cancel()
+    store.closeAndJoin()
+  }
+}
