@@ -145,11 +145,9 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
         }
         children.forEach(EkamChildConnection::close)
       }
-      if (onCloseInvoked.compareAndSet(false, true)) {
-        notifyObservers { it.onStoreClosed(name) }
-      }
       closeChannels()
       if (onCloseInvoked.compareAndSet(false, true)) {
+        notifyObservers { it.onStoreClosed(name) }
         try {
           onClose?.invoke()
         } catch (_: Exception) {
