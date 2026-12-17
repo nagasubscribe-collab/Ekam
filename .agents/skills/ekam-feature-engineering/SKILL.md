@@ -25,7 +25,7 @@ Use this skill whenever creating or changing an Ekam feature, store, reducer, ta
 
 ## 3. Preserve core invariants
 
-For the ratified Ekam 2.0 direction:
+For the ratified Ekam 1.0 direction:
 
 - Reducers are synchronous and pure.
 - One matched intent handler produces one logical state transition.
