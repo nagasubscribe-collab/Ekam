@@ -4,7 +4,7 @@
 
 Ekam 1.0 uses one progressive store API: simple features start with a small typed DSL, and advanced features use the same model with task scheduling, persistence, observability, and child-store composition.
 
-> **Release status:** Ekam 1.0 is under active development on [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58). It is not a stable published release. The existing GitHub Packages artifacts remain 1.0.0; the previous prototype artifacts are superseded; use the new 1.0.0 release only after publication. See the [2.0 release notes draft](docs/releases/1.0.0.md) and [acceptance matrix](docs/architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md).
+> **Release status:** Ekam 1.0 is under active development on [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58). It is not a stable published release. The existing GitHub Packages artifacts remain 1.0.0; the previous prototype artifacts are superseded; use the new 1.0.0 release only after publication. See the [1.0 release notes draft](docs/releases/1.0.0.md) and [acceptance matrix](docs/architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md).
 
 ## Core principles
 
@@ -54,12 +54,12 @@ val counterStore = ekamStore<CounterState, CounterIntent, NoEffect>(
 
 ## Build from source
 
-Use the 1.0 branch while it is in development:
+Use the first-release branch while it is in development:
 
 ```bash
 git clone https://github.com/nagasubscribe-collab/Ekam.git
 cd Ekam
-git checkout feat/ekam-2.0
+git checkout feat/ekam-1.0
 ./gradlew :ekam-core:test
 ```
 
@@ -67,7 +67,7 @@ Run the Android, showcase, and sample checks using the task groups defined by th
 
 ## Project status
 
-The 1.0 redesign is developed and validated through [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58). The PR remains a draft until all required implementation, consumer migration, documentation, API review, stress testing, and CI gates pass. No stable release is implied by this branch.
+The first-production-release redesign is developed and validated through [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58). The PR remains a draft until all required implementation, consumer migration, documentation, API review, stress testing, and CI gates pass. No stable release is implied by this branch.
 
 ## License
 
