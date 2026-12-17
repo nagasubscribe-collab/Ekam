@@ -2,7 +2,6 @@ package com.ekam.mvi.feature.lab
 
 import com.ekam.mvi.core.ConcurrencyPolicy
 import com.ekam.mvi.core.EkamEffect
-import com.ekam.mvi.core.EkamCommand
 import com.ekam.mvi.core.EkamExperimentalApi
 import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.EkamState
@@ -88,7 +87,7 @@ object ProcessDeathDraftSaver : StateSaver<ProcessDeathDraftState> {
 /**
  * Self-contained MVI contract for the Ekam Interactive Architecture Lab screen.
  *
- * Unifies state, intents, commands, and effects across all five diagnostic benches: Concurrency,
+ * Unifies state, intents, and effects across all five diagnostic benches: Concurrency,
  * Process Death, Child Stores, Platform Ports, and On-Device AI.
  */
 @OptIn(EkamExperimentalApi::class)
@@ -156,29 +155,6 @@ object LabContract {
     // Bench 5
     data class AiStateChanged(val aiState: OnDeviceAiContract.State) : Intent
     data class ClassifyInputChanged(val text: String) : Intent
-  }
-
-  /** Internal task descriptors used only by the Lab migration adapter. */
-  internal sealed interface Command : EkamCommand {
-    data class RunSimulatedJob(val jobId: Int, override val concurrencyPolicy: ConcurrencyPolicy) : Command {
-      override val concurrencyKey: String = "lab_track_" + concurrencyPolicy.name
-    }
-    data object ExecuteHttpProbe : Command {
-      override val concurrencyPolicy = ConcurrencyPolicy.Latest
-      override val concurrencyKey = "lab_http_probe"
-    }
-    data object ExecuteCrashingCommand : Command {
-      override val concurrencyPolicy = ConcurrencyPolicy.Concurrent
-      override val concurrencyKey = "lab_crash_demo"
-    }
-    data object ExecuteReviewCheck : Command {
-      override val concurrencyPolicy = ConcurrencyPolicy.Drop
-      override val concurrencyKey = "lab_review"
-    }
-    data object ExecuteBackgroundSync : Command {
-      override val concurrencyPolicy = ConcurrencyPolicy.Sequential
-      override val concurrencyKey = "lab_work"
-    }
   }
 
   /** One-shot UI effects emitted by the Lab store. */
