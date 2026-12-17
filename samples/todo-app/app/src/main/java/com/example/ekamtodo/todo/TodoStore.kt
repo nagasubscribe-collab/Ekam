@@ -95,7 +95,7 @@ private fun EkamStoreBuilder<TodoState, TodoIntent, TodoEffect>.todoHandlers(
         pendingMutations = (pendingMutations - 1).coerceAtLeast(0),
       )
     }
-    effect(TodoEffect.ShowMessage("Added " + result.todo.title))
+    effect(TodoEffect.ShowMessage("Added \"" + result.todo.title + "\""))
   }
 
   on<TodoIntent.Updated> { result ->

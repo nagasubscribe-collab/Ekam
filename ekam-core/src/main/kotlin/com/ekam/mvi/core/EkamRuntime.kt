@@ -30,7 +30,7 @@ class EkamRuntime(
 ) {
   /** Immutable observer snapshot shared by stores created from this runtime. */
   val observers: List<StoreObserver> = observers.toList()
-
+}
 
 /**
  * Extensible root for runtime events.

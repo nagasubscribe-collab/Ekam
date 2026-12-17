@@ -408,4 +408,64 @@ class EkamStoreTest {
     collector.cancel()
     store.close()
   }
+  @Test
+  fun `inspector records transitions and restores live state after time travel`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
+      name = "inspector-counter",
+      initialState = CounterState(),
+      scope = this,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+      config = EkamStoreConfig(enableInspector = true),
+    ) {
+      on<CounterIntent.Increment> { reduce { copy(value = value + 1) } }
+    }
+    assertEquals(true, EkamInspectorRegistry.stores.value.containsKey("inspector-counter"))
+    store.send(CounterIntent.Increment)
+    assertEquals(2, store.timeTravelObserver?.entries?.value?.size)
+    assertEquals(true, store.timeTravelTo(0))
+    assertEquals(0, store.state.value.value)
+    store.send(CounterIntent.Increment)
+    assertEquals(0, store.state.value.value)
+    store.resumeLive()
+    assertEquals(2, store.state.value.value)
+    store.closeAndJoin()
+    assertEquals(false, EkamInspectorRegistry.stores.value.containsKey("inspector-counter"))
+  }
+
+  @Test
+  fun `runtime observers receive intents transitions and task lifecycle safely`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val received = mutableListOf<String>()
+    val observer = object : StoreObserver {
+      override fun onIntentReceived(storeName: String, intent: EkamIntent) {
+        received += "intent:${intent::class.simpleName}"
+      }
+      override fun onTransition(entry: TraceEntry) {
+        received += "transition:${entry.storeName}"
+      }
+      override fun onCommandEvent(event: CommandTraceEvent) {
+        received += "task:${event.outcome}"
+      }
+    }
+    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
+      name = "observer-counter",
+      initialState = CounterState(),
+      scope = this,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher), observers = listOf(observer)),
+    ) {
+      on<CounterIntent.Load> {
+        runAsync(key = "load") { send(CounterIntent.Loaded(3)) }
+      }
+      on<CounterIntent.Loaded> { reduce { copy(value = it.value) } }
+    }
+    store.send(CounterIntent.Load)
+    advanceUntilIdle()
+    assertTrue(received.contains("intent:Load"))
+    assertTrue(received.contains("transition:observer-counter"))
+    assertTrue(received.contains("task:Scheduled"))
+    assertTrue(received.contains("task:Executed"))
+    store.closeAndJoin()
+  }
+
 }
