@@ -1,8 +1,8 @@
 package com.ekam.mvi.inspector
 
 import com.ekam.mvi.core.EkamExperimentalApi
-import com.ekam.mvi.core.ToolingEventEnvelope
-import com.ekam.mvi.core.ToolingEventSink
+import com.ekam.mvi.inspector.ToolingEventEnvelope
+import com.ekam.mvi.inspector.ToolingEventSink
 import java.io.BufferedWriter
 import java.io.OutputStreamWriter
 import java.net.InetAddress
