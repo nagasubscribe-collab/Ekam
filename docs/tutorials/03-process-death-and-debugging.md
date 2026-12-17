@@ -38,7 +38,7 @@ object CheckoutStateSaver : StateSaver<CheckoutState> {
 
 The Android module's `SavedStateHandleBridge` connects this contract to `SavedStateHandle` while keeping Android types out of `:ekam-core`. The bridge stores schema metadata, invokes migration before restore, validates supported values, and enforces a conservative payload budget. If data is missing or incompatible, restore from the supplied fallback state.
 
-A store can persist each committed state through the `onStatePersisted` callback, or an Android ViewModel can use the `:ekam-android` integration. Persist durable state only; loading indicators, snackbar visibility, and temporary progress should be rebuilt.
+Use the platform-neutral `StatePersistence<S>` port to restore before the store is exposed and persist committed snapshots asynchronously. On Android, create it with `savedStateHandle.persist(CheckoutStateSaver)` and pass it as `persistence = ...` to `ekamStore`. Restore is synchronous; writes run on the runtime IO dispatcher and are conflated to the latest snapshot if a previous write is still running. The optional `onStatePersisted` callback is also asynchronous. Persist durable state only; loading indicators, snackbar visibility, and temporary progress should be rebuilt.
 
 ## 2. Strict-mode validation
 
@@ -65,7 +65,7 @@ val store = ekamStore<CheckoutState, CheckoutIntent, CheckoutEffect>(
 }
 ```
 
-Configuration is captured by the store at construction. There is no mutable process-global `configure()` call. Observer callbacks can collect strict-mode warnings for logging or developer tooling; observer failures are isolated from state transitions.
+Configuration is captured by the store at construction. There is no mutable process-global `configure()` call. Observer callbacks are delivered in order on a bounded background queue, not on the transition actor. A slow observer cannot block state transitions; overflow is counted in `store.droppedObserverNotificationCount` and reported as an event. Observer exceptions are isolated.
 
 ## 3. In-app time-travel debugging
 
