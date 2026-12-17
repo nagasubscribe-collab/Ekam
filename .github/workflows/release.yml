@@ -29,7 +29,7 @@ jobs:
         run: |
           gradle --no-daemon --stacktrace \
             :ekam-core:test :ekam-flow-model:test :ekam-ai-api:test \
-            :ekam-inspector-runtime:test :studio:desktop:test \
+            :ekam-tooling:test :studio:desktop:test \
             :ekam-platform:testDebugUnitTest :ekam-hilt:testDebugUnitTest \
             :ekam-android:testDebugUnitTest :ekam-testing:testDebugUnitTest \
             :feature:inspector:testDebugUnitTest :feature:roastops:testDebugUnitTest \
@@ -135,7 +135,7 @@ jobs:
             :ekam-testing:publishAllPublicationsToGitHubPackagesRepository \
             :ekam-ai-api:publishAllPublicationsToGitHubPackagesRepository \
             :ekam-flow-model:publishAllPublicationsToGitHubPackagesRepository \
-            :ekam-inspector-runtime:publishAllPublicationsToGitHubPackagesRepository \
+            :ekam-tooling:publishAllPublicationsToGitHubPackagesRepository \
             :ekam-bom:publishAllPublicationsToGitHubPackagesRepository \
             :ekam-catalog:publishAllPublicationsToGitHubPackagesRepository
   publish-release:
