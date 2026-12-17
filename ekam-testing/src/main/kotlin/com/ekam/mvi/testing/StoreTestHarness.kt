@@ -69,7 +69,6 @@ class TestEkamDispatchers(
  *
  * @param S Immutable state type of the store under test.
  * @param I Intent type accepted by the store under test.
- * @param C Command type executed by the store under test.
  * @param E One-shot effect type emitted by the store under test.
  * @property store The [EkamStore] instance being exercised.
  */
@@ -154,7 +153,7 @@ class StoreTestScope<S : EkamState, I : EkamIntent, E : EkamEffect>(
  * @param block Test assertions and intent dispatches executed against the store.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-suspend fun <S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEffect> EkamStore<S, I, C, E>.test(
+suspend fun <S : EkamState, I : EkamIntent, E : EkamEffect> EkamStore<S, I, E>.test(
   testScope: TestScope,
   block: suspend StoreTestScope<S, I, E>.() -> Unit,
 ) {

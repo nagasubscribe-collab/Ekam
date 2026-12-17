@@ -1,20 +1,15 @@
 package com.ekam.mvi.android
 
 import androidx.lifecycle.SavedStateHandle
-import com.ekam.mvi.core.EffectHandler
 import com.ekam.mvi.core.EkamClock
-import com.ekam.mvi.core.EkamCommand
+import com.ekam.mvi.core.EkamRuntime
 import com.ekam.mvi.core.EkamDispatchers
 import com.ekam.mvi.core.EkamEffect
 import com.ekam.mvi.core.EkamExperimentalApi
-import com.ekam.mvi.core.EkamInspectorRegistry
 import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.NoEffect
-import com.ekam.mvi.core.Reducer
 import com.ekam.mvi.core.StateSaver
-import com.ekam.mvi.core.noChange
-import com.ekam.mvi.core.withCommand
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -55,10 +50,6 @@ class EkamAndroidHostTest {
     data object Bootstrapped : DraftIntent
   }
 
-  private sealed interface DraftCommand : EkamCommand {
-    data object RunBootstrap : DraftCommand
-  }
-
   private object DraftStateSaver : StateSaver<DraftState> {
     override fun save(state: DraftState): Map<String, Any?> = mapOf(
       "query" to state.query,
@@ -73,42 +64,31 @@ class EkamAndroidHostTest {
       )
   }
 
-  private val draftReducer = Reducer<DraftState, DraftIntent, DraftCommand, NoEffect> { state, intent ->
-    when (intent) {
-      is DraftIntent.SetQuery -> state.copy(query = intent.query).noChange()
-      DraftIntent.NextPage -> state.copy(page = state.page + 1).noChange()
-      DraftIntent.Bootstrapped -> state.copy(query = "bootstrapped").noChange()
-    }
-  }
-
   private class TestDraftViewModel(
     storeName: String,
     savedStateHandle: SavedStateHandle? = null,
     stateSaver: StateSaver<DraftState>? = null,
     dispatchers: EkamDispatchers,
-    bootstrapCommands: List<DraftCommand> = emptyList(),
-  ) : EkamViewModel<DraftState, DraftIntent, DraftCommand, NoEffect>(
+    bootstrap: Boolean = false,
+  ) : EkamViewModel<DraftState, DraftIntent, NoEffect>(
     storeName = storeName,
     defaultInitialState = DraftState(),
-    reducer = Reducer { state, intent ->
-      when (intent) {
-        is DraftIntent.SetQuery -> state.copy(query = intent.query).noChange()
-        DraftIntent.NextPage -> state.copy(page = state.page + 1).noChange()
-        DraftIntent.Bootstrapped -> state.copy(query = "bootstrapped").noChange()
-      }
-    },
-    effectHandler = object : EffectHandler<DraftCommand, DraftIntent> {
-      override suspend fun handle(command: DraftCommand, emit: suspend (DraftIntent) -> Unit) {
-        if (command == DraftCommand.RunBootstrap) emit(DraftIntent.Bootstrapped)
-      }
-    },
     savedStateHandle = savedStateHandle,
     stateSaver = stateSaver,
-    dispatchers = dispatchers,
-    clock = EkamClock { 1_700_000_000_000L },
-    bootstrapCommands = bootstrapCommands,
-    enableInspector = true,
+    runtime = EkamRuntime(
+      dispatchers = dispatchers,
+      clock = EkamClock { 1_700_000_000_000L },
+    ),
+    block = {
+      on<DraftIntent.SetQuery> { intent -> reduce { copy(query = intent.query) } }
+      on<DraftIntent.NextPage> { reduce { copy(page = page + 1) } }
+      on<DraftIntent.Bootstrapped> { reduce { copy(query = "bootstrapped") } }
+    },
   ) {
+    init {
+      if (bootstrap) store.dispatch(DraftIntent.Bootstrapped)
+    }
+
     fun triggerOnCleared() {
       onCleared()
     }
@@ -117,7 +97,6 @@ class EkamAndroidHostTest {
   @Before
   fun setUp() {
     Dispatchers.setMain(mainDispatcher)
-    EkamInspectorRegistry.clear()
   }
 
   @After
@@ -168,7 +147,6 @@ class EkamAndroidHostTest {
 
     assertEquals("restored_query", vm.store.state.value.query)
     assertEquals(4, vm.store.state.value.page)
-    assertTrue(EkamInspectorRegistry.stores.value.containsKey("DraftVmStore"))
 
     vm.dispatch(DraftIntent.SetQuery("updated_roast"))
     vm.dispatch(DraftIntent.NextPage)
@@ -181,17 +159,16 @@ class EkamAndroidHostTest {
     assertEquals(5, handle.get<Int>("ekam_page"))
 
     vm.triggerOnCleared()
-    assertFalse(EkamInspectorRegistry.stores.value.containsKey("DraftVmStore"))
   }
 
   @Test
-  fun `EkamViewModel works without SavedStateHandle and runs bootstrapCommands`() = runTest(mainDispatcher) {
+  fun `EkamViewModel works without SavedStateHandle and dispatches initial work`() = runTest(mainDispatcher) {
     val vm = TestDraftViewModel(
       storeName = "BootstrapVmStore",
       savedStateHandle = null,
       stateSaver = null,
       dispatchers = TestDispatchers(mainDispatcher),
-      bootstrapCommands = listOf(DraftCommand.RunBootstrap),
+      bootstrap = true,
     )
 
     runCurrent()
