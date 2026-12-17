@@ -2,10 +2,10 @@ package com.ekam.mvi.inspector
 
 import com.ekam.mvi.core.EkamExperimentalApi
 import com.ekam.mvi.core.EkamIntent
-import com.ekam.mvi.core.ToolingEventKind
-import com.ekam.mvi.core.ToolingEventPayload
-import com.ekam.mvi.core.ToolingEventSequencer
-import com.ekam.mvi.core.ToolingSession
+import com.ekam.mvi.inspector.ToolingEventKind
+import com.ekam.mvi.inspector.ToolingEventPayload
+import com.ekam.mvi.inspector.ToolingEventSequencer
+import com.ekam.mvi.inspector.ToolingSession
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
