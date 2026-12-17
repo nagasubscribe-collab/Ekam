@@ -7,6 +7,7 @@ import com.ekam.mvi.core.EkamResult
 import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.EkamStore
 import com.ekam.mvi.core.EkamRuntime
+import com.ekam.mvi.core.StoreObserver
 import com.ekam.mvi.core.EkamStoreBuilder
 import com.ekam.mvi.core.TaskScope
 import com.ekam.mvi.core.ConcurrencyPolicy
@@ -476,13 +477,19 @@ class RoastOpsStoreHolder(
   val platform: EkamPlatform,
   scope: CoroutineScope,
   initialState: RoastOpsContract.State = RoastOpsContract.State(),
+  observers: List<StoreObserver> = emptyList(),
 ) {
+  private val runtime = EkamRuntime(
+    dispatchers = platform.dispatchers,
+    clock = platform.clock,
+    observers = observers,
+  )
   /** Child store created with the Tier-1 `ekamStore` DSL managing roast filter selection. */
   val filterChildStore = ekamStore<FilterChildState, FilterChildIntent>(
     name = "RoastOpsFilterChild",
     initialState = FilterChildState(initialState.activeRoastFilter),
     scope = scope,
-    runtime = EkamRuntime(dispatchers = platform.dispatchers, clock = platform.clock),
+    runtime = runtime,
   ) {
     on<FilterChildIntent.Select> { intent ->
       reduce { copy(selectedRoast = intent.roast) }
@@ -493,6 +500,7 @@ class RoastOpsStoreHolder(
     updater = platform.appUpdater,
     scope = scope,
     autoCheck = true,
+    runtime = runtime,
   )
 
   val store: EkamStore<RoastOpsContract.State, RoastOpsContract.Intent, RoastOpsContract.Effect> =
