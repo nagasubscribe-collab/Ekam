@@ -156,7 +156,7 @@ class LabStoreHolder(
         val policy = state.selectedPolicy
         val firstId = state.nextJobId
         val ids = (firstId until firstId + 5).toList()
-        ids.forEach(pendingTaskJobIds::add)
+        ids.forEach { pendingTaskJobIds.add(it) }
         reduce {
           copy(
             nextJobId = firstId + 5,
