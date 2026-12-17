@@ -12,15 +12,14 @@ class EkamRuntimeTest {
   @Test
   fun `runtime captures immutable execution dependencies and store policy`() {
     val config = EkamStoreConfig(
-      enableInspector = true,
-      enableStrictMode = false,
+      failOnUnhandledIntent = true,
       effectBufferCapacity = 12,
     )
     val runtime = EkamRuntime(defaultStoreConfig = config)
 
-    assertTrue(runtime.defaultStoreConfig.enableInspector)
+    assertTrue(runtime.defaultStoreConfig.failOnUnhandledIntent)
     assertEquals(12, runtime.defaultStoreConfig.effectBufferCapacity)
-    assertEquals(false, runtime.defaultStoreConfig.enableStrictMode)
+    assertEquals(true, runtime.defaultStoreConfig.failOnUnhandledIntent)
   }
 
   @Test
