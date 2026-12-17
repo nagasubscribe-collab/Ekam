@@ -1,9 +1,9 @@
 package com.ekam.mvi.inspector
 
 import com.ekam.mvi.core.EkamExperimentalApi
-import com.ekam.mvi.core.ToolingEventEnvelope
-import com.ekam.mvi.core.ToolingEventPayload
-import com.ekam.mvi.core.ToolingEventSink
+import com.ekam.mvi.inspector.ToolingEventEnvelope
+import com.ekam.mvi.inspector.ToolingEventPayload
+import com.ekam.mvi.inspector.ToolingEventSink
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
