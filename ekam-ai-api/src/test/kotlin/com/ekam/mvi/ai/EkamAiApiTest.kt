@@ -26,7 +26,7 @@ class EkamAiApiTest {
   ) = EkamAiRequest(
     requestId = "request-1",
     task = EkamAiTask.CONCURRENCY_ANALYSIS,
-    frameworkVersion = "2.0.0",
+    frameworkVersion = "1.0.0",
     prompt = "Analyze this feature",
     context = context,
     privacyPolicy = privacy,
@@ -140,15 +140,15 @@ class EkamAiApiTest {
   @Test
   fun `prompt catalog is versioned and refuses unknown framework versions`() {
     val template = checkNotNull(
-      EkamAiPromptCatalog.templateFor(EkamAiTask.CONCURRENCY_ANALYSIS, "2.0.0"),
+      EkamAiPromptCatalog.templateFor(EkamAiTask.CONCURRENCY_ANALYSIS, "1.0.0"),
     )
-    assertTrue(template.templateId.contains("2.0.0"))
+    assertTrue(template.templateId.contains("1.0.0"))
     assertTrue(template.systemInstructions.contains("Do not invent"))
     assertTrue(template.systemInstructions.contains("ConcurrencyPolicy"))
     assertTrue(template.systemInstructions.contains("ekamStore"))
     assertTrue(template.systemInstructions.contains("runAsync"))
     assertTrue(template.expectedArtifacts.isEmpty())
-    assertNull(EkamAiPromptCatalog.templateFor(EkamAiTask.STORE_IMPLEMENTATION, "1.0.0"))
+    assertNull(EkamAiPromptCatalog.templateFor(EkamAiTask.STORE_IMPLEMENTATION, "2.0.0"))
     assertNull(EkamAiPromptCatalog.templateFor(EkamAiTask.STORE_IMPLEMENTATION, "9.9.9"))
   }
 
@@ -165,7 +165,7 @@ class EkamAiApiTest {
       EkamAiRequest(
         requestId = "too-many-context-items",
         task = EkamAiTask.FEATURE_CONTRACT,
-        frameworkVersion = "2.0.0",
+        frameworkVersion = "1.0.0",
         prompt = "Generate a feature",
         context = List(EkamAiLimits.MAX_CONTEXT_ITEMS + 1) {
           EkamAiContextItem("doc", "x", EkamAiContextSensitivity.PUBLIC_DOCUMENTATION)
@@ -242,10 +242,10 @@ class EkamAiApiTest {
 
 
   @Test
-  fun `every supported AI task has a canonical 2 point 0 prompt`() {
+  fun `every supported AI task has a canonical 1 point 0 prompt`() {
     EkamAiTask.values().forEach { task ->
-      val template = checkNotNull(EkamAiPromptCatalog.templateFor(task, "2.0.0"))
-      assertTrue(template.templateId.startsWith("ekam-2.0.0-"))
+      val template = checkNotNull(EkamAiPromptCatalog.templateFor(task, "1.0.0"))
+      assertTrue(template.templateId.startsWith("ekam-1.0.0-"))
       assertTrue(template.systemInstructions.contains("EkamStore<State, Intent, Effect>"))
       assertTrue(template.systemInstructions.contains("runAsync"))
       assertFalse(template.systemInstructions.contains("EkamStore<S, I, C, E>"))
