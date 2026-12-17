@@ -148,7 +148,7 @@ object RoastOpsFlags {
   )
 }
 
-/** Experiment definitions evaluated by [RoastOpsEffectHandler] and observed by [RoastOpsStoreHolder]. */
+/** Experiment definitions evaluated by [RoastOpsStoreHolder] and observed by [RoastOpsStoreHolder]. */
 object RoastOpsExperiments {
   /** Multivariate A/B test controlling checkout CTA styling and copy. */
   val CheckoutCta = EkamExperiment(
@@ -165,7 +165,7 @@ enum class RoastOpsScreenStep { Catalog, Detail, Cart, Receipt }
 /**
  * Self-contained 3-file feature contract for the RoastOps showcase (ADR-010 LLM-First Design).
  *
- * Groups [State], [Intent], [Command], and [Effect] into a single namespace so developers and
+ * Groups [State], [Intent], and [Effect] into a single namespace so developers and
  * coding agents can inspect the entire state machine vocabulary in one file.
  */
 object RoastOpsContract {
@@ -258,6 +258,7 @@ object RoastOpsContract {
     data class CatalogPageLoaded(val items: List<CoffeeBean>, val nextCursor: String?, val isAppend: Boolean) : Intent
     data class CatalogLoadFailed(val error: EkamError, val isAppend: Boolean) : Intent
     data class CartLineConfirmed(val line: CartLine) : Intent
+    data class CartMutationFailed(val message: String) : Intent
     data class OrderSucceeded(val receipt: OrderReceipt) : Intent
     data class OrderFailed(val message: String) : Intent
     data class AiTipLoaded(val tip: String, val engine: String) : Intent
