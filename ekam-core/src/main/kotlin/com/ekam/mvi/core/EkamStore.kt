@@ -221,7 +221,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
       mostSpecific.single().value
     }
     notifyObservers { it.onIntentReceived(name, intent) }
-    val previousState = liveHeadState
+    val previousState = mutableState.value
     val reducerStartedAtNanos = System.nanoTime()
     val transition = TransitionScope<S, I, E>(previousState) {
       name + "-task-" + taskIdSequence.incrementAndGet()
