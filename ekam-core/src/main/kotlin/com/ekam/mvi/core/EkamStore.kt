@@ -47,6 +47,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   private val config: EkamStoreConfig,
   private val handlers: Map<Class<out I>, TransitionHandler<S, I, E>>,
   private val eventSources: List<EventSource<I>>,
+  private val persistence: StatePersistence<S>?,
   private val onStatePersisted: ((S) -> Unit)?,
   private val onClose: (() -> Unit)?,
 ) : AutoCloseable {
@@ -72,6 +73,27 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
       }
     }
   }.also { worker -> worker.invokeOnCompletion { observerJob.cancel() } }
+  private val persistenceJob = SupervisorJob(parentScope.coroutineContext[Job])
+  private val persistenceScope = CoroutineScope(parentScope.coroutineContext + persistenceJob)
+  private val persistenceQueue = Channel<S>(Channel.CONFLATED)
+  private val persistenceWorkerJob: Job? =
+    if (persistence != null || onStatePersisted != null) {
+      persistenceScope.launch(runtime.dispatchers.io) {
+        for (snapshot in persistenceQueue) {
+          try {
+            persistence?.persist(snapshot)
+            onStatePersisted?.invoke(snapshot)
+          } catch (cancelled: CancellationException) {
+            if (!currentCoroutineContext().isActive) throw cancelled
+            reportPersistenceFailure(cancelled)
+          } catch (failure: Exception) {
+            reportPersistenceFailure(failure)
+          }
+        }
+      }.also { worker -> worker.invokeOnCompletion { persistenceJob.cancel() } }
+    } else {
+      null
+    }
   private val queue = Channel<QueuedIntent<I>>(config.intentBufferCapacity)
   private val effectQueue = Channel<E>(config.effectBufferCapacity)
   private val eventQueue = Channel<StoreEvent>(config.eventBufferCapacity)
@@ -265,21 +287,8 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
       storeId = storeId,
     )
     notifyObservers { it.onTransition(trace) }
-    if (transition.currentState != previousState) {
-      try {
-        onStatePersisted?.invoke(transition.currentState)
-      } catch (failure: Exception) {
-        // Persistence callbacks are synchronous user callbacks, not coroutine work. A thrown
-        // CancellationException must be isolated just like any other callback exception.
-        notifyObservers { it.onStatePersistenceError(name, failure) }
-        publishEvent(
-          StatePersistenceFailedEvent(
-            storeName = name,
-            occurredAtEpochMs = runtime.clock.nowEpochMillis(),
-            message = failure.message ?: failure::class.java.simpleName,
-          ),
-        )
-      }
+    if (transition.currentState != previousState && (persistence != null || onStatePersisted != null)) {
+      persistenceQueue.trySend(transition.currentState)
     }
     publishEvent(
       TransitionCommittedEvent(
@@ -528,6 +537,17 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     if (eventQueue.trySend(event).isFailure) mutableDroppedEventCount.update { it + 1L }
   }
 
+  private fun reportPersistenceFailure(failure: Throwable) {
+    publishEvent(
+      StatePersistenceFailedEvent(
+        storeName = name,
+        occurredAtEpochMs = runtime.clock.nowEpochMillis(),
+        message = failure.message ?: failure::class.java.simpleName,
+      ),
+    )
+    notifyObservers { it.onStatePersistenceError(name, failure) }
+  }
+
   /** Queues diagnostics without running user callbacks on the serialized actor. */
   private fun notifyObservers(callback: (StoreObserver) -> Unit) {
     if (observers.isEmpty()) return
@@ -560,6 +580,8 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     effectQueue.close()
     eventQueue.close()
     observerQueue.close()
+    persistenceQueue.close()
+    if (persistenceWorkerJob == null) persistenceJob.cancel()
     sequentialQueues.values.forEach { it.close() }
     sequentialQueues.clear()
     sequentialWorkers.clear()
@@ -664,6 +686,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     storeJob.cancelAndJoin()
     connections.forEach { it.closeAndJoin() }
     observerWorkerJob.join()
+    persistenceWorkerJob?.join()
     synchronized(childConnectionsLock) {
       closingChildConnections.removeAll(connections.toSet())
     }
