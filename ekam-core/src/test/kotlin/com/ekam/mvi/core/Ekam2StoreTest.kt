@@ -22,6 +22,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class EkamStoreTest {
@@ -1078,6 +1080,47 @@ class EkamStoreTest {
 
     assertTrue(failure is IllegalArgumentException)
     assertTrue(failure?.message.orEmpty().contains("already registered"))
+  }
+
+
+
+  @Test
+  fun `slow observer cannot stall actor and bounded overflow is observable`() = runTest {
+    val entered = CountDownLatch(1)
+    val release = CountDownLatch(1)
+    val observer = object : StoreObserver {
+      override fun onTransition(entry: TraceEntry) {
+        if (entered.count == 1L) {
+          entered.countDown()
+          release.await(5, TimeUnit.SECONDS)
+        }
+      }
+    }
+    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
+      name = "slow-observer",
+      initialState = CounterState(),
+      scope = this,
+      runtime = EkamRuntime(observers = listOf(observer)),
+      config = EkamStoreConfig(observerBufferCapacity = 1),
+    ) {
+      on<CounterIntent.Increment> {
+        reduce { copy(value = value + 1) }
+      }
+    }
+
+    try {
+      store.send(CounterIntent.Increment)
+      assertTrue("observer callback should have started", entered.await(2, TimeUnit.SECONDS))
+
+      store.send(CounterIntent.Increment)
+      store.send(CounterIntent.Increment)
+
+      assertEquals(3, store.state.value.value)
+      assertTrue(store.droppedObserverNotificationCount.value > 0L)
+    } finally {
+      release.countDown()
+      store.closeAndJoin()
+    }
   }
 
 
