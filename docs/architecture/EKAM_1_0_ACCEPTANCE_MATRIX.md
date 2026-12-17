@@ -2,7 +2,7 @@
 
 This matrix is the release gate for the 1.0 redesign. A capability is complete only when the implementation exists on the candidate revision and deterministic tests plus consumer builds pass on that exact commit.
 
-**Candidate branch:** `feat/ekam-1.0`  
+**Candidate branch:** `feat/ekam-2.0`  
 **Last fully verified candidate:** `64d51d0826ac1ce250f17d679b5c232eb4f63985` (historical checkpoint; later commits require a fresh full matrix)  
 **PR:** [#58](https://github.com/nagasubscribe-collab/Ekam/pull/58) (draft; not approved for merge or release)
 
@@ -10,7 +10,7 @@ This matrix is the release gate for the 1.0 redesign. A capability is complete o
 
 | Capability | Acceptance evidence | Current assessment |
 |---|---|---|
-| Canonical `EkamStore<S, I, E>`; no public command generic | Public API compile test and independent published-artifact consumer | Implemented; external consumer compiles against the published 1.0 core/BOM and applies the Gradle plugin. Automated ABI baseline remains open |
+| Canonical `EkamStore<S, I, E>`; no public command generic | Public API compile test and independent published-artifact consumer | Implemented; external consumer compiles against the locally published candidate core/BOM and applies the Gradle plugin. Automated ABI baseline remains open |
 | Progressive typed `on<Intent>` DSL | Core DSL tests and external consumer store | Implemented; core/JVM job passed on the last verified candidate |
 | Serialized synchronous transitions | Actor ordering and state atomicity tests | Implemented; core/JVM job passed |
 | Typed asynchronous tasks and result dispatch | Result routing, retry, cancellation and task lifecycle tests | Implemented; core/JVM job passed |
@@ -68,9 +68,9 @@ This matrix is the release gate for the 1.0 redesign. A capability is complete o
 - The Android job passed publication POM generation for Hilt and all three optional libraries, local Maven publication, and an independent consumer compile against the 1.0 BOM/core/AI/Flow/Inspector artifacts.
 - Robolectric is pinned to 4.17. Test JVMs receive narrowly scoped Java 21 module-access flags. The GCS-hosted Maven Central mirror is tried before Maven Central, which remains the Gradle fallback; Robolectric's runtime artifact fetch uses the mirror to avoid observed Central HTTP 429 throttling.
 - The acceptance/security documentation has since been clarified; a final full CI run on the updated PR head is required before review.
-- The release notes explicitly state the clean-break policy: no 1.0 compatibility shims, adapters, aliases, or migration guide.
+- The release notes explicitly state the clean-break policy: no compatibility shims, adapters, aliases, or migration guide from the superseded prototype.
 - This is validation evidence, not release approval. Remote publication/signing and stable release remain intentionally unexecuted pending explicit project-owner approval.
 
 ## Release rule
 
-Do not merge the redesign, create a stable tag, or publish stable 1.0 until every required gate is complete, the full CI matrix is green on the exact release candidate SHA, the public API and binary surface have been reviewed, security/privacy review is complete, and the project owner explicitly approves the release.
+Do not merge the redesign, create a stable tag, or publish stable 1.0.0 until every required gate is complete, the full CI matrix is green on the exact release candidate SHA, the public API and binary surface have been reviewed, security/privacy review is complete, and the project owner explicitly approves the release.
