@@ -1,6 +1,0 @@
-{
-  "name": "Ekam MVI",
-  "description": "Modular, LLM-friendly Android MVI framework (Ekam 1.0) with 15 swappable platform ports, publishable convention plugins and BOM/Catalog, RoastOps multi-screen sample app, interactive concurrency and on-device AI lab, live time-travel inspector, and ADR 001-011 hub.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

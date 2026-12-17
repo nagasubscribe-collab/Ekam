@@ -1,8 +1,0 @@
-<resources>
-    <string name="app_name">Ekam MVI</string>
-    <string name="nav_roastops">RoastOps</string>
-    <string name="nav_lab">MVI Lab</string>
-    <string name="nav_inspector">Inspector</string>
-    <string name="nav_adrs">ADRs</string>
-    <string name="inspect_live_store">Trace</string>
-</resources>
