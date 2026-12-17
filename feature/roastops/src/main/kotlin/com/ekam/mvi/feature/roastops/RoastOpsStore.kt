@@ -168,7 +168,7 @@ private suspend fun com.ekam.mvi.core.TaskScope<RoastOpsContract.Intent>.submitO
   }
 }
 
-/** All RoastOps state transitions and asynchronous work use the canonical Ekam 2.0 DSL. */
+/** All RoastOps state transitions and asynchronous work use the canonical Ekam 1.0 DSL. */
 private fun EkamStoreBuilder<
   RoastOpsContract.State,
   RoastOpsContract.Intent,
