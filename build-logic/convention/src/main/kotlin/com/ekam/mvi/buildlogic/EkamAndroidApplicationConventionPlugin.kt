@@ -1,6 +1,7 @@
 package com.ekam.mvi.buildlogic
 
 import com.android.build.api.dsl.ApplicationExtension
+import dev.detekt.gradle.extensions.DetektExtension
 import org.gradle.api.JavaVersion
 import org.gradle.api.Plugin
 import org.gradle.api.Project
@@ -12,6 +13,10 @@ class EkamAndroidApplicationConventionPlugin : Plugin<Project> {
       pluginManager.apply("com.android.application")
       pluginManager.apply("ekam.android.compose")
       pluginManager.apply("dev.detekt")
+      extensions.configure<DetektExtension> {
+        buildUponDefaultConfig.set(true)
+        config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+      }
       extensions.configure<ApplicationExtension> {
         defaultConfig { minSdk = 24; targetSdk = 36 }
         lint { abortOnError = true; checkReleaseBuilds = true }

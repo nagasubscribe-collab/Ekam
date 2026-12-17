@@ -1,6 +1,7 @@
 package com.ekam.mvi.buildlogic
 
 import com.android.build.api.dsl.LibraryExtension
+import dev.detekt.gradle.extensions.DetektExtension
 import org.gradle.api.JavaVersion
 import org.gradle.api.Plugin
 import org.gradle.api.Project
@@ -11,6 +12,10 @@ class EkamAndroidLibraryConventionPlugin : Plugin<Project> {
     with(target) {
       pluginManager.apply("com.android.library")
       pluginManager.apply("dev.detekt")
+      extensions.configure<DetektExtension> {
+        buildUponDefaultConfig.set(true)
+        config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+      }
       extensions.configure<LibraryExtension> {
         compileSdk = 36
         defaultConfig {

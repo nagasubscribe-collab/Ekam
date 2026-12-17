@@ -1,5 +1,6 @@
 package com.ekam.mvi.buildlogic
 
+import dev.detekt.gradle.extensions.DetektExtension
 import org.gradle.api.JavaVersion
 import org.gradle.api.Plugin
 import org.gradle.api.Project
@@ -13,6 +14,10 @@ class EkamKotlinLibraryConventionPlugin : Plugin<Project> {
     with(target) {
       pluginManager.apply("org.jetbrains.kotlin.jvm")
       pluginManager.apply("dev.detekt")
+      extensions.configure<DetektExtension> {
+        buildUponDefaultConfig.set(true)
+        config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+      }
       extensions.configure<JavaPluginExtension> {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
