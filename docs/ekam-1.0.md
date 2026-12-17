@@ -83,8 +83,7 @@ val runtime = EkamRuntime(
 )
 
 val config = EkamStoreConfig(
-  enableInspector = BuildConfig.DEBUG,
-  enableStrictMode = BuildConfig.DEBUG,
+  failOnUnhandledIntent = false,
   effectBufferCapacity = 64,
   intentBufferCapacity = 256,
   taskBufferCapacity = 128,
@@ -95,9 +94,9 @@ Runtime and store configuration are immutable snapshots. Hilt integration can pr
 
 ## 6. Inspector and time travel
 
-When `enableInspector` is enabled, the store registers an `InspectableStoreHandle` and records initial and subsequent state snapshots. Use `timeTravelTo(index)` to display a historical state and `resumeLive()` to restore the latest live head. New live intents continue to update the live head while the UI is displaying history; reducers and side effects are not replayed when scrubbing.
+Install the optional tooling runtime with `runtime.installTooling()`. The inspector runtime registers an `InspectableStoreHandle` and records bounded state snapshots. Use `EkamInspectorRegistry.stores.value[name]?.timeTravelTo(index)` and `resumeLive()` to change the tooling projection. The live `EkamStore.state` is never rewound, and reducers or side effects are never replayed when scrubbing.
 
-Inspector APIs are experimental and should be enabled intentionally, typically in debug builds.
+Import inspector APIs from `com.ekam.mvi.inspector`. They are experimental and should be installed intentionally, typically in debug builds.
 
 ## 7. Compose child stores explicitly
 
