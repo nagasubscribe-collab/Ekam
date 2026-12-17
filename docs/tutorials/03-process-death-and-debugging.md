@@ -48,17 +48,13 @@ Strict mode checks state snapshots for common immutability mistakes and warns ab
 val runtime = EkamRuntime(
   dispatchers = appDispatchers,
   clock = appClock,
-)
+).installTooling()
 
 val store = ekamStore<CheckoutState, CheckoutIntent, CheckoutEffect>(
   name = "CheckoutStore",
   initialState = CheckoutState(),
   scope = viewModelScope,
   runtime = runtime,
-  config = EkamStoreConfig(
-    enableInspector = BuildConfig.DEBUG,
-    enableStrictMode = BuildConfig.DEBUG,
-  ),
 ) {
   on<CheckoutIntent.NoteChanged> { intent ->
     reduce { copy(deliveryNote = intent.value) }
@@ -70,17 +66,17 @@ Configuration is captured by the store at construction. There is no mutable proc
 
 ## 3. In-app time-travel debugging
 
-When `enableInspector` is true, the store creates a bounded `TimeTravelObserver` and registers an inspectable handle with `EkamInspectorRegistry`:
+When the opt-in tooling observer is installed through `EkamRuntime.installTooling()`, it registers a bounded historical projection with the inspector registry:
 
 ```kotlin
 // Display a recorded historical snapshot.
-store.timeTravelTo(traceIndex = 4)
+EkamInspectorRegistry.stores.value["CheckoutStore"]?.timeTravelTo(traceIndex = 4)
 
 // Return to the latest live state.
-store.resumeLive()
+EkamInspectorRegistry.stores.value["CheckoutStore"]?.resumeLive()
 ```
 
-Time travel changes only the UI-facing state projection. The store's actor continues to process intents and update its live head; `resumeLive()` restores that latest state. Historical inspection does not replay reducers or repeat side effects.
+Time travel changes only the tooling projection exposed by `InspectableStoreHandle.observer.displayedState`. The application's `store.state` remains live and continues to process intents. Historical inspection does not replay reducers or repeat side effects.
 
 The Inspector can show transition history, field-level state diffs, task lifecycle events, and correlated platform diagnostics. Task lifecycle is expressed using 1.0 task IDs and outcomes—not the old public command model.
 
@@ -89,7 +85,7 @@ The Inspector can show transition history, field-level state diffs, task lifecyc
 When a QA issue is difficult to reproduce, export a bounded trace for analysis:
 
 ```kotlin
-val traceJson: String? = EkamInspectorRegistry
+val traceJson: String? = com.ekam.mvi.inspector.EkamInspectorRegistry
   .stores.value["CheckoutStore"]
   ?.observer
   ?.exportTraceJson(limit = 25)
@@ -100,7 +96,7 @@ Trace data can help a coding assistant identify the transition sequence, task ou
 ## 5. Production guidance
 
 - Keep persisted state small and version the schema when its meaning changes.
-- Enable strict mode and inspector intentionally; do not assume debug defaults.
+- Install the tooling observer intentionally, typically only in debug builds.
 - Treat traces as diagnostic data and redact sensitive fields.
 - Use one lifecycle-aware collector for single-consumer effect and event streams.
 - Verify process restoration and time travel with deterministic tests.
