@@ -1,5 +1,6 @@
 package com.ekam.mvi.platform
 
+import com.ekam.mvi.core.Ekam
 import com.ekam.mvi.core.EkamRuntime
 import com.ekam.mvi.core.EkamStoreConfig
 import com.ekam.mvi.core.StoreObserver
@@ -14,9 +15,10 @@ import com.ekam.mvi.core.StoreObserver
 fun EkamPlatform.toEkamRuntime(
   defaultStoreConfig: EkamStoreConfig = EkamStoreConfig(),
   additionalObservers: List<StoreObserver> = emptyList(),
-): EkamRuntime = EkamRuntime(
-  dispatchers = dispatchers,
-  clock = clock,
-  defaultStoreConfig = defaultStoreConfig,
-  observers = defaultObservers() + additionalObservers,
-)
+): EkamRuntime = Ekam.configure {
+  this.dispatchers = this@toEkamRuntime.dispatchers
+  this.clock = this@toEkamRuntime.clock
+  this.defaultStoreConfig = defaultStoreConfig
+  addObservers(this@toEkamRuntime.defaultObservers())
+  addObservers(additionalObservers)
+}
