@@ -129,6 +129,14 @@ data class StrictModeWarning(
  *
  * All callbacks default to no-ops so observers only implement the events they care about.
  */
+/**
+ * Cross-cutting runtime observer.
+ *
+ * Runtime notifications are delivered in order on a bounded background queue, never on the
+ * serialized transition actor. Slow observers can cause diagnostic notifications to be dropped;
+ * inspect [EkamStore.droppedObserverNotificationCount] to monitor overflow. Store lifecycle
+ * registration callbacks are synchronous and should remain fast.
+ */
 interface StoreObserver {
   /** Called once when a store is created, before it begins accepting intents. */
   fun onStoreCreated(storeName: String, initialState: EkamState) {}
