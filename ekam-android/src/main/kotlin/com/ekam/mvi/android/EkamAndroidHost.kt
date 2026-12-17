@@ -94,7 +94,7 @@ object SavedStateHandleBridge {
         handle.keys()
           .filter { it.startsWith(prefix) && it != versionKey }
           .forEach { fullKey ->
-            put(fullKey.removePrefix(prefix), handle.get<Any?>(fullKey))
+            put(fullKey.removePrefix(prefix), copySavedValue(handle.get<Any?>(fullKey)))
           }
       }
       if (saved.isEmpty() && !hasVersion) return fallback
@@ -157,7 +157,8 @@ object SavedStateHandleBridge {
       prefix = prefix,
       versionKey = versionKey,
       schemaVersion = saver.schemaVersion,
-      values = values.mapKeys { (key, _) -> "$prefix$key" },
+      values = values.mapValues { (_, value) -> copySavedValue(value) }
+        .mapKeys { (key, _) -> "$prefix$key" },
     )
   }
 
@@ -184,6 +185,18 @@ object SavedStateHandleBridge {
     maxBytes: Int = DEFAULT_MAX_BYTES,
   ) {
     apply(handle, prepare(saver, state, prefix, maxBytes))
+  }
+
+  private fun copySavedValue(value: Any?): Any? = when (value) {
+    is ByteArray -> value.copyOf()
+    is BooleanArray -> value.copyOf()
+    is ShortArray -> value.copyOf()
+    is CharArray -> value.copyOf()
+    is IntArray -> value.copyOf()
+    is FloatArray -> value.copyOf()
+    is LongArray -> value.copyOf()
+    is DoubleArray -> value.copyOf()
+    else -> value
   }
 
   private fun validateSavedValues(values: Map<String, Any?>, maxBytes: Long, keyPrefix: String): Long {
