@@ -323,7 +323,7 @@ class EkamStoreCoreTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     var observedFailure: Throwable? = null
     val observer = object : StoreObserver {
-      override fun onUnhandledError(storeName: String, command: EkamCommand, throwable: Throwable) {
+      override fun onTaskFailure(storeName: String, taskId: String, taskType: String, throwable: Throwable) {
         observedFailure = throwable
       }
     }
