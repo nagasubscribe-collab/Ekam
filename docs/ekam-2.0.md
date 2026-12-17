@@ -1,8 +1,8 @@
-# Ekam 2.0 — Getting Started
+# Ekam 1.0 — Getting Started
 
-Ekam 2.0 uses one progressive authoring model. The old `EkamCommand`, `Reducer`, `EffectHandler`, and four-parameter `LegacyEkamStore` authoring surface is internal migration infrastructure and is not part of the 2.0 consumer API. A store owns immutable state, accepts typed intents, emits one-shot effects, and schedules asynchronous work through internal task descriptors. The public store has three type parameters: state, intent, and effect. There is no public command generic.
+Ekam 1.0 uses one progressive authoring model. The old `EkamCommand`, `Reducer`, `EffectHandler`, and four-parameter `LegacyEkamStore` authoring surface is internal migration infrastructure and is not part of the 1.0 consumer API. A store owns immutable state, accepts typed intents, emits one-shot effects, and schedules asynchronous work through internal task descriptors. The public store has three type parameters: state, intent, and effect. There is no public command generic.
 
-> This guide describes the 2.0 branch API. The redesign is still undergoing migration and release validation; consult the [2.0 acceptance matrix](architecture/EKAM_2_0_ACCEPTANCE_MATRIX.md) and [2.0 release notes](releases/2.0.0.md) before treating a branch build as a stable release.
+> This guide describes the 1.0 branch API. The redesign is still undergoing migration and release validation; consult the [1.0 acceptance matrix](architecture/EKAM_2_0_ACCEPTANCE_MATRIX.md) and [1.0 release notes](releases/1.0.0.md) before treating a branch build as a stable release.
 
 ## 1. Define state, intents, and effects
 
@@ -122,7 +122,7 @@ Tie store lifetime to its owning ViewModel or feature scope. Call `close()` for 
 
 ## 9. Migrating from 1.0
 
-| 1.0 authoring concept | 2.0 direction |
+| 1.0 authoring concept | 1.0 direction |
 |---|---|
 | `EkamStore<S, I, C, E>` | `EkamStore<S, I, E>` |
 | `Reducer.reduce(state, intent)` | `on<Intent> { reduce { ... } }` |
@@ -131,8 +131,8 @@ Tie store lifetime to its owning ViewModel or feature scope. Call `close()` for 
 | Process-global runtime defaults | Injected `EkamRuntime` and immutable `EkamStoreConfig` |
 | Implicit child composition | Explicit `connectChildStore` mappings and ownership |
 
-The old implementation is isolated in the internal legacy source during migration. Do not build new 2.0 features on the legacy authoring surface.
+The old implementation is isolated in the internal legacy source during migration. Do not build new 1.0 features on the legacy authoring surface.
 
 ## Release status
 
-This guide is versioned with the 2.0 redesign branch. Stable release requires the [production acceptance matrix](architecture/EKAM_2_0_ACCEPTANCE_MATRIX.md), complete migration of feature samples, and a green CI matrix on the exact release candidate commit.
+This guide is versioned with the 1.0 redesign branch. Stable release requires the [production acceptance matrix](architecture/EKAM_2_0_ACCEPTANCE_MATRIX.md), complete migration of feature samples, and a green CI matrix on the exact release candidate commit.
