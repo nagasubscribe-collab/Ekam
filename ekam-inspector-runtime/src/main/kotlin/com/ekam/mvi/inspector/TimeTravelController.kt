@@ -495,9 +495,15 @@ class CompositeStoreObserver(
 
   override fun onStoreCreated(storeName: String, initialState: EkamState) =
     notifyEach { it.onStoreCreated(storeName, initialState) }
+  override fun onStoreCreated(storeName: String, storeId: String, initialState: EkamState) =
+    notifyEach { it.onStoreCreated(storeName, storeId, initialState) }
   override fun onStoreClosed(storeName: String) = notifyEach { it.onStoreClosed(storeName) }
+  override fun onStoreClosed(storeName: String, storeId: String) =
+    notifyEach { it.onStoreClosed(storeName, storeId) }
   override fun onIntentReceived(storeName: String, intent: com.ekam.mvi.core.EkamIntent) =
     notifyEach { it.onIntentReceived(storeName, intent) }
+  override fun onIntentReceived(storeName: String, storeId: String, intent: com.ekam.mvi.core.EkamIntent) =
+    notifyEach { it.onIntentReceived(storeName, storeId, intent) }
   override fun onTransition(entry: TraceEntry) = notifyEach { it.onTransition(entry) }
   override fun onCommandEvent(event: CommandTraceEvent) = notifyEach { it.onCommandEvent(event) }
   override fun onTaskFailure(storeName: String, taskId: String, taskType: String, throwable: Throwable) =
