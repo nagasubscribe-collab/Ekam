@@ -55,7 +55,7 @@ allprojects {
       "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
     )
     // Robolectric fetches Android SDK jars itself; avoid repo1.maven.org throttling in CI.
-    systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
-    systemProperty("robolectric.dependency.repo.id", "central")
+    systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
+    systemProperty("robolectric.dependency.repo.id", "gcsMavenCentralMirror")
   }
 }
