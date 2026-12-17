@@ -2,12 +2,12 @@
 
 > **1.0 branch documentation:** Start with the [Ekam 1.0 guide](ekam-1.0.md), [1.0 tutorials](tutorials/01-first-feature.md), and [production acceptance matrix](architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md). The legacy Getting Started and FAQ pages describe the superseded prototype API and must not be used as 1.0 API guidance.
 
-This documentation site contains both the historical prototype documentation and the in-progress **Ekam MVI 1.0** redesign. The 1.0 branch is the canonical source for current development; 1.0 package instructions remain historical.
+This documentation site contains both the historical prototype documentation and the in-progress **Ekam MVI 1.0** redesign. The `feat/ekam-2.0` development branch is the canonical source for the new 1.0.0 release; old package instructions are historical.
 
 ## Recommended Learning Path
 
 1. [Core Concepts](core-concepts.md) — Understand Store, State, Intent, Task, Effect, and MVI vs MVVM.
-2. [Ekam prototype Getting Started](ekam-1.0.md) — Build a canonical three-generic store with the progressive DSL.
+2. [Ekam 1.0 Getting Started](ekam-1.0.md) — Build a canonical three-generic store with the progressive DSL.
 3. [Ekam 1.0 release notes (draft)](releases/1.0.0.md) — Review the 1.0 API changes and clean-break policy.
 4. [Tutorial 1: Build Your First Feature](tutorials/01-first-feature.md).
 5. [Tutorial 2: Flows, Concurrency & Child Stores](tutorials/02-concurrency-and-flows.md).
