@@ -261,9 +261,9 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     if (transition.currentState != previousState) {
       try {
         onStatePersisted?.invoke(transition.currentState)
-      } catch (cancelled: CancellationException) {
-        throw cancelled
       } catch (failure: Exception) {
+        // Persistence callbacks are synchronous user callbacks, not coroutine work. A thrown
+        // CancellationException must be isolated just like any other callback exception.
         notifyObservers { it.onStatePersistenceError(name, failure) }
         publishEvent(
           StatePersistenceFailedEvent(
@@ -681,13 +681,16 @@ class TransitionScope<S : EkamState, I : EkamIntent, E : EkamEffect> internal co
     private set
   internal val effects = mutableListOf<E>()
   internal val tasks = mutableListOf<TaskDescriptor<I>>()
+  private var hasReduced = false
 
-  /** Current state after any earlier [reduce] calls in this transition. */
+  /** Current state after [reduce] in this transition. */
   val state: S
     get() = currentState
 
   /** Composes a pure synchronous state update into this single logical transition. */
   fun reduce(transform: S.() -> S) {
+    check(!hasReduced) { "An Ekam 1.0 intent handler may call reduce only once; compose state changes into one transform." }
+    hasReduced = true
     currentState = currentState.transform()
   }
 
@@ -746,6 +749,30 @@ class EkamStoreBuilder<S : EkamState, I : EkamIntent, E : EkamEffect> {
     handlers[type] = TransitionHandler { scope, intent -> block(scope, intent as SubIntent) }
   }
 }
+
+/** Creates an effect-free store without requiring a public NoEffect marker type. */
+@kotlin.jvm.JvmName("ekamStoreWithoutEffects")
+fun <S : EkamState, I : EkamIntent> ekamStore(
+  name: String,
+  initialState: S,
+  scope: CoroutineScope,
+  runtime: EkamRuntime = EkamRuntime(),
+  config: EkamStoreConfig = runtime.defaultStoreConfig,
+  eventSources: List<EventSource<I>> = emptyList(),
+  onStatePersisted: ((S) -> Unit)? = null,
+  onClose: (() -> Unit)? = null,
+  block: EkamStoreBuilder<S, I, Nothing>.() -> Unit,
+): EkamStore<S, I, Nothing> = ekamStore<S, I, Nothing>(
+  name = name,
+  initialState = initialState,
+  scope = scope,
+  runtime = runtime,
+  config = config,
+  eventSources = eventSources,
+  onStatePersisted = onStatePersisted,
+  onClose = onClose,
+  block = block,
+)
 
 /** Creates a production Ekam 1.0 store from the progressive DSL. */
 fun <S : EkamState, I : EkamIntent, E : EkamEffect> ekamStore(
