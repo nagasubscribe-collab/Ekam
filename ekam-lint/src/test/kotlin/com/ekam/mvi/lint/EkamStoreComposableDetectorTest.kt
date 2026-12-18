@@ -22,9 +22,17 @@ class EkamStoreComposableDetectorTest : LintDetectorTest() {
         ),
         kotlin(
           """
+          package com.ekam.mvi.core
+
+          fun ekamStore() = Unit
+          """.trimIndent(),
+        ),
+        kotlin(
+          """
           package sample
 
           import androidx.compose.runtime.Composable
+          import com.ekam.mvi.core.ekamStore
 
           fun createOutsideComposition() {
             ekamStore()

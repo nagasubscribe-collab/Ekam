@@ -27,6 +27,8 @@ class EkamStoreComposableDetector : Detector(), Detector.SourceCodeScanner {
     object : UElementHandler() {
       override fun visitCallExpression(node: UCallExpression) {
         if (node.methodName != "ekamStore") return
+        val resolvedMethod = node.resolve() ?: return
+        if (!resolvedMethod.containingClass?.qualifiedName.orEmpty().startsWith("com.ekam.mvi.core.")) return
 
         val isInsideComposable = generateSequence(node.uastParent) { it.uastParent }
           .filterIsInstance<UMethod>()
