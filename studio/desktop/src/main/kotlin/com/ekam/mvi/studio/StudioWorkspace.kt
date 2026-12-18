@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -255,7 +256,7 @@ private fun EventWorkspace(events: List<String>, allEvents: List<String>, select
           EmptyState(emptyTitle, emptyDescription, Modifier.weight(1f).fillMaxWidth())
         } else {
           LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            items(events, key = { it.hashCode().toString() + it.take(48) }) { event ->
+            itemsIndexed(events, key = { index, _ -> index }) { _, event ->
               val active = event == selectedEvent
               Column(
                 Modifier.fillMaxWidth().background(if (active) Color(0xFF302A50) else StudioPanelRaised, RoundedCornerShape(10.dp))
