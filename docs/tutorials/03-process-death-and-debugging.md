@@ -75,7 +75,7 @@ When the opt-in tooling observer is installed through `Ekam.configure { installT
 
 ```kotlin
 // Display a recorded historical snapshot.
-EkamInspectorRegistry.stores.value["CheckoutStore"]?.timeTravelTo(traceIndex = 4)
+EkamInspectorRegistry.stores.value["CheckoutStore"]?.timeTravelTo(4)
 
 // Return to the latest live state.
 EkamInspectorRegistry.stores.value["CheckoutStore"]?.resumeLive()
