@@ -68,7 +68,7 @@ Run the Android, showcase, and sample checks using the task groups defined by th
 
 ## Project status
 
-The first-production-release redesign is developed and validated through [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58). The PR remains a draft until all required implementation, consumer migration, documentation, API review, stress testing, and CI gates pass. No stable release is implied by this branch.
+The first-production-release redesign is developed and validated through [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58). The PR is ready for engineering review. Implementation, consumer migration, executable documentation examples, ABI checks, stress/performance tests, dependency verification, and exact-head CI have passed. Review and release approval remain separate decisions. No stable release is implied by this branch.
 
 ## License
 
