@@ -7,7 +7,8 @@ import com.android.tools.lint.detector.api.Issue
 import com.android.tools.lint.detector.api.JavaContext
 import com.android.tools.lint.detector.api.Scope
 import com.android.tools.lint.detector.api.Severity
-import com.android.tools.lint.detector.api.UElementHandler
+import com.android.tools.lint.client.api.UElementHandler
+import com.android.tools.lint.detector.api.SourceCodeScanner
 import org.jetbrains.uast.UCallExpression
 import org.jetbrains.uast.UElement
 import org.jetbrains.uast.UMethod
@@ -19,7 +20,7 @@ import org.jetbrains.uast.UMethod
  * composition can create duplicate actors across recompositions and makes cleanup ownership
  * ambiguous.
  */
-class EkamStoreComposableDetector : Detector(), Detector.SourceCodeScanner {
+class EkamStoreComposableDetector : Detector(), SourceCodeScanner {
   override fun getApplicableUastTypes(): List<Class<out UElement>> =
     listOf(UCallExpression::class.java)
 
