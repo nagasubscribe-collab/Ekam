@@ -36,6 +36,8 @@ jobs:
             :feature:inspector:testDebugUnitTest :feature:roastops:testDebugUnitTest \
             :app:testDebugUnitTest verifyStudioOptionalDependencies
           gradle --no-daemon --stacktrace -p samples/todo-app :app:testDebugUnitTest
+      - name: Enforce production core boundary
+        run: bash verification/verify-core-boundary.sh
       - name: Verify public ABI baselines
         run: |
           gradle --no-daemon --stacktrace \

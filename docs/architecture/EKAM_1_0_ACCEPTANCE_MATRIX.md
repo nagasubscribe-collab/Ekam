@@ -35,7 +35,7 @@ This matrix is the release gate for the 1.0 redesign. A capability is complete o
 | Todo sample and repository boundary | Standalone sample unit tests and APK build | Migrated; standalone sample tests and APK build passed |
 | Lab and RoastOps | Direct 1.0 DSL with no feature-local legacy reducer/handler adapters | Directly migrated; source audit found no feature-local legacy adapters |
 | Legacy authoring implementation | No old command/reducer/handler authoring surface in consumer API | Legacy implementation types are internal; public store API has three type parameters. ABI dump review remains open |
-| Source layout | Canonical implementation in `EkamStore.kt`; legacy implementation isolated | Complete |
+| Source layout | Canonical implementation in `EkamStore.kt`; superseded command/reducer/store implementation absent from production core and retained only as test fixtures | Implemented; `verification/verify-core-boundary.sh` enforces no legacy declarations or tooling imports in `:ekam-core` production sources |
 
 ## Documentation and AI readiness
 

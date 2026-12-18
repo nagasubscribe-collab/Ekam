@@ -217,6 +217,8 @@ jobs:
             :ekam-hilt:detekt :ekam-testing:detekt :ekam-flow-model:detekt \
             :ekam-ai-api:detekt :ekam-tooling:detekt :ekam-lint:detekt \
             :feature:roastops:detekt :feature:lab:detekt :feature:inspector:detekt :app:detekt
+      - name: Enforce production core boundary
+        run: bash verification/verify-core-boundary.sh
       - name: Verify consumer dependency boundaries
         run: gradle --no-daemon --stacktrace verifyStudioOptionalDependencies
   ci-summary:
