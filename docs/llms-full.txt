@@ -121,7 +121,7 @@ StoreObserver notifications are delivered in order on a bounded background queue
 
 Install the optional tooling observer with `Ekam.configure { installTooling() }`. `EkamInspectorRegistry` and `TimeTravelController` live in `:ekam-tooling`. Scrubbing changes only `InspectableStoreHandle.observer.displayedState`; the application's live `EkamStore.state` is never rewound and reducers or side effects are never replayed.
 
-Pass StoreObserver instances through EkamRuntime. Observer callbacks are synchronous diagnostics: callback exceptions, including a thrown CancellationException, are isolated from the store actor. Cancellation from suspend tasks and event-source collection must still propagate normally.
+Pass StoreObserver instances through EkamRuntime. Observer notifications are delivered asynchronously on a bounded background queue; lifecycle registration callbacks remain synchronous. Observer callback exceptions are isolated from the store actor. Cancellation from suspend tasks and event-source collection must still propagate normally.
 
 Treat trace payloads as potentially sensitive. Redact secrets and personal data before external processing. The AI contracts require explicit consent before project source or runtime traces are sent to an external provider.
 
