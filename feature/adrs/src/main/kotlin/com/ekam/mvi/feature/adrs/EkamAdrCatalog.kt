@@ -119,7 +119,7 @@ object EkamAdrCatalog {
     AdrDocument(
       id = "ADR-004",
       title = "Process-Death Persistence via StateSaver",
-      status = "Accepted",
+      status = "Superseded by ADR-014",
       chosen = "Explicit R8-safe StateSaver<S> mapping compact drafts to Android SavedStateHandle",
       context = "Android OS kills background processes aggressively; losing search drafts or checkout state breaks trust, yet storing large lists causes TransactionTooLargeException.",
       pros = listOf(
@@ -138,7 +138,7 @@ object EkamAdrCatalog {
     AdrDocument(
       id = "ADR-005",
       title = "Time-Travel Debugger & AI-Ready Trace JSON",
-      status = "Accepted",
+      status = "Superseded by ADR-014 and tooling architecture",
       chosen = "Bounded ring-buffer TimeTravelObserver (100 entries) with side-effect-paused scrubbing and JSON export",
       context = "Developers and QA need instant visibility into why a screen reached a broken state without configuring a custom IDE plugin.",
       pros = listOf(
@@ -156,7 +156,7 @@ store.resumeLive()""",
     AdrDocument(
       id = "ADR-006",
       title = "Composable Child Stores & StoreTestHarness",
-      status = "Accepted",
+      status = "Superseded by ADR-013",
       chosen = "Explicit connectChild(child, mapState, mapEffect) bindings + virtual-time store.test { } DSL",
       context = "Complex screens devolve into God ViewModels without modular child state machines (e.g., FilterChildStore, AppUpdateChildStore, OnDeviceAiChildStore).",
       pros = listOf(
