@@ -18,8 +18,9 @@ class EkamAndroidApplicationConventionPlugin : Plugin<Project> {
         dependencies { add("lintChecks", lintProject) }
       }
       extensions.configure<DetektExtension> {
-        buildUponDefaultConfig.set(false)
-        config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+        buildUponDefaultConfig.set(true)
+        val projectConfig = rootProject.file("config/detekt/detekt.yml")
+        if (projectConfig.isFile) config.setFrom(projectConfig)
       }
       extensions.configure<ApplicationExtension> {
         defaultConfig { minSdk = 24; targetSdk = 36 }
