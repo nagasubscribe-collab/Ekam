@@ -16,7 +16,7 @@ import kotlinx.coroutines.runBlocking
 private data class CounterState(val count: Long = 0L) : EkamState
 private data object Increment : EkamIntent
 
-private const val WARMUP_OPERATIONS = 10_000
+private const val WARMUP_OPERATIONS = 100_000
 private const val MEASURED_OPERATIONS = 100_000
 private const val BATCH_SIZE = 100
 private const val CONCURRENT_PRODUCERS = 4
