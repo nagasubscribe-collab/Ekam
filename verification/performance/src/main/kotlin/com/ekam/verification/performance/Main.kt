@@ -1,12 +1,17 @@
 package com.ekam.verification.performance
 
 import com.ekam.mvi.core.EkamIntent
+import com.ekam.mvi.core.EkamRuntime
 import com.ekam.mvi.core.EkamState
+import com.ekam.mvi.core.StoreObserver
+import com.ekam.mvi.core.TraceEntry
+import com.ekam.mvi.core.TransitionCommittedEvent
 import com.ekam.mvi.core.ekamStore
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.math.ceil
+import java.util.concurrent.atomic.AtomicLong
 
 private data class CounterState(val count: Long = 0L) : EkamState
 private data object Increment : EkamIntent
@@ -37,7 +42,7 @@ fun main() = runBlocking {
   }
   val sequentialElapsed = System.nanoTime() - sequentialStart
   printThroughput("sequential", MEASURED_OPERATIONS, sequentialElapsed)
-  printBatchLatency(batchNanos)
+  printBatchLatency("sequential", batchNanos)
   check(sequentialMeasured.state.value.count == MEASURED_OPERATIONS.toLong()) {
     "Sequential benchmark lost or duplicated transitions."
   }
@@ -63,13 +68,45 @@ fun main() = runBlocking {
     "Concurrent benchmark lost or duplicated transitions."
   }
   concurrentMeasured.closeAndJoin()
+
+  runObserverScenario("lightweight-observer", ::LightweightObserver)
+  runObserverScenario("full-trace-observer", ::FullTraceObserver)
 }
 
-private fun kotlinx.coroutines.CoroutineScope.newStore() =
+private suspend fun kotlinx.coroutines.CoroutineScope.runObserverScenario(
+  label: String,
+  observerFactory: () -> CountingObserver,
+) {
+  val warmupObserver = observerFactory()
+  val warmup = newStore(listOf(warmupObserver))
+  repeat(WARMUP_OPERATIONS) { warmup.send(Increment) }
+  warmup.closeAndJoin()
+
+  val observer = observerFactory()
+  val measured = newStore(listOf(observer))
+  val batchNanos = LongArray(MEASURED_OPERATIONS / BATCH_SIZE)
+  val start = System.nanoTime()
+  repeat(batchNanos.size) { batch ->
+    val batchStart = System.nanoTime()
+    repeat(BATCH_SIZE) { measured.send(Increment) }
+    batchNanos[batch] = System.nanoTime() - batchStart
+  }
+  val elapsed = System.nanoTime() - start
+  check(measured.state.value.count == MEASURED_OPERATIONS.toLong()) {
+    "$label benchmark lost or duplicated transitions."
+  }
+  measured.closeAndJoin()
+  printThroughput(label, MEASURED_OPERATIONS, elapsed)
+  printBatchLatency(label, batchNanos)
+  println("$label callbacks=${observer.callbackCount.get()} droppedObserverNotifications=${measured.droppedObserverNotificationCount.value}")
+}
+
+private fun kotlinx.coroutines.CoroutineScope.newStore(observers: List<StoreObserver> = emptyList()) =
   ekamStore<CounterState, Increment>(
     name = "ekam-throughput-baseline",
     initialState = CounterState(),
     scope = this,
+    runtime = EkamRuntime(observers = observers),
   ) {
     on<Increment> {
       reduce { copy(count = count + 1L) }
@@ -82,17 +119,37 @@ private fun printThroughput(label: String, operations: Int, elapsedNanos: Long) 
   println("$label: ${"%.0f".format(operationsPerSecond)} transitions/s; elapsed=${"%.3f".format(seconds)}s")
 }
 
-private fun printBatchLatency(samples: LongArray) {
+private fun printBatchLatency(label: String, samples: LongArray) {
   val sorted = samples.sortedArray()
   fun percentile(p: Double): Double {
     val index = (ceil(p * sorted.size).toInt() - 1).coerceIn(0, sorted.lastIndex)
     return sorted[index] / BATCH_SIZE / 1_000.0
   }
   println(
-    "sequential per-transition batch latency: " +
+    "$label per-transition batch latency: " +
       "p50=${"%.3f".format(percentile(0.50))}µs " +
       "p95=${"%.3f".format(percentile(0.95))}µs " +
       "p99=${"%.3f".format(percentile(0.99))}µs " +
       "(derived from $BATCH_SIZE-send batches)",
   )
+}
+
+
+private interface CountingObserver : StoreObserver {
+  val callbackCount: AtomicLong
+}
+
+private class LightweightObserver : CountingObserver {
+  override val callbackCount = AtomicLong()
+  override fun onTransitionCommitted(event: TransitionCommittedEvent) {
+    callbackCount.incrementAndGet()
+  }
+}
+
+private class FullTraceObserver : CountingObserver {
+  override val requiresTransitionTrace: Boolean = true
+  override val callbackCount = AtomicLong()
+  override fun onTransition(entry: TraceEntry) {
+    callbackCount.incrementAndGet()
+  }
 }
