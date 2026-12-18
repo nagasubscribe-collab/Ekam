@@ -2,6 +2,7 @@ package com.ekam.mvi.platform
 
 import com.ekam.mvi.core.EkamError
 import com.ekam.mvi.core.EkamResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -264,13 +265,15 @@ class OkHttpEkamClient(
             )
           }
         }
-      } catch (t: Throwable) {
+      } catch (cancelled: CancellationException) {
+        throw cancelled
+      } catch (failure: Exception) {
         EkamResult.Failure(
           EkamError(
             code = "NETWORK_ERROR",
-            message = t.message ?: "Network call failed",
+            message = failure.message ?: "Network call failed",
             recoverable = true,
-            cause = t,
+            cause = failure,
           ),
         )
       } finally {
