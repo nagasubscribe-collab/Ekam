@@ -27,7 +27,7 @@ private object CounterStateSaver : StateSaver<CounterState> {
     CounterState(count = saved["count"] as? Int ?: fallback.count)
 }
 
-fun createPersistedCounterStore(
+private fun createPersistedCounterStore(
   scope: CoroutineScope,
   savedStateHandle: SavedStateHandle,
 ): EkamStore<CounterState, CounterIntent, EkamEffect> {
@@ -45,7 +45,7 @@ fun createPersistedCounterStore(
 }
 
 @Composable
-fun CounterContent(store: EkamStore<CounterState, CounterIntent, EkamEffect>) {
+private fun CounterContent(store: EkamStore<CounterState, CounterIntent, EkamEffect>) {
   val state by store.collectState()
   Text("Count: ${state.count}")
 }
