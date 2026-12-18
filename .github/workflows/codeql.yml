@@ -54,8 +54,8 @@ jobs:
             :ekam-android:testDebugUnitTest :ekam-testing:testDebugUnitTest \
             :feature:adrs:testDebugUnitTest :feature:lab:testDebugUnitTest \
             :feature:inspector:testDebugUnitTest :feature:roastops:testDebugUnitTest \
-            :app:testDebugUnitTest :app:assembleDebug
-          ./gradlew --no-daemon --stacktrace -p samples/todo-app :app:testDebugUnitTest :app:assembleDebug
+            :app:testDebugUnitTest :app:compileDebugKotlin
+          ./gradlew --no-daemon --stacktrace -p samples/todo-app :app:testDebugUnitTest :app:compileDebugKotlin
           ./gradlew --no-daemon --stacktrace -p build-logic :convention:build
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
