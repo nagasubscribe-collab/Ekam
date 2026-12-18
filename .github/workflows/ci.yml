@@ -140,7 +140,21 @@ jobs:
           aar="ekam-android/build/outputs/aar/ekam-android-release.aar"
           test -f "$aar"
           unzip -Z1 "$aar" | tee ekam-android-aar-entries.txt
-          if ! unzip -Z1 "$aar" | grep -Eq '(^|/)lint\.jar
+          if ! grep -q 'lint.jar' ekam-android-aar-entries.txt; then
+            echo "::error::The release AAR does not contain the custom lint.jar."
+            exit 1
+          fi
+      - name: Upload Android AAR packaging diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ekam-android-aar-packaging
+          path: |
+            ekam-android/build/outputs/aar/ekam-android-release.aar
+            ekam-android-aar-entries.txt
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Compile independent Android consumer against published artifacts
         shell: bash
         run: |
           # Retry transient Maven Central throttling; deterministic build errors still fail all attempts.
