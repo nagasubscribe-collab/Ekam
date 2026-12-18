@@ -43,6 +43,8 @@ class EkamStoreHardeningTest {
     data class StartSequential(val id: String) : Intent
     data object StartFailureThenSuccess : Intent
     data object StartFailingTask : Intent
+    data class StartChained(val policy: ConcurrencyPolicy) : Intent
+    data class TaskResult(val policy: ConcurrencyPolicy, val stage: Int) : Intent
   }
 
   private sealed interface Effect : EkamEffect {
@@ -398,6 +400,50 @@ class EkamStoreHardeningTest {
     repeat(40) { store.dispatch(Intent.RunDynamic("dynamic-$it")) }
     advanceUntilIdle()
     assertEquals(80, store.state.value.count)
+    store.closeAndJoin()
+  }
+
+  @Test
+  fun `Drop and Latest release keyed admission before result handler schedules same key`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val outcomes = mutableListOf<CommandOutcome>()
+    val observer = object : StoreObserver {
+      override fun onCommandEvent(event: CommandTraceEvent) {
+        if (event.key == "chained") outcomes += event.outcome
+      }
+    }
+    val store = ekamStore<State, Intent, Effect>(
+      name = "result-chaining",
+      initialState = State(),
+      scope = this,
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher), observers = listOf(observer)),
+    ) {
+      on<Intent.StartChained> { request ->
+        runAsync(key = "chained", policy = request.policy) {
+          send(Intent.TaskResult(request.policy, 1))
+        }
+      }
+      on<Intent.TaskResult> { result ->
+        if (result.stage == 1) {
+          runAsync(key = "chained", policy = result.policy) {
+            send(Intent.TaskResult(result.policy, 2))
+          }
+        } else {
+          reduce { copy(count = count + 1) }
+        }
+      }
+    }
+
+    store.send(Intent.StartChained(ConcurrencyPolicy.Drop))
+    advanceUntilIdle()
+    assertEquals(1, store.state.value.count)
+    assertEquals(2, outcomes.count { it == CommandOutcome.Executed })
+
+    store.send(Intent.StartChained(ConcurrencyPolicy.Latest))
+    advanceUntilIdle()
+    assertEquals(2, store.state.value.count)
+    assertEquals(4, outcomes.count { it == CommandOutcome.Executed })
+    assertEquals(0, outcomes.count { it == CommandOutcome.Cancelled })
     store.closeAndJoin()
   }
 
