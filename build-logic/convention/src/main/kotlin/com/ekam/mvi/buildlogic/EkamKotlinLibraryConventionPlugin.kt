@@ -15,7 +15,7 @@ class EkamKotlinLibraryConventionPlugin : Plugin<Project> {
       pluginManager.apply("org.jetbrains.kotlin.jvm")
       pluginManager.apply("dev.detekt")
       extensions.configure<DetektExtension> {
-        buildUponDefaultConfig.set(false)
+        buildUponDefaultConfig.set(true)
         // Standalone consumer builds apply this convention plugin without the Ekam
         // repository's root config. Use the project rules when present; otherwise
         // let Detekt use its built-in defaults for the external-consumer smoke test.
