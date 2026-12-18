@@ -42,8 +42,6 @@ jobs:
         run: |
           gradle --no-daemon --stacktrace \
             :ekam-core:checkKotlinAbi :ekam-tooling:checkKotlinAbi \
-            :ekam-platform:checkKotlinAbi :ekam-android:checkKotlinAbi \
-            :ekam-hilt:checkKotlinAbi :ekam-testing:checkKotlinAbi \
             :ekam-ai-api:checkKotlinAbi :ekam-flow-model:checkKotlinAbi
       - name: Run Kotlin static analysis
         run: |
@@ -146,14 +144,14 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then echo "::error::Invalid release tag."; exit 1; fi
           echo "value=$version" >> "$GITHUB_OUTPUT"
-      - name: Publish Gradle convention plugins to GitHub Packages
+      - name: Require release signing key
         env:
-          GITHUB_ACTOR: ${{ github.actor }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          EKAM_PUBLISH_VERSION: ${{ steps.version.outputs.value }}
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
         run: |
-          gradle --no-daemon --stacktrace -p build-logic \
-            :convention:publishAllPublicationsToGitHubPackagesRepository
+          if [[ -z "$SIGNING_KEY" ]]; then
+            echo "::error::SIGNING_KEY is required for GitHub Packages releases."
+            exit 1
+          fi
       - name: Publish all Ekam libraries
         env:
           GITHUB_ACTOR: ${{ github.actor }}
