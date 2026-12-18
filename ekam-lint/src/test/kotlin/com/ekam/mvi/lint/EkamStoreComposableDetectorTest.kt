@@ -29,6 +29,13 @@ class EkamStoreComposableDetectorTest : LintDetectorTest() {
         ),
         kotlin(
           """
+          package sample.other
+
+          fun ekamStore() = Unit
+          """.trimIndent(),
+        ),
+        kotlin(
+          """
           package sample
 
           import androidx.compose.runtime.Composable
@@ -41,6 +48,11 @@ class EkamStoreComposableDetectorTest : LintDetectorTest() {
           @Composable
           fun createDuringComposition() {
             ekamStore()
+          }
+
+          @Composable
+          fun createUnrelatedStoreDuringComposition() {
+            sample.other.ekamStore()
           }
           """.trimIndent(),
         ),
