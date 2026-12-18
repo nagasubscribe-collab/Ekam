@@ -113,6 +113,8 @@ jobs:
             :ekam-catalog:generatePomFileForMavenCatalogPublication
           grep -q '<version>1.0.0</version>' ekam-hilt/build/publications/release/pom-default.xml
           grep -q '<artifactId>ekam-hilt</artifactId>' ekam-bom/build/publications/mavenBom/pom-default.xml
+      - name: Publish convention plugins to Maven Local for consumer verification
+        run: gradle --no-daemon --stacktrace -p build-logic :convention:publishToMavenLocal
       - name: Publish framework artifacts to Maven Local
         run: |
           gradle --no-daemon --stacktrace -Pekam.publish.version=1.0.0 \
