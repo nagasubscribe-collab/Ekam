@@ -7,6 +7,7 @@ import org.junit.Test
 class EkamStoreComposableDetectorTest {
 
   @Test
+  // Covers both the source-level overload and its distinct JVM name.
   fun storeCreationInsideComposableIsReported() {
     lint()
       .files(
