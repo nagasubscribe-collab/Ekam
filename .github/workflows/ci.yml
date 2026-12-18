@@ -118,10 +118,13 @@ jobs:
       - name: Verify custom Lint checks artifact and dependency wiring
         run: |
           set -euo pipefail
-          gradle --no-daemon --stacktrace :ekam-lint:jar :ekam-android:dependencies --configuration lintPublish | tee ekam-lint-publish-dependencies.txt
-          grep -Fq 'project :ekam-lint' ekam-lint-publish-dependencies.txt
+          gradle --no-daemon --stacktrace :ekam-lint:jar :ekam-android:prepareLintJarForPublish :ekam-android:assembleRelease
           test -f ekam-lint/build/libs/ekam-lint.jar
           jar tf ekam-lint/build/libs/ekam-lint.jar | grep -q 'META-INF/services/com.android.tools.lint.client.api.IssueRegistry'
+          aar=ekam-android/build/outputs/aar/ekam-android-release.aar
+          test -f "$aar"
+          unzip -p "$aar" lint.jar > embedded-ekam-lint.jar
+          jar tf embedded-ekam-lint.jar | grep -q 'META-INF/services/com.android.tools.lint.client.api.IssueRegistry'
       - name: Publish framework artifacts to Maven Local
         run: |
           gradle --no-daemon --stacktrace -Pekam.publish.version=1.0.0 \
