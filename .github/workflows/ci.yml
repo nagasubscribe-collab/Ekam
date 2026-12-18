@@ -294,14 +294,12 @@ jobs:
             build-logic/convention/gradle.lockfile
             samples/todo-app/app/gradle.lockfile
           )
-          complete=true
           for file in "${required[@]}"; do
-            if [[ ! -s "$file" ]]; then complete=false; fi
+            if [[ ! -s "$file" ]]; then
+              echo "::error::Required dependency lock or verification metadata is missing: $file"
+              exit 1
+            fi
           done
-          if [[ "$complete" == "true" ]] && grep -q 'dokka-core-1.4.32' gradle/verification-metadata.xml; then
-            echo "Dependency locks and publication checksums are already checked in; normal CI resolves against them."
-            exit 0
-          fi
           gradle --no-daemon --no-configuration-cache --stacktrace --dependency-verification=strict \
             :ekam-core:test :ekam-flow-model:test :ekam-ai-api:test :ekam-tooling:test \
             :ekam-lint:test :studio:desktop:test :verification:docs-snippets:compileKotlin \
@@ -315,7 +313,8 @@ jobs:
             :ekam-core:publishToMavenLocal :ekam-bom:publishToMavenLocal \
             :ekam-ai-api:publishToMavenLocal :ekam-flow-model:publishToMavenLocal \
             :ekam-tooling:publishToMavenLocal :ekam-platform:publishToMavenLocal \
-            :ekam-android:publishToMavenLocal
+            :ekam-android:publishToMavenLocal :ekam-hilt:publishToMavenLocal \
+            :ekam-testing:publishToMavenLocal
           gradle --no-daemon --no-configuration-cache --stacktrace --dependency-verification=strict -p build-logic :convention:build
           gradle --no-daemon --no-configuration-cache --stacktrace --dependency-verification=strict -p samples/todo-app \
             :app:testDebugUnitTest :app:assembleDebug
