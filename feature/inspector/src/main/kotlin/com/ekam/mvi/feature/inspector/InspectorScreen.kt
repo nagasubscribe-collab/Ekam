@@ -161,8 +161,8 @@ fun InspectorFeatureRoot(
             if (activeHandle == null) {
               Text("No active EkamStore registered yet.", style = MaterialTheme.typography.bodyMedium)
             } else {
-              val entries by activeHandle.observer.entries.collectAsStateWithLifecycle()
-              StateSnapshotCard(entries.lastOrNull()?.stateSnapshot)
+              val displayedState by activeHandle.observer.displayedState.collectAsStateWithLifecycle()
+              StateSnapshotCard(displayedState)
             }
           }
         }
@@ -182,7 +182,9 @@ fun InspectorFeatureRoot(
           item {
             val graph = remember(selectedStoreName, toolingEvents) {
               RuntimeFlowGraphRecorder(selectedStoreName.ifBlank { "no-store" }).apply {
-                toolingEvents.filter { it.storeId == selectedStoreName }.forEach(::record)
+                val selectedStoreId = activeHandle?.storeId
+                toolingEvents.filter { selectedStoreId != null && it.storeId == selectedStoreId }
+                  .forEach(::record)
               }.snapshot()
             }
             FlowGraphCard(graph, droppedToolingEvents)
