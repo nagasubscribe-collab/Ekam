@@ -32,6 +32,7 @@ class StrictModeValidator(
   private val clock: EkamClock = SystemEkamClock,
   private val onWarning: (StrictModeWarning) -> Unit = {},
 ) : StoreObserver {
+  override val requiresTransitionTrace: Boolean = enabled
 
   private val _warnings = MutableStateFlow<List<StrictModeWarning>>(emptyList())
 
@@ -143,6 +144,8 @@ class TimeTravelObserver(
   val storeId: String = storeName,
   private val maxEntries: Int = 100,
 ) : StoreObserver {
+  override val requiresTransitionTrace: Boolean = true
+
   init {
     require(storeName.isNotBlank()) { "storeName must not be blank" }
     require(maxEntries > 0) { "maxEntries must be positive" }
@@ -425,6 +428,8 @@ class TimeTravelController(
   private val maxEntriesPerStore: Int = 100,
   private val clock: EkamClock = SystemEkamClock,
 ) : StoreObserver {
+  override val requiresTransitionTrace: Boolean = true
+
   private val observers = ConcurrentHashMap<String, TimeTravelObserver>()
   private val handles = ConcurrentHashMap<String, InspectableStoreHandle>()
 
@@ -483,6 +488,9 @@ class TimeTravelController(
 class CompositeStoreObserver(
   private val delegates: List<StoreObserver>,
 ) : StoreObserver {
+  override val requiresTransitionTrace: Boolean
+    get() = delegates.any { it.requiresTransitionTrace }
+
   private fun notifyEach(callback: (StoreObserver) -> Unit) {
     delegates.forEach { observer ->
       try {

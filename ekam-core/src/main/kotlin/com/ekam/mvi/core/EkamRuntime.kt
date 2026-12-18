@@ -155,6 +155,7 @@ data class TransitionCommittedEvent(
   override val occurredAtEpochMs: Long,
   val transitionSequence: Long,
   val intentType: String,
+  val reducerDurationMicros: Long = 0L,
 ) : StoreEvent
 
 /** A typed internal task changed lifecycle state. */

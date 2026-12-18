@@ -134,6 +134,12 @@ data class StrictModeWarning(
  * registration callbacks are synchronous and should remain fast.
  */
 interface StoreObserver {
+  /**
+   * Set to `true` only when this observer needs the full state snapshot/diff [TraceEntry].
+   * The default avoids allocating trace snapshots and structural diffs for ordinary observers.
+   */
+  val requiresTransitionTrace: Boolean get() = false
+
   /** Called once when a store is created, before it begins accepting intents. */
   fun onStoreCreated(storeName: String, initialState: EkamState) {}
   fun onStoreCreated(storeName: String, storeId: String, initialState: EkamState) =
@@ -148,7 +154,10 @@ interface StoreObserver {
   fun onIntentReceived(storeName: String, storeId: String, intent: EkamIntent) =
     onIntentReceived(storeName, intent)
 
-  /** Called after the synchronous handler commits a new state snapshot and builds its [TraceEntry]. */
+  /** Called for every committed transition with lightweight timing metadata. */
+  fun onTransitionCommitted(event: TransitionCommittedEvent) {}
+
+  /** Called only when [requiresTransitionTrace] is `true`, with a full state snapshot and diff. */
   fun onTransition(entry: TraceEntry) {}
 
   /** Called whenever asynchronous task work is scheduled, executed, cancelled, dropped, retried, or fails. */

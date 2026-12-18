@@ -194,6 +194,7 @@ class EkamHardeningRegressionTest {
       eventSources = listOf(failingSource),
       observers = listOf(
         object : StoreObserver {
+          override val requiresTransitionTrace: Boolean = true
           override fun onEventSourceError(storeName: String, sourceName: String, throwable: Throwable) {
             observedErrors += (sourceName to (throwable.message ?: ""))
           }
@@ -379,6 +380,7 @@ class EkamHardeningRegressionTest {
       dispatchers = testDispatchers(dispatcher),
       observers = listOf(
         object : StoreObserver {
+          override val requiresTransitionTrace: Boolean = true
           override fun onIntentReceived(storeName: String, intent: EkamIntent) {
             throw CancellationException("observer cancellation")
           }
@@ -410,6 +412,7 @@ class EkamHardeningRegressionTest {
       dispatchers = testDispatchers(dispatcher),
       observers = listOf(
         object : StoreObserver {
+          override val requiresTransitionTrace: Boolean = true
           override fun onIntentReceived(storeName: String, intent: EkamIntent) {
             throw RuntimeException("broken telemetry hook")
           }
@@ -419,6 +422,7 @@ class EkamHardeningRegressionTest {
           }
         },
         object : StoreObserver {
+          override val requiresTransitionTrace: Boolean = true
           override fun onIntentReceived(storeName: String, intent: EkamIntent) {
             received.incrementAndGet()
           }
@@ -474,6 +478,7 @@ class EkamHardeningRegressionTest {
       dispatchers = testDispatchers(dispatcher),
       observers = listOf(
         object : StoreObserver {
+          override val requiresTransitionTrace: Boolean = true
           override fun onTaskFailure(storeName: String, taskId: String, taskType: String, throwable: Throwable) {
             unhandledErrors += throwable
           }
@@ -533,6 +538,7 @@ class EkamHardeningRegressionTest {
       ),
       observers = listOf(
         object : StoreObserver {
+          override val requiresTransitionTrace: Boolean = true
           override fun onTaskFailure(storeName: String, taskId: String, taskType: String, throwable: Throwable) {
             unhandledErrors.incrementAndGet()
           }
@@ -687,6 +693,7 @@ class EkamHardeningRegressionTest {
       dispatchers = testDispatchers(dispatcher),
       observers = listOf(
         object : StoreObserver {
+          override val requiresTransitionTrace: Boolean = true
           override fun onEffectDropped(storeName: String, effect: EkamEffect) {
             dropped.incrementAndGet()
           }
@@ -785,6 +792,7 @@ class EkamHardeningRegressionTest {
       eventSources = listOf(reconnectingSource),
       observers = listOf(
         object : StoreObserver {
+          override val requiresTransitionTrace: Boolean = true
           override fun onEventSourceError(storeName: String, sourceName: String, throwable: Throwable) {
             observedErrors.incrementAndGet()
           }
@@ -989,6 +997,7 @@ class EkamHardeningRegressionTest {
       dispatchers = testDispatchers(dispatcher),
       observers = listOf(
         object : StoreObserver {
+          override val requiresTransitionTrace: Boolean = true
           override fun onCommandEvent(event: CommandTraceEvent) {
             if (event.outcome == CommandOutcome.Scheduled) store.close()
           }
@@ -1325,6 +1334,7 @@ class EkamHardeningRegressionTest {
       dispatchers = testDispatchers(dispatcher),
       observers = listOf(
         object : StoreObserver {
+          override val requiresTransitionTrace: Boolean = true
           override fun onStatePersistenceError(storeName: String, throwable: Throwable) {
             persistenceErrors += throwable
           }

@@ -6,7 +6,7 @@ import com.ekam.mvi.core.EkamClock
 import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.StoreObserver
 import com.ekam.mvi.core.SystemEkamClock
-import com.ekam.mvi.core.TraceEntry
+import com.ekam.mvi.core.TransitionCommittedEvent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -402,11 +402,11 @@ class AndroidPerfettoTracer(
 class PerformanceStoreObserver(
   private val tracer: EkamPerformanceTracer,
 ) : StoreObserver {
-  override fun onTransition(entry: TraceEntry) {
+  override fun onTransitionCommitted(event: TransitionCommittedEvent) {
     tracer.recordSpan(
-      name = "reducer:${entry.storeName}",
-      durationMicros = entry.reducerDurationMicros,
-      attributes = mapOf("intent" to entry.intentSummary.take(40)),
+      name = "reducer:${event.storeName}",
+      durationMicros = event.reducerDurationMicros,
+      attributes = mapOf("intent" to event.intentType.take(40)),
     )
   }
 }

@@ -567,6 +567,32 @@ class EkamStoreTest {
   }
 
   @Test
+  fun `full transition traces are opt in for observers`() = runTest {
+    var traceCount = 0
+    val observer = object : StoreObserver {
+      override fun onTransition(entry: TraceEntry) {
+        traceCount += 1
+      }
+    }
+    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
+      name = "trace-opt-in",
+      initialState = CounterState(),
+      scope = this,
+      runtime = EkamRuntime(observers = listOf(observer)),
+    ) {
+      on<CounterIntent.Increment> {
+        reduce { copy(count = count + 1) }
+      }
+    }
+
+    store.send(CounterIntent.Increment)
+    advanceUntilIdle()
+
+    assertEquals(0, traceCount)
+    store.closeAndJoin()
+  }
+
+  @Test
   fun `runtime observers receive intents transitions and task lifecycle safely`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val received = mutableListOf<String>()

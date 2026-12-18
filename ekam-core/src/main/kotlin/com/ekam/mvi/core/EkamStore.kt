@@ -62,6 +62,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   private val observerJob = SupervisorJob()
   private val observerScope = CoroutineScope(parentScope.coroutineContext + observerJob)
   private val observers: List<StoreObserver> = runtime.observers
+  private val shouldBuildTransitionTrace = observers.any { it.requiresTransitionTrace }
   private val observerQueue = Channel<(StoreObserver) -> Unit>(config.observerBufferCapacity)
   private val observerWorkerJob: Job? =
     if (observers.isNotEmpty()) {
@@ -272,20 +273,32 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     val reducerDurationMicros = (System.nanoTime() - reducerStartedAtNanos) / 1_000L
     val nextSequence = transitionSequence.incrementAndGet()
     mutableState.value = transition.currentState
-    val trace = TraceEntry(
-      index = nextSequence.toInt(),
+    val committedAtEpochMs = runtime.clock.nowEpochMillis()
+    val committedEvent = TransitionCommittedEvent(
       storeName = name,
-      timestampMs = runtime.clock.nowEpochMillis(),
-      intentSummary = intent.toString(),
-      stateSnapshot = transition.currentState,
-      stateSummary = transition.currentState.toString(),
-      diffs = StateDiffCalculator.diff(previousState, transition.currentState),
-      commands = transition.tasks.map { "${it.typeName}[${it.concurrencyPolicy.name}]" },
-      effects = transition.effects.map { it.toString() },
+      occurredAtEpochMs = committedAtEpochMs,
+      transitionSequence = nextSequence,
+      intentType = intent.javaClass.simpleName,
       reducerDurationMicros = reducerDurationMicros,
-      storeId = storeId,
     )
-    notifyObservers { it.onTransition(trace) }
+    publishEvent(committedEvent)
+    notifyObservers { it.onTransitionCommitted(committedEvent) }
+    if (shouldBuildTransitionTrace) {
+      val trace = TraceEntry(
+        index = nextSequence.toInt(),
+        storeName = name,
+        timestampMs = committedAtEpochMs,
+        intentSummary = intent.toString(),
+        stateSnapshot = transition.currentState,
+        stateSummary = transition.currentState.toString(),
+        diffs = StateDiffCalculator.diff(previousState, transition.currentState),
+        commands = transition.tasks.map { "${it.typeName}[${it.concurrencyPolicy.name}]" },
+        effects = transition.effects.map { it.toString() },
+        reducerDurationMicros = reducerDurationMicros,
+        storeId = storeId,
+      )
+      notifyObservers { it.onTransition(trace) }
+    }
     if (transition.currentState != previousState && (persistence != null || onStatePersisted != null)) {
       persistenceQueue.trySend(transition.currentState)
     }

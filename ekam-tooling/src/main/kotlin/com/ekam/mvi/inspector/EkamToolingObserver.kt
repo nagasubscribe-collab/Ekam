@@ -37,6 +37,8 @@ class EkamToolingObserver(
   private val clock: EkamClock = SystemEkamClock,
   private val sink: ToolingEventSink,
 ) : StoreObserver {
+  override val requiresTransitionTrace: Boolean = true
+
   private val sequencer = ToolingEventSequencer(session)
   private val lastIntentEventByStore = ConcurrentHashMap<String, String>()
   private val lastTransitionEventByStore = ConcurrentHashMap<String, String>()
