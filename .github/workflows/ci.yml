@@ -154,6 +154,7 @@ jobs:
       - name: Test showcase features and app
         run: |
           gradle --no-daemon --stacktrace \
+            :feature:adrs:testDebugUnitTest :feature:lab:testDebugUnitTest \
             :feature:inspector:testDebugUnitTest :feature:roastops:testDebugUnitTest \
             :app:testDebugUnitTest
       - name: Upload showcase test reports

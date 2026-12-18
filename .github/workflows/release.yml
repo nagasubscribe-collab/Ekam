@@ -32,6 +32,7 @@ jobs:
             :ekam-tooling:test :studio:desktop:test \
             :ekam-platform:testDebugUnitTest :ekam-hilt:testDebugUnitTest \
             :ekam-android:testDebugUnitTest :ekam-testing:testDebugUnitTest \
+            :feature:adrs:testDebugUnitTest :feature:lab:testDebugUnitTest \
             :feature:inspector:testDebugUnitTest :feature:roastops:testDebugUnitTest \
             :app:testDebugUnitTest verifyStudioOptionalDependencies
           gradle --no-daemon --stacktrace -p samples/todo-app :app:testDebugUnitTest
