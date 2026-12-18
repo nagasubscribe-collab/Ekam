@@ -32,22 +32,24 @@ object EkamToolingRuntime {
   )
 
   private val timeTravelController = TimeTravelController()
-  private val strictModeValidator = StrictModeValidator()
+  private val toolingObserver = EkamToolingObserver(
+    session = ToolingSession(
+      sessionId = UUID.randomUUID().toString(),
+      frameworkVersion = "1.0.0",
+      startedAtEpochMs = System.currentTimeMillis(),
+    ),
+    sink = safeSink,
+  )
+  private val strictModeValidator = StrictModeValidator(
+    onWarning = { warning ->
+      timeTravelController.onStrictModeWarning(warning)
+      toolingObserver.onStrictModeWarning(warning)
+    },
+  )
 
   /** One opt-in observer that enables trace history, strict-mode diagnostics, and protocol export. */
   val observer = CompositeStoreObserver(
-    listOf(
-      timeTravelController,
-      strictModeValidator,
-      EkamToolingObserver(
-        session = ToolingSession(
-          sessionId = UUID.randomUUID().toString(),
-          frameworkVersion = "1.0.0",
-          startedAtEpochMs = System.currentTimeMillis(),
-        ),
-        sink = safeSink,
-      ),
-    ),
+    listOf(timeTravelController, strictModeValidator, toolingObserver),
   )
 
   /** Clears the process-local recording and its eviction counter. */
