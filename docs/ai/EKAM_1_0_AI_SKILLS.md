@@ -39,10 +39,14 @@ These use the portable Agent Skills `SKILL.md` convention. They are repository g
 
 1. Migrate all tutorials, beginner docs, and API examples to the canonical DSL and compile-check them.
 2. Complete a versioned API/context pack generated from public declarations and ADR metadata.
-3. Add prompt regression fixtures for hallucinated APIs, invalid DSL inference, wrong concurrency policy, swallowed cancellation, and missing failure tests.
+3. Maintain and run the prompt regression fixtures in [verification/llm-regression](../../verification/llm-regression/README.md) for hallucinated APIs, invalid DSL inference, wrong concurrency policy, acknowledgement semantics, ownership, persistence, and optional tooling. These fixtures are not an external evaluation result until recorded runs exist.
 4. Add structured, privacy-redacted diagnostics with stable event IDs and causal links.
 5. Provide host-side compile/test validation and human approval before generated changes are applied.
 6. Evaluate external consumer projects with multiple coding agents, measuring build success and correctness—not just prompt quality.
+
+## Regression evaluation
+
+The repository includes a manual regression fixture pack under `verification/llm-regression`. It is designed for independent agent evaluation and records exact expected API/semantic constraints. No external model evaluation is claimed until a run is recorded against a specific candidate SHA.
 
 ## Non-goals
 

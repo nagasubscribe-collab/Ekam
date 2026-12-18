@@ -44,7 +44,7 @@ This matrix is the release gate for the 1.0 redesign. A capability is complete o
 | README and quick start | 1.0-first snippets and canonical DSL | README and getting-started guide rewritten for 1.0; compile-check every documented snippet remains open |
 | Beginner concepts and tutorials | End-to-end learning path without stale 1.0 API examples | Core concepts and tutorials 01–07 describe the 1.0 path; complete snippet compile audit remains open |
 | API reference | Generated or verified against compiled public declarations | Pending; source-level public API reviewed, no generated API reference/baseline checked in |
-| AI skill pack | Skills use canonical names and exact implemented contracts | 1.0 prompt catalog, LLM context packs, feature playbook, anti-patterns and repository agent guidance updated; external agent evaluation remains open |
+| AI skill pack | Skills use canonical names and exact implemented contracts | 1.0 prompt catalog, LLM context packs, feature playbook, anti-patterns, repository agent guidance, and manual regression fixtures are present; external agent evaluation remains open |
 | Architecture decisions | ADRs accurately describe implementation and accepted trade-offs | Reviewed against ADR-013 and ADR-014; implementation/API consistency review remains open |
 | Release notes and versioning | 1.0 version metadata, publication coordinates and reviewed release notes | Draft release notes added; final product/release review remains open |
 
