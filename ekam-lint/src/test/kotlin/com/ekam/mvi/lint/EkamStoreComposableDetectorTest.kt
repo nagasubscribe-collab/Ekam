@@ -25,6 +25,9 @@ class EkamStoreComposableDetectorTest {
           package com.ekam.mvi.core
 
           fun ekamStore() = Unit
+
+          @JvmName("ekamStoreWithoutEffects")
+          fun <S, I> ekamStore(withoutEffects: Boolean) = Unit
           """.trimIndent(),
         ),
         kotlin(
@@ -50,6 +53,7 @@ class EkamStoreComposableDetectorTest {
           @Composable
           fun createDuringComposition() {
             ekamStore()
+            ekamStore<Any, Any>(withoutEffects = true)
           }
 
           @Composable
@@ -61,7 +65,7 @@ class EkamStoreComposableDetectorTest {
       )
       .issues(EkamStoreComposableDetector.ISSUE)
       .run()
-      .expectErrorCount(1)
+      .expectErrorCount(2)
       .expectContains("Create Ekam stores in a ViewModel or lifecycle owner")
   }
 }
