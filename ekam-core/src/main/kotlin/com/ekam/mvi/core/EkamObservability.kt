@@ -46,7 +46,7 @@ data class StateDiffField(
 /**
  * Immutable audit record emitted after every committed synchronous intent transition inside [EkamStore].
  *
- * @property index Monotonically increasing transition sequence number within [TimeTravelObserver].
+ * @property index Monotonically increasing transition sequence number within a tooling time-travel observer.
  * @property storeName Name of the [EkamStore] that produced this transition.
  * @property timestampMs Epoch timestamp in milliseconds obtained from [EkamClock].
  * @property intentSummary Human-readable summary of the triggering [EkamIntent].
@@ -102,7 +102,7 @@ data class CommandTraceEvent(
 )
 
 /**
- * Actionable debug warning raised by [StrictModeValidator] when state immutability or frame-budget
+ * Actionable debug warning emitted by the optional tooling StrictModeValidator when state immutability or frame-budget
  * invariants are violated.
  *
  * @property storeName Store where the violation occurred.
@@ -168,7 +168,7 @@ interface StoreObserver {
   /** Called when the bounded one-shot effect queue cannot accept an [effect]. */
   fun onEffectDropped(storeName: String, effect: EkamEffect) {}
 
-  /** Called when [StrictModeValidator] detects a mutable state field or slow reducer. */
+  /** Called when the optional tooling StrictModeValidator detects a mutable state field or slow reducer. */
   fun onStrictModeWarning(warning: StrictModeWarning) {}
 }
 
@@ -234,125 +234,3 @@ object StateDiffCalculator {
     }
   }
 }
-
-/**
- * Debug-mode guardrail checking [EkamState] immutability and [Reducer] frame-budget responsiveness.
- *
- * Inspects declared state fields for exposed mutable collections (`ArrayList`, `HashMap`, `HashSet`,
- * `MutableList`, `MutableMap`) and flags reducers exceeding [slowReducerThresholdMicros].
- *
- * @property enabled When `false`, all checks become no-ops (recommended for release builds).
- * @property slowReducerThresholdMicros Maximum expected synchronous reducer duration in microseconds (default `16_000L` = 16ms).
- * @property clock Clock used to stamp emitted [StrictModeWarning]s.
- * @property onWarning Callback invoked immediately whenever a warning is emitted.
- */
-internal class StrictModeValidator(
-  private val enabled: Boolean = true,
-  private val slowReducerThresholdMicros: Long = 16_000L,
-  private val clock: EkamClock = SystemEkamClock,
-  private val onWarning: (StrictModeWarning) -> Unit = {},
-) : StoreObserver {
-
-  private val _warnings = MutableStateFlow<List<StrictModeWarning>>(emptyList())
-
-  /** Reactive stream of the most recent 50 [StrictModeWarning]s recorded by this validator. */
-  val warnings: StateFlow<List<StrictModeWarning>> = _warnings.asStateFlow()
-
-  /**
-   * Performs a conservative, shallow heuristic check of public state properties for collection values
-   * that may be mutable. JVM collection interfaces cannot prove deep immutability.
-   *
-   * @param storeName Name of the owning store.
-   * @param state State instance to inspect.
-   * @return List of newly discovered [StrictModeWarning]s (empty if valid or disabled).
-   */
-  fun inspectState(storeName: String, state: EkamState): List<StrictModeWarning> {
-    if (!enabled) return emptyList()
-    val found = mutableListOf<StrictModeWarning>()
-    val fields = runCatching { state::class.java.declaredFields }.getOrDefault(emptyArray())
-    for (field in fields) {
-      if (field.isSynthetic || java.lang.reflect.Modifier.isStatic(field.modifiers)) continue
-      runCatching {
-        field.isAccessible = true
-        val value = field.get(state) ?: return@runCatching
-        val isSuspiciousMutable = isKnownMutableCollection(value) ||
-          value.javaClass.isArray ||
-          value is MutableCollection<*> && isMutableArrayOrSetExposed(field.type) ||
-          value is MutableMap<*, *> && isMutableMapExposed(field.type)
-        if (isSuspiciousMutable) {
-          val cls = value::class.java.name
-          found += StrictModeWarning(
-            storeName = storeName,
-            timestampMs = clock.nowEpochMillis(),
-            message = "EkamStrictMode: State field '${field.name}' in ${state::class.simpleName} is mutable ($cls).",
-            fixHint = "Replace with immutable List<T>/Set<T>/Map<K,V> created via listOf()/toList() so Compose & Time-Travel remain deterministic.",
-          )
-        }
-      }
-    }
-    found.forEach { emitWarning(it) }
-    return found
-  }
-
-  /**
-   * Detects common mutable collection implementations even when the state property is declared
-   * using a read-only Kotlin interface such as [List] or [Map].
-   *
-   * Kotlin's read-only collection interfaces do not guarantee an immutable runtime object, so
-   * checking only the declared field type misses values such as `val items: List<T> = mutableListOf()`.
-   */
-  private fun isKnownMutableCollection(value: Any): Boolean {
-    val type = value.javaClass
-    val name = type.name
-    if (type.isArray) return true
-    if (value !is Collection<*> && value !is Map<*, *>) return false
-
-    // Kotlin/JDK immutable collection implementations are safe to ignore. For other collection
-    // implementations, including custom wrappers, conservatively warn: the JVM interfaces do
-    // not expose whether mutation is supported or whether a wrapper is backed by mutable data.
-    val knownImmutable = name.startsWith("java.util.ImmutableCollections\$") ||
-      name.startsWith("kotlin.collections.Empty") ||
-      name.startsWith("kotlin.collections.Singleton") ||
-      name.startsWith("kotlin.collections.builders.")
-    return !knownImmutable
-  }
-  private fun isMutableArrayOrSetExposed(declaredType: Class<*>): Boolean =
-    declaredType.name.contains("ArrayList") ||
-      declaredType.name.contains("HashSet") ||
-      declaredType.name.contains("LinkedList") ||
-      declaredType.name.contains("MutableList")
-
-  private fun isMutableMapExposed(declaredType: Class<*>): Boolean =
-    declaredType.name.contains("HashMap") ||
-      declaredType.name.contains("LinkedHashMap") ||
-      declaredType.name.contains("MutableMap")
-
-  override fun onTransition(entry: TraceEntry) {
-    if (!enabled) return
-    inspectState(entry.storeName, entry.stateSnapshot)
-    if (entry.reducerDurationMicros > slowReducerThresholdMicros) {
-      emitWarning(
-        StrictModeWarning(
-          storeName = entry.storeName,
-          timestampMs = entry.timestampMs,
-          message = "EkamStrictMode: Slow reducer in '${entry.storeName}' (${entry.reducerDurationMicros / 1000.0}ms > 16ms frame budget).",
-          fixHint = "Move heavy computation or IO out of Reducer.reduce() into an EffectHandler command.",
-        ),
-      )
-    }
-  }
-
-  private fun emitWarning(warning: StrictModeWarning) {
-    _warnings.update { (it + warning).takeLast(50) }
-    onWarning(warning)
-  }
-}
-
-/**
- * Bounded ring-buffer [StoreObserver] powering Ekam's in-app Time-Travel Debugger and 1-click
- * AI-ready JSON trace export.
- *
- * @property storeName Name of the observed [EkamStore].
- * @property maxEntries Maximum number of transitions and command events retained in memory.
- */
-@EkamExperimentalApi
