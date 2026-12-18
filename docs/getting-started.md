@@ -131,13 +131,10 @@ sealed interface CounterIntent : EkamIntent {
   data object Increment : CounterIntent
 }
 
-sealed interface CounterEffect : EkamEffect
-
-val counterStore = ekamStore<CounterState, CounterIntent, CounterEffect>(
+val counterStore = ekamStore<CounterState, CounterIntent>(
   name = "CounterStore",
   initialState = CounterState(),
   scope = viewModelScope,
-  runtime = runtime,
 ) {
   on<CounterIntent.Increment> {
     reduce { copy(count = count + 1) }
