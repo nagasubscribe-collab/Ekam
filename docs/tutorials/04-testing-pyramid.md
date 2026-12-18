@@ -65,7 +65,7 @@ Use deterministic barriers or channels to control race ordering; do not rely on 
 
 ## 5. Add Android and UI tests only where needed
 
-Use Android/Robolectric tests for SavedStateHandle bridges, Hilt wiring, and Android lifecycle behavior. Use Compose UI tests for rendering and user interaction. Do not duplicate pure reducer/task tests in UI tests.
+Use Android/Robolectric tests for SavedStateHandle bridges, Hilt wiring, and Android lifecycle behavior. Use Compose UI tests for rendering and user interaction. Do not duplicate pure intent-handler/task tests in UI tests.
 
 ## 6. Suggested validation sequence
 

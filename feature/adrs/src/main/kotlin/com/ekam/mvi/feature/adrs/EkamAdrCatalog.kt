@@ -56,7 +56,7 @@ object EkamAdrCatalog {
     AdrDocument(
       id = "ADR-001",
       title = "Pure Reducer + Effect Handler (Elm/Mobius)",
-      status = "Accepted",
+      status = "Superseded by ADR-014",
       chosen = "Pure synchronous Reducer<S, I, C, E> + isolated EffectHandler<C, I> + read-only StoreObserver hooks",
       context = "Side-effect models differ sharply between Orbit's suspending ViewModel DSL, Redux middleware pipelines, Molecule Compose runtime flows, and Elm/Mobius pure reducers.",
       pros = listOf(
@@ -98,7 +98,7 @@ object EkamAdrCatalog {
     AdrDocument(
       id = "ADR-003",
       title = "Declarative Per-Key Concurrency Policies",
-      status = "Accepted",
+      status = "Superseded by ADR-014",
       chosen = "First-class ConcurrencyPolicy (Latest, Sequential, Drop, Concurrent) + concurrencyKey on EkamCommand",
       context = "Search typing, double-tapping checkout, and rapid +/- cart clicks cause subtle race conditions when left to manual Job? variables.",
       pros = listOf(
@@ -197,7 +197,7 @@ store.resumeLive()""",
     AdrDocument(
       id = "ADR-008",
       title = "Top-5 MVI Benchmark & Production Gap Closures",
-      status = "Accepted",
+      status = "Superseded by ADR-014",
       chosen = "Close 6 major gaps vs Orbit, Mavericks, MVIKotlin, Mobius, and FlowMVI: EventSource(WhileSubscribed), Loadable<T>, PagedState<T>, SimpleEkamStore DSL, RetryPolicy+onError, StrictModeValidator, EkamClock/Dispatchers",
       context = "Pressure-testing Ekam against the top 5 Kotlin MVI frameworks exposed boilerplate and reactive stream gaps that we resolved directly in 1.0.",
       pros = listOf(

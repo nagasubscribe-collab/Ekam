@@ -431,7 +431,20 @@ class SlowTransitionAlertObserver(
 Attach it globally in your ViewModel factory alongside `platform.defaultObservers()`:
 
 ```kotlin
-observers = platform.defaultObservers() + SlowReducerAlertObserver(platform.logger)
+val runtime = Ekam.configure {
+  dispatchers = platform.dispatchers
+  clock = platform.clock
+  addObservers(platform.defaultObservers() + SlowTransitionAlertObserver(platform.logger))
+}
+
+val store = ekamStore<ScreenState, ScreenIntent, ScreenEffect>(
+  name = "screen",
+  initialState = ScreenState(),
+  scope = viewModelScope,
+  runtime = runtime,
+) {
+  // Register the screen's typed on<Intent> handlers here.
+}
 ```
 
 Next up: **[Tutorial 6: Gradle Convention Plugins, BOM & Version Catalog](06-gradle-bom-and-publishing.md)**.

@@ -10,5 +10,5 @@
 | 6 | Retrying every exception or retrying non-idempotent writes | Programming errors and duplicate side effects can be replayed | Use a narrow RetryPolicy.shouldRetry; retry only safe operations |
 | 7 | Treating effects/events as broadcast flows | Multiple collectors compete for bounded queue items | Install one lifecycle-aware collector; use observers for independent diagnostics |
 | 8 | Ignoring bounded queue results | Dispatch can fail under overload and effects/events can be dropped | Handle dispatch results and observe dropped counters/events |
-| 9 | Closing child stores implicitly or from Compose recomposition | Ownership becomes unclear and cleanup can race | Use connectChildStore with explicit OWNED/BORROWED ownership; close from the owner |
+| 9 | Closing child stores implicitly or from Compose recomposition | Ownership becomes unclear and cleanup can race | Use the store DSL child(...) block with explicit OWNED/BORROWED ownership; close from the owner |
 | 10 | Swallowing cancellation from suspend work | Tasks continue after owner shutdown or stale work is treated as success | Propagate coroutine cancellation. Synchronous observer callback exceptions are isolated from the actor, but task/event-source cancellation must propagate |
