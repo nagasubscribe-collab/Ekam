@@ -8,7 +8,8 @@ Ekam keeps pull-request validation, on-demand developer artifacts, documentation
 | --- | --- | --- |
 | `ci.yml` | Pull requests, pushes to `main`, manual | Parallel core/JVM, Android platform, Showcase, standalone Todo, and architecture checks. Manual runs also execute the optional actor performance baseline. The `CI summary (required)` job is the aggregate branch-protection check. |
 | `codeql.yml` | Pull requests, pushes to `main`, weekly schedule | CodeQL analysis for Kotlin and Java. This is a separate security workflow, not part of the required CI summary. |
-| `dependency-review.yml` | Pull requests | Fails on high-severity dependency changes introduced by a pull request. Dependabot also checks Gradle and GitHub Actions updates weekly. |
+| `dependency-review.yml` | Pull requests | Fails on high-severity dependency changes introduced by a pull request. |
+| `dependency-submission.yml` | Pushes to `main` | Resolves the Gradle dependency graph and submits it to GitHub so Dependabot alerts can cover transitive dependencies. Requires the repository's Dependency Graph and Dependabot alerts settings to be enabled. |
 | `demo-artifacts.yml` | Manual | Builds unsigned/debug Showcase and Todo APKs for developer testing. |
 | `studio-build.yml` | Manual or called by release | Packages Studio for Linux, macOS Apple Silicon, macOS Intel, and Windows. Studio tests run in CI, not in this packaging workflow. |
 | `pages.yml` | Documentation changes on `main`, manual | Builds and deploys the static documentation site. Deployments are never cancelled mid-flight. |
