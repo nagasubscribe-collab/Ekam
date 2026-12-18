@@ -1,8 +1,7 @@
 name: Deploy Ekam MVI Docs to GitHub Pages
+# Documentation deployment is manual until the 1.0.0 package inventory and public
+# documentation cutover are explicitly approved.
 on:
-  push:
-    branches: ["main"]
-    paths: ["docs/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 permissions:
   contents: read
