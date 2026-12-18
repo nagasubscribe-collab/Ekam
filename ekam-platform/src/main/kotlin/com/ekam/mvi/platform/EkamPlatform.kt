@@ -7,6 +7,23 @@ import com.ekam.mvi.core.EkamDispatchers
 import com.ekam.mvi.core.StoreObserver
 import com.ekam.mvi.core.SystemEkamClock
 
+/** Applies the platform's middleware chain consistently to both default and custom HTTP ports. */
+private class InterceptingEkamHttpClient(
+  private val delegate: EkamHttpClient,
+  private val interceptors: List<EkamNetworkInterceptor>,
+) : EkamHttpClient {
+  override suspend fun execute(request: EkamHttpRequest): EkamResult<EkamHttpResponse> =
+    executeAt(0, request)
+
+  private suspend fun executeAt(index: Int, request: EkamHttpRequest): EkamResult<EkamHttpResponse> =
+    if (index < interceptors.size) {
+      interceptors[index].intercept(request) { next -> executeAt(index + 1, next) }
+    } else {
+      delegate.execute(request)
+    }
+}
+
+
 /**
  * Unified, immutable service registry holding all 15 pluggable Ekam Platform ports (ADR-007).
  *
@@ -119,7 +136,7 @@ data class EkamPlatform(
         connectivity = resolvedConnectivity,
         performanceTracer = resolvedPerf,
       )
-      val resolvedHttp = httpClient ?: demoClient
+      val resolvedHttp = if (httpClient == null) demoClient else InterceptingEkamHttpClient(httpClient!!, resolvedInterceptors)
       val resolvedUpdater = appUpdater ?: DefaultSimulatedAppUpdater()
       val resolvedReviewer = appReviewer ?: DefaultThrottledAppReviewer(resolvedKv, clock)
       val resolvedWork = workScheduler ?: WorkManagerEkamScheduler(context, clock, resolvedLogger)
