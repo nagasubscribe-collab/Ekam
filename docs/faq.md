@@ -73,7 +73,7 @@ Use deterministic coroutine test dispatchers and test the store's state transiti
 
 ### Where should I start?
 
-Read [Getting Started](getting-started.md), then [Core Concepts](core-concepts.md) and [Tutorial 1](tutorials/01-first-feature.md). The [Feature Playbook](llm/FEATURE_PLAYBOOK.md) is the canonical blueprint for AI coding tools.
+Start with the [Ekam 1.0 Getting Started guide](ekam-1.0.md), then read [Core Concepts](core-concepts.md) and [Tutorial 1](tutorials/01-first-feature.md). The [Feature Playbook](llm/FEATURE_PLAYBOOK.md) is the canonical blueprint for AI coding tools.
 
 ### Is 1.0.0 released?
 
