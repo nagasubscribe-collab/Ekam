@@ -22,8 +22,10 @@ object EkamPlatformHiltModule {
     configurers: Set<@JvmSuppressWildcards EkamPlatformConfigurer>,
     networkInterceptors: Set<@JvmSuppressWildcards com.ekam.mvi.platform.EkamNetworkInterceptor>,
   ): EkamPlatform = EkamPlatform.build(context) {
-    this.networkInterceptors = networkInterceptors.toList()
     configurers.forEach { it.configure(this) }
+    // Multibound interceptors are always retained, even when a configurer supplies a custom client
+    // or custom middleware list.
+    this.networkInterceptors = networkInterceptors.toList() + this.networkInterceptors
   }
 
   /** Builds the immutable runtime with all platform and application observer contributions. */
