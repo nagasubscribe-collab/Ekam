@@ -268,7 +268,7 @@ abstract class EkamViewModel<S : EkamState, I : EkamIntent, E : EkamEffect>(
 
   private val persistence: StatePersistence<S>? =
     if (savedStateHandle != null && stateSaver != null) {
-      savedStateHandle.persist(stateSaver)
+      savedStateHandle.persist(stateSaver, dispatcher = runtime.dispatchers.main)
     } else {
       null
     }
