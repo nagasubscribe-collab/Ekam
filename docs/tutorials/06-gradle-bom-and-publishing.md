@@ -1,13 +1,13 @@
 # Tutorial 6: Build, Versioning, and Publishing
 
-Ekam 1.0 is developed on the `feat/ekam-2.0` branch and is not yet a stable published artifact. The previously published prototype coordinates are superseded and must not be treated as the new 1.0.0 API.
+The redesigned Ekam 1.0 implementation is merged into `main` through [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58). It is not yet a stable published artifact. Previously published prototype coordinates are superseded and must not be treated as the redesigned 1.0.0 API.
 
-## 1. Build the 1.0 source
+## 1. Build the merged 1.0 source
 
 ```bash
 git clone https://github.com/nagasubscribe-collab/Ekam.git
 cd Ekam
-git checkout feat/ekam-2.0
+git checkout main
 ./gradlew :ekam-core:test
 ```
 
@@ -28,7 +28,7 @@ Check `settings.gradle.kts` and each module's build file for the current module 
 
 ## 3. Versioning and release gates
 
-A 1.0 release candidate must have:
+Before creating the stable 1.0.0 release, complete and verify the remaining release gates listed in the [production acceptance matrix](../architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md). The implementation PR is already merged; these are release-readiness checks, not merge prerequisites. The release candidate must have:
 
 1. A reviewed public API and binary surface.
 2. All consumer samples migrated to the canonical `EkamStore<S, I, E>` DSL.
@@ -38,7 +38,7 @@ A 1.0 release candidate must have:
 6. A separate consumer smoke test resolving the staged artifacts.
 7. Explicit project-owner approval.
 
-The release workflow must not be treated as a substitute for these checks. Do not create a stable tag or publish 1.0.0 until the acceptance matrix is complete.
+The release workflow must not be treated as a substitute for these checks. Do not create a stable tag or publish 1.0.0 until the remaining release gates are complete and the project owner explicitly approves publication.
 
 ## 4. Gradle convention plugins
 
