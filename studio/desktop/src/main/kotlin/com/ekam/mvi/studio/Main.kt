@@ -271,8 +271,10 @@ internal class StudioSession {
               val line = reader.readLine() ?: throw IOException("Runtime closed the event stream")
               val isSnapshot = StudioEventProjection.frameType(line) == "snapshot"
               updateUi {
-                events.add(0, line)
-                if (events.size > 500) events.removeAt(events.lastIndex)
+                if (!isSnapshot) {
+                  events.add(0, line)
+                  if (events.size > 500) events.removeAt(events.lastIndex)
+                }
                 if (isSnapshot && snapshotHistory.add(line)) snapshotRevision++
               }
             }
