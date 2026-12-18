@@ -87,8 +87,9 @@ jobs:
       - name: Run Android Lint
         run: |
           gradle --no-daemon --stacktrace \
-            :ekam-android:lint :ekam-hilt:lint :ekam-testing:lint \
-            :feature:roastops:lint :feature:lab:lint :feature:inspector:lint :app:lint
+            :ekam-platform:lint :ekam-android:lint :ekam-hilt:lint :ekam-testing:lint \
+            :feature:adrs:lint :feature:roastops:lint :feature:lab:lint \
+            :feature:inspector:lint :app:lint
       - name: Verify Ekam 1.0 BOM, catalog, and Hilt publication metadata
         run: |
           gradle --no-daemon --stacktrace -Pekam.publish.version=1.0.0 \
