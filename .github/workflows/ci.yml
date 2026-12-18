@@ -125,7 +125,8 @@ jobs:
             :ekam-core:publishToMavenLocal :ekam-bom:publishToMavenLocal \
             :ekam-ai-api:publishToMavenLocal :ekam-flow-model:publishToMavenLocal \
             :ekam-tooling:publishToMavenLocal :ekam-platform:publishToMavenLocal \
-            :ekam-android:publishToMavenLocal
+            :ekam-android:publishToMavenLocal :ekam-hilt:publishToMavenLocal \
+            :ekam-testing:publishToMavenLocal
       - name: Compile independent JVM consumer
         shell: bash
         run: |
@@ -153,7 +154,7 @@ jobs:
         run: |
           set -euo pipefail
           gradle --no-daemon --stacktrace -p verification/android-consumer-smoke \
-            :app:compileDebugKotlin :app:lintDebug
+            :app:compileDebugKotlin :app:lintDebug :app:assembleRelease :app:testDebugUnitTest
           report=verification/android-consumer-smoke/app/build/reports/lint-results-debug.xml
           test -f "$report"
           grep -q 'EkamStoreCreatedInComposable' "$report"
