@@ -5,6 +5,10 @@ plugins {
   `maven-publish`
 }
 
+dependencyLocking {
+  lockAllConfigurations()
+}
+
 group = "com.ekam.mvi.buildlogic"
 version = providers.environmentVariable("EKAM_PUBLISH_VERSION").orElse(libs.versions.ekam).get()
 

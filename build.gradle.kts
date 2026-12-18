@@ -53,6 +53,9 @@ tasks.register("verifyStudioOptionalDependencies") {
 // Robolectric uses JDK internals for Android runtime emulation on Java 21.
 // Keep the required module access scoped to test JVMs only.
 allprojects {
+  dependencyLocking {
+    lockAllConfigurations()
+  }
   tasks.withType<Test>().configureEach {
     jvmArgs(
       "--add-exports=java.base/jdk.internal.access=ALL-UNNAMED",
