@@ -9,7 +9,7 @@ android {
 }
 
 dependencies {
-  // The published lint.jar must be the custom checks artifact only; do not package\n  // transitive runtime jars from the lint project into lintPublish.\n  add("lintPublish", projects.ekamLint) { isTransitive = false }
+  // The published lint.jar must be the custom checks artifact only; do not package\n  // transitive runtime jars from the lint project into lintPublish.\n  add("lintPublish", projects.ekamLint)
   api(projects.ekamCore)
   api(projects.ekamPlatform)
   api(libs.androidx.lifecycle.runtime.compose)
