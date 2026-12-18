@@ -12,6 +12,7 @@ import com.android.tools.lint.detector.api.SourceCodeScanner
 import org.jetbrains.uast.UCallExpression
 import org.jetbrains.uast.UElement
 import org.jetbrains.uast.UMethod
+import org.jetbrains.uast.ULambdaExpression
 
 /**
  * Prevents constructing lifecycle-bound stores inside composable functions.
@@ -35,12 +36,17 @@ class EkamStoreComposableDetector : Detector(), SourceCodeScanner {
         if (!ownerName.startsWith("com.ekam.mvi.core.")) return
 
         val isInsideComposable = generateSequence(node.uastParent) { it.uastParent }
-          .filterIsInstance<UMethod>()
-          .any { method ->
-            method.uAnnotations.any { annotation ->
-              annotation.qualifiedName == COMPOSABLE_ANNOTATION
+          .firstOrNull { it is ULambdaExpression || it is UMethod }
+          ?.let { scope ->
+            when (scope) {
+              is ULambdaExpression -> scope.functionalInterfaceType
+                ?.annotations
+                ?.any { it.qualifiedName == COMPOSABLE_ANNOTATION } == true
+              is UMethod -> scope.uAnnotations
+                .any { it.qualifiedName == COMPOSABLE_ANNOTATION }
+              else -> false
             }
-          }
+          } == true
 
         if (isInsideComposable) {
           context.report(

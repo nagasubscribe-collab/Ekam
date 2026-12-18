@@ -232,7 +232,13 @@ internal class StudioSession {
   @Volatile private var socket: Socket? = null
   @Volatile private var readerThread: Thread? = null
 
-  private fun updateUi(block: () -> Unit) { SwingUtilities.invokeLater(block) }
+  private fun updateUi(expectedGeneration: Long, block: () -> Unit) {
+    SwingUtilities.invokeLater {
+      // A queued EDT callback may run after disconnect() or a newer connect() call.
+      // Recheck at execution time, not only before enqueueing it.
+      if (generation.get() == expectedGeneration) block()
+    }
+  }
 
   fun connect(port: Int) {
     if (port !in 1..65535) {
@@ -250,7 +256,7 @@ internal class StudioSession {
     val thread = Thread({
       var retries = 0
       while (generation.get() == connectionGeneration && retries <= StudioReconnectPolicy.MAX_RETRIES) {
-        updateUi {
+        updateUi(connectionGeneration) {
           isConnecting = true
           status = if (retries == 0) "Connecting to 127.0.0.1:$port…" else "Reconnecting ($retries/${StudioReconnectPolicy.MAX_RETRIES})…"
         }
@@ -259,7 +265,7 @@ internal class StudioSession {
         try {
           connection.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 2_000)
           if (generation.get() != connectionGeneration) break
-          updateUi {
+          updateUi(connectionGeneration) {
             isConnected = true
             isConnecting = false
             retryCount = retries
@@ -270,7 +276,7 @@ internal class StudioSession {
             while (generation.get() == connectionGeneration) {
               val line = reader.readLine() ?: throw IOException("Runtime closed the event stream")
               val isSnapshot = StudioEventProjection.frameType(line) == "snapshot"
-              updateUi {
+              updateUi(connectionGeneration) {
                 if (!isSnapshot) {
                   events.add(0, line)
                   if (events.size > 500) events.removeAt(events.lastIndex)
@@ -282,17 +288,17 @@ internal class StudioSession {
           break
         } catch (failure: Exception) {
           if (generation.get() != connectionGeneration) break
-          updateUi {
+          updateUi(connectionGeneration) {
             isConnected = false
             isConnecting = false
             lastError = failure.message ?: failure::class.simpleName ?: "Unknown connection failure"
           }
           if (retries >= StudioReconnectPolicy.MAX_RETRIES) {
-            updateUi { status = "Connection failed after ${retries + 1} attempts" }
+            updateUi(connectionGeneration) { status = "Connection failed after ${retries + 1} attempts" }
             break
           }
           retries++
-          updateUi {
+          updateUi(connectionGeneration) {
             retryCount = retries
             status = "Connection interrupted; retrying ($retries/${StudioReconnectPolicy.MAX_RETRIES})"
           }
@@ -305,11 +311,11 @@ internal class StudioSession {
         } finally {
           runCatching { connection.close() }
           if (socket === connection) socket = null
-          if (generation.get() == connectionGeneration) updateUi { isConnected = false }
+          if (generation.get() == connectionGeneration) updateUi(connectionGeneration) { isConnected = false }
         }
       }
       if (generation.get() == connectionGeneration) {
-        updateUi {
+        updateUi(connectionGeneration) {
           isConnecting = false
           if (status.startsWith("Connected")) status = "Stream ended"
         }
