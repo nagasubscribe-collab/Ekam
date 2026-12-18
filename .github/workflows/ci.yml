@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
@@ -37,43 +37,11 @@ jobs:
             :ekam-core:test :ekam-flow-model:test :ekam-ai-api:test \
             :ekam-tooling:test :ekam-lint:test :studio:desktop:test \
             :verification:docs-snippets:compileKotlin
-      - name: Generate and check Kotlin ABI baselines
-        shell: bash
+      - name: Verify checked-in Kotlin ABI baselines
         run: |
-          set -euo pipefail
-          modules=(ekam-core ekam-tooling ekam-ai-api ekam-flow-model)
-          missing=false
-          for module in "${modules[@]}"; do
-            if [[ ! -s "$module/api/$module.api" ]]; then missing=true; fi
-          done
-          if [[ "$missing" == "true" ]]; then
-            # Bootstrap the release branch's checked-in ABI snapshots exactly once.
-            # Other branches must supply reviewed baselines rather than auto-writing them.
-            if [[ "${GITHUB_HEAD_REF:-}" != "feat/ekam-2.0" || "${GITHUB_REPOSITORY}" != "nagasubscribe-collab/Ekam" ]]; then
-              echo "::error::Missing checked-in Kotlin ABI baseline. Generate and review it before merging."
-              exit 1
-            fi
-            tasks=()
-            for module in "${modules[@]}"; do tasks+=(":$module:updateKotlinAbi"); done
-            gradle --no-daemon --stacktrace "${tasks[@]}"
-            for module in "${modules[@]}"; do
-              test -s "$module/api/$module.api"
-            done
-            # Pull-request workflows check out GitHub's synthetic merge ref by default.
-            # Switch to the PR head branch before committing the generated snapshots.
-            git fetch origin "${GITHUB_HEAD_REF}"
-            git checkout -B "${GITHUB_HEAD_REF}" "origin/${GITHUB_HEAD_REF}"
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add ekam-core/api/ekam-core.api ekam-tooling/api/ekam-tooling.api ekam-ai-api/api/ekam-ai-api.api ekam-flow-model/api/ekam-flow-model.api
-            git commit -m "Add reviewed Kotlin ABI baselines"
-            git push origin "HEAD:refs/heads/${GITHUB_HEAD_REF}"
-            echo "::notice::Generated and committed the first ABI baselines to the PR head. The next CI run will enforce them."
-          else
-            tasks=()
-            for module in "${modules[@]}"; do tasks+=(":$module:checkKotlinAbi"); done
-            gradle --no-daemon --stacktrace "${tasks[@]}"
-          fi
+          gradle --no-daemon --stacktrace \
+            :ekam-core:checkKotlinAbi :ekam-tooling:checkKotlinAbi \
+            :ekam-ai-api:checkKotlinAbi :ekam-flow-model:checkKotlinAbi
       - name: Upload Kotlin ABI baselines
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -291,14 +259,13 @@ jobs:
       - name: Measure actor throughput and observer overhead
         run: gradle --no-daemon --stacktrace :verification:performance:run
 
-  dependency-integrity-bootstrap:
+  dependency-integrity:
     name: Dependency locks and verification metadata
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feat/ekam-2.0'
     needs: [core, showcase, sample, architecture, performance]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
@@ -313,7 +280,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947
         with:
           gradle-version: '9.3.1'
-      - name: Generate dependency locks and checksum verification metadata once
+      - name: Verify checked-in dependency locks and checksum metadata
         shell: bash
         run: |
           set -euo pipefail
@@ -334,7 +301,7 @@ jobs:
             echo "Dependency locks and publication checksums are already checked in; normal CI resolves against them."
             exit 0
           fi
-          gradle --no-daemon --no-configuration-cache --stacktrace --write-locks --write-verification-metadata sha256 \
+          gradle --no-daemon --no-configuration-cache --stacktrace --dependency-verification=strict \
             :ekam-core:test :ekam-flow-model:test :ekam-ai-api:test :ekam-tooling:test \
             :ekam-lint:test :studio:desktop:test :verification:docs-snippets:compileKotlin \
             :ekam-platform:testDebugUnitTest :ekam-hilt:testDebugUnitTest \
@@ -348,31 +315,15 @@ jobs:
             :ekam-ai-api:publishToMavenLocal :ekam-flow-model:publishToMavenLocal \
             :ekam-tooling:publishToMavenLocal :ekam-platform:publishToMavenLocal \
             :ekam-android:publishToMavenLocal
-          gradle --no-daemon --no-configuration-cache --stacktrace -p build-logic --write-locks --write-verification-metadata sha256 :convention:build
-          gradle --no-daemon --no-configuration-cache --stacktrace -p samples/todo-app --write-locks --write-verification-metadata sha256 \
+          gradle --no-daemon --no-configuration-cache --stacktrace --dependency-verification=strict -p build-logic :convention:build
+          gradle --no-daemon --no-configuration-cache --stacktrace --dependency-verification=strict -p samples/todo-app \
             :app:testDebugUnitTest :app:assembleDebug
-          git fetch origin "${GITHUB_HEAD_REF}"
-          git checkout -B "${GITHUB_HEAD_REF}" "origin/${GITHUB_HEAD_REF}"
-          while IFS= read -r -d '' file; do git add "$file"; done < <(
-            find . -type f \( -name gradle.lockfile -o -name verification-metadata.xml \) \
-              -not -path './.git/*' -print0
-          )
-          for file in "${required[@]}"; do
-            test -s "$file" || { echo "::error::Expected dependency metadata was not generated: $file"; exit 1; }
-          done
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git diff --cached --quiet; then
-            echo "No dependency metadata changes to commit."
-          else
-            git commit -m "Lock release dependency graph and verify checksums"
-            git push origin "HEAD:refs/heads/${GITHUB_HEAD_REF}"
-          fi
+          echo "All dependency lockfiles and verification metadata were consumed without modifying the PR branch."
 
   ci-summary:
     name: CI summary (required)
     if: always()
-    needs: [core, platform, showcase, sample, architecture, performance, dependency-integrity-bootstrap]
+    needs: [core, platform, showcase, sample, architecture, performance, dependency-integrity]
     runs-on: ubuntu-latest
     steps:
       - name: Require all required validation jobs
