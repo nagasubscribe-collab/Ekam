@@ -38,8 +38,6 @@ jobs:
             :ekam-tooling:test :ekam-lint:test :studio:desktop:test
       - name: Generate and check Kotlin ABI baselines
         shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           modules=(ekam-core ekam-tooling ekam-ai-api ekam-flow-model)
@@ -60,12 +58,16 @@ jobs:
             for module in "${modules[@]}"; do
               test -s "$module/api/$module.api"
             done
+            # Pull-request workflows check out GitHub's synthetic merge ref by default.
+            # Switch to the PR head branch before committing the generated snapshots.
+            git fetch origin "${GITHUB_HEAD_REF}"
+            git checkout -B "${GITHUB_HEAD_REF}" "origin/${GITHUB_HEAD_REF}"
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add ekam-core/api/ekam-core.api ekam-tooling/api/ekam-tooling.api ekam-ai-api/api/ekam-ai-api.api ekam-flow-model/api/ekam-flow-model.api
             git commit -m "Add reviewed Kotlin ABI baselines"
-            git push origin "HEAD:refs/heads/feat/ekam-2.0"
-            echo "::notice::Generated and committed the first ABI baselines to feat/ekam-2.0. The next CI run will enforce them."
+            git push origin "HEAD:refs/heads/${GITHUB_HEAD_REF}"
+            echo "::notice::Generated and committed the first ABI baselines to the PR head. The next CI run will enforce them."
           else
             tasks=()
             for module in "${modules[@]}"; do tasks+=(":$module:checkKotlinAbi"); done
