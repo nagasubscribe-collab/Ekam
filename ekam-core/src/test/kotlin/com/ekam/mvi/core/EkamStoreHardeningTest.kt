@@ -448,6 +448,7 @@ class EkamStoreHardeningTest {
       scope = this,
       runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
     ) {
+      on<Intent.Increment> { reduce { copy(count = count + 1) } }
       on<Intent.StartFailureThenSuccess> {
         runAsync(
           key = "serial-errors",

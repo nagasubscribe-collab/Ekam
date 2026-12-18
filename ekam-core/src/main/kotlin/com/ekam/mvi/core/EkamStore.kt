@@ -13,6 +13,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -118,6 +119,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   private val sequentialWorkers = ConcurrentHashMap<String, Job>()
   private val taskIdSequence = AtomicLong(0L)
   private val mutableState = MutableStateFlow(initialState)
+  private val stateSubscriptionCount = MutableStateFlow(0)
   private val stateLock = Any()
   private val childConnectionsLock = Any()
   private val childConnectionAttached = AtomicBoolean(false)
@@ -128,8 +130,20 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   internal val lifecycleJob: Job
     get() = storeJob
 
-  /** Current immutable state snapshot. */
-  val state: StateFlow<S> = mutableState.asStateFlow()
+  /**
+   * Current immutable state snapshot. The wrapper tracks active collectors so WhileSubscribed
+   * event sources do not depend on MutableStateFlow's implementation-specific subscription count.
+   */
+  val state: StateFlow<S> = object : StateFlow<S> by mutableState {
+    override suspend fun collect(collector: FlowCollector<S>): Nothing {
+      stateSubscriptionCount.update { it + 1 }
+      try {
+        mutableState.collect(collector)
+      } finally {
+        stateSubscriptionCount.update { (it - 1).coerceAtLeast(0) }
+      }
+    }
+  }
 
   /** Single-consumer one-shot effects. Multiple collectors compete for events. */
   val effects: Flow<E> = effectQueue.receiveAsFlow()
@@ -321,7 +335,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
         SubscriptionMode.AlwaysActive -> scope.launch { collectEventSourceSafely(source) }
         is SubscriptionMode.WhileSubscribed -> scope.launch {
           var sourceJob: Job? = null
-          mutableState.subscriptionCount
+          stateSubscriptionCount
             .map { it > 0 }
             .distinctUntilChanged()
             .collect { hasSubscribers ->
@@ -334,7 +348,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
                 // configuration change). StateFlow subscriptionCount is rechecked after
                 // the grace period so a returning subscriber does not restart the source.
                 delay(mode.stopTimeoutMs)
-                if (mutableState.subscriptionCount.value == 0) {
+                if (stateSubscriptionCount.value == 0) {
                   sourceJob?.cancelAndJoin()
                   sourceJob = null
                 }
