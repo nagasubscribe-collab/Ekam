@@ -5,7 +5,7 @@ import com.ekam.mvi.core.EkamError
 import com.ekam.mvi.core.EkamExperimentalApi
 import com.ekam.mvi.core.EkamResult
 import com.ekam.mvi.core.EkamState
-import com.ekam.mvi.core.TraceEntry
+import com.ekam.mvi.core.TransitionCommittedEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -136,17 +136,12 @@ class EkamPlatformExtendedTest {
     trace.stop()
     trace.stop() // idempotent second stop should not duplicate span
 
-    PerformanceStoreObserver(tracer).onTransition(
-      TraceEntry(
-        index = 0,
+    PerformanceStoreObserver(tracer).onTransitionCommitted(
+      TransitionCommittedEvent(
         storeName = "CartStore",
-        timestampMs = clock.nowEpochMillis(),
-        intentSummary = "AddItem",
-        stateSnapshot = DummyState(),
-        stateSummary = "DummyState(v=0)",
-        diffs = emptyList(),
-        commands = emptyList(),
-        effects = emptyList(),
+        occurredAtEpochMs = clock.nowEpochMillis(),
+        transitionSequence = 1L,
+        intentType = "AddItem",
         reducerDurationMicros = 320L,
       ),
     )
@@ -308,7 +303,7 @@ class EkamPlatformExtendedTest {
         assertEquals("Bug", classified.classification?.topLabel)
       }
     } finally {
-      store.close()
+      store.closeAndJoin()
       assertTrue(stubAi.closed)
       assertNull(store.state.value.errorMessage)
       scope.cancel()

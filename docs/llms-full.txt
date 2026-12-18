@@ -1,594 +1,155 @@
-# Ekam MVI 1.0 — Complete LLM Context Pack (`llms-full.txt`)
+# Ekam MVI 1.0 — Complete LLM Context Pack
 
-> Feed this file to Claude Code, Cursor, Google Antigravity, OpenCode, Windsurf, GitHub Copilot, Gemini, or ChatGPT when building Android apps with **Ekam MVI 1.0** (`com.ekam.mvi`).
-> Everything below reflects the exact compiled Kotlin APIs, packages, concurrency semantics, hardened production behaviors, and testing patterns of Ekam MVI 1.0.
+> **Version boundary:** This context pack describes the unreleased feat/ekam-2.0 source branch. Previously published 1.0.0 prototype artifacts are superseded. Do not use their legacy API snippets as evidence for the new 1.0.0 production API. Compiled declarations at the checked-out commit are authoritative.
 
----
+## 1. Architecture at a glance
 
-## 1. Core Architectural Rules (Follow Strictly)
+Ekam 1.0 uses one progressive authoring model:
+- Public store type: EkamStore<S, I, E> — state, intent, effect; exactly three generic parameters.
+- Factory: effect-enabled `ekamStore<S, I, E>(...)`; effect-free `ekamStore<S, I>(...)` returns `EkamStore<S, I, Nothing>` and requires no public no-effect marker.
+- Synchronous intent handlers: on<Intent> { ... }.
+- State updates: reduce { copy(...) }.
+- One-shot UI events: effect(value).
+- Asynchronous work: runAsync(key, policy, retryPolicy, onFailure) { ... }.
+- Task results return through typed intents using send(resultIntent).
+- There is no public command generic and no consumer-facing Reducer or EffectHandler architecture. Legacy implementation types are internal migration infrastructure.
 
-1. **Golden 3-File Feature Layout**: Every complex feature module (`:feature:<name>`) uses `id("ekam.android.feature")` and contains:
-   - `<Name>Contract.kt`: `State` (`EkamState`), `Intent` (`EkamIntent`), `Command` (`EkamCommand`), `Effect` (`EkamEffect`), optional `StateSaver`, `BooleanFlag`s, `EkamExperiment`s.
-   - `<Name>Store.kt`: Pure synchronous `Reducer`, isolated `EffectHandler`, and `<Name>ViewModel : EkamViewModel`.
-   - `<Name>Screen.kt`: Stateless Jetpack Compose UI using `store.collectState()`, `store.CollectEffects { }`, and `RenderLoadable`.
-2. **Two-Tier Store Selection**:
-   - **Tier 1 (`ekamStore { }`)**: Simple UI filters, toggles, tabs, steppers, or child widgets with no async commands.
-   - **Tier 2 (`EkamStore` / `EkamViewModel`)**: Async networking, search, checkout, pagination, AI streaming, WorkManager sync, or process-death drafts.
-3. **Pure Synchronous Reducer**: NEVER launch coroutines, perform I/O, call `System.currentTimeMillis()`, or mutate external objects inside `Reducer.reduce()`.
-4. **Immutable State**: Every `EkamState` MUST be a Kotlin `data class` with read-only collections (`List`, `Set`, `Map`). Never put `MutableList`/`ArrayList`/`HashMap` in state.
-5. **State vs. One-Shot Effects**:
-   - Persistent UI (spinners, errors, banners, alert dialogs, bottom sheets) → `EkamState`.
-   - One-shot ephemeral UI (snackbars, toasts, navigation, haptics, share sheets) → `EkamEffect` via `Transition.effects`.
-6. **Explicit ConcurrencyPolicy on Every Command**:
-   - `Latest`: search, filters, pull-to-refresh, AI streaming (cancels prior in-flight job on same `concurrencyKey`).
-   - `Drop`: submit/checkout button, pagination load-more (ignores duplicates while `concurrencyKey` is active).
-   - `Sequential`: cart +/- mutations, ordered bookmark/queue writes (strict FIFO per `concurrencyKey`).
-   - `Concurrent`: independent parallel reads or telemetry.
-   - Dynamic per-item `concurrencyKey`s (e.g., `"like_${postId}"`) are safe—`EkamStore` automatically evicts completed keys and idle workers.
-7. **Vendor Independence**: Feature modules MUST depend ONLY on `:ekam-core`, `:ekam-platform`, and `:ekam-android`. Never import Firebase, LaunchDarkly, Statsig, Sentry, OkHttp, or Play Core directly inside `:feature:*`; inject `EkamPlatform` ports.
-8. **Release Performance**: Call `EkamRuntimeConfig.configure(isDebug = BuildConfig.DEBUG)` once in `Application.onCreate()` so release builds have zero Inspector/StrictMode/diff overhead.
-9. **UI Testability**: Assign `Modifier.testTag("snake_case_id")` on all primary buttons, inputs, cards, and navigation elements.
+Keep state immutable. A matched handler creates one serialized transition. Do not perform I/O, suspend, launch coroutines, or access platform services inside an on<Intent> handler.
 
----
+## 2. Minimal store example
 
-## 2. Gradle Dependencies & Artifacts (Published v`1.0.0` on GitHub Packages)
-
-### Repository Setup (`settings.gradle.kts`)
-Requires a GitHub PAT (classic, `read:packages`) in `~/.gradle/gradle.properties` (`gpr.user`, `gpr.key`) or env vars (`GITHUB_ACTOR`, `GITHUB_TOKEN`):
-```kotlin
-dependencyResolutionManagement {
-  repositories {
-    google()
-    mavenCentral()
-    maven {
-      name = "GitHubPackages"
-      url = uri("https://maven.pkg.github.com/nagasubscribe-collab/ekam")
-      credentials {
-        username = providers.gradleProperty("gpr.user")
-          .orElse(providers.environmentVariable("GITHUB_ACTOR")).orNull
-        password = providers.gradleProperty("gpr.key")
-          .orElse(providers.environmentVariable("GITHUB_TOKEN")).orNull
+~~~kotlin
+data class SearchState(val query: String = "", val results: List<String> = emptyList(), val isLoading: Boolean = false) : EkamState
+sealed interface SearchIntent : EkamIntent {
+  data class QueryChanged(val value: String) : SearchIntent
+  data class ResultsLoaded(val items: List<String>) : SearchIntent
+}
+sealed interface SearchEffect : EkamEffect {
+  data class ShowMessage(val value: String) : SearchEffect
+}
+interface SearchRepository { suspend fun search(query: String): List<String> }
+fun createSearchStore(scope: CoroutineScope, repository: SearchRepository, runtime: EkamRuntime = EkamRuntime()): EkamStore<SearchState, SearchIntent, SearchEffect> =
+  ekamStore(name = "SearchStore", initialState = SearchState(), scope = scope, runtime = runtime) {
+    on<SearchIntent.QueryChanged> { intent ->
+      reduce { copy(query = intent.value, isLoading = true) }
+      runAsync(key = "search", policy = ConcurrencyPolicy.Latest) {
+        send(SearchIntent.ResultsLoaded(repository.search(intent.value)))
       }
     }
+    on<SearchIntent.ResultsLoaded> { result -> reduce { copy(results = result.items, isLoading = false) } }
   }
-  // Optional: Version Catalog for single-string upgrades
-  versionCatalogs {
-    create("ekam") {
-      from("com.ekam.mvi:ekam-catalog:1.0.0")
-    }
-  }
-}
-```
+~~~
 
-### Option A — Maven BOM (Any Existing Android Project)
-```kotlin
-dependencies {
-  implementation(platform("com.ekam.mvi:ekam-bom:1.0.0"))
-  implementation("com.ekam.mvi:ekam-core")
-  implementation("com.ekam.mvi:ekam-platform")
-  implementation("com.ekam.mvi:ekam-android")
-  testImplementation("com.ekam.mvi:ekam-testing")
-}
-```
+The handler is synchronous. The task runs after the transition commits and sends a typed result intent back through the actor.
 
-### Option B — Published Version Catalog (`ekam-catalog:1.0.0`)
-```kotlin
-dependencies {
-  implementation(platform(ekam.ekam.bom))
-  implementation(ekam.ekam.core)
-  implementation(ekam.ekam.platform)
-  implementation(ekam.ekam.android)
-  testImplementation(ekam.ekam.testing)
-}
-```
+## 3. Dispatch, state, effects, and events
+- dispatch(intent): Boolean is non-suspending. It returns false if the bounded queue cannot accept the intent or the store is closed.
+- send(intent) suspends until the synchronous transition commits. It fails when the store is closed or the queued transition fails.
+- state is a StateFlow<S>.
+- effects is a bounded single-consumer flow. Multiple collectors compete; they do not receive broadcast copies. Install one lifecycle-aware collector.
+- events is a bounded single-consumer diagnostic stream. Use StoreObserver for independent cross-cutting diagnostics.
+- Effect and event overflow is counted by droppedEffectCount and droppedEventCount.
 
-### Option C — Convention Plugin (Multi-Module Repo with `build-logic`)
-```kotlin
-// feature/orders/build.gradle.kts
-plugins {
-  id("ekam.android.feature")
-}
-android {
-  namespace = "com.myapp.feature.orders"
-}
-```
+Durable UI information (loading state, validation errors, banners, dialogs) belongs in state. Use effects for transient actions such as navigation, snackbars, and haptics.
 
----
-
-## 3. Exact Core API Reference (`package com.ekam.mvi.core`)
-
-### Runtime Config & Marker Interfaces
-```kotlin
-object EkamRuntimeConfig {
-  var enableInspectorByDefault: Boolean // default true; set false in release
-  var enableStrictModeByDefault: Boolean // default true; set false in release
-  fun configure(isDebug: Boolean)
-}
-
-interface EkamState
-interface EkamIntent
-interface EkamEffect
-sealed interface NoCommand : EkamCommand
-sealed interface NoEffect : EkamEffect
-
-enum class ConcurrencyPolicy { Latest, Sequential, Drop, Concurrent }
-
-data class RetryPolicy(
-  val maxAttempts: Int = 3,
-  val initialDelayMs: Long = 200L,
-  val backoffMultiplier: Double = 2.0,
-  val maxDelayMs: Long = 30_000L,
-  val jitterFactor: Double = 0.0, // 0.0..1.0 (use e.g. 0.2 in prod, 0.0 in tests)
-  val shouldRetry: (Throwable) -> Boolean = { (it as? EkamErrorException)?.error?.recoverable ?: true },
+## 4. Runtime and immutable store configuration
+~~~kotlin
+val runtime = EkamRuntime(
+  dispatchers = appDispatchers,
+  clock = appClock,
+  observers = listOf(analyticsObserver, diagnosticsObserver),
+  defaultStoreConfig = EkamStoreConfig(
+    intentBufferCapacity = 256,
+    effectBufferCapacity = 64,
+    taskBufferCapacity = 128,
+    eventBufferCapacity = 256,
+  ),
 )
+~~~
 
-interface EkamCommand {
-  val concurrencyPolicy: ConcurrencyPolicy get() = ConcurrencyPolicy.Concurrent
-  val concurrencyKey: String get() = this::class.java.name
-  val retryPolicy: RetryPolicy? get() = null
-}
-```
+EkamRuntime captures an immutable snapshot of dispatchers, clock, default store configuration, and observers. A store captures its EkamStoreConfig at construction. There is no required mutable process-global configure call. Inspector and strict-mode behavior are optional observers in `:ekam-tooling`. Install them explicitly with `Ekam.configure { installTooling() }`; the builder extension registers an observer through the core hook and does not add a core-to-tooling dependency or mutate global configuration.
 
-### Transitions, Reducers, EffectHandlers & Errors
-```kotlin
-data class Transition<S : EkamState, C : EkamCommand, E : EkamEffect>(
-  val state: S,
-  val commands: List<C> = emptyList(),
-  val effects: List<E> = emptyList(),
+## 5. Task concurrency and retries
+
+runAsync accepts a stable key and one of four policies:
+| Policy | Semantics | Typical use |
+|---|---|---|
+| Latest | Cancel active same-key work and start newest | Search, refresh |
+| Drop | Drop new same-key work while active | Duplicate submit taps |
+| Sequential | Queue same-key work FIFO | Ordered writes |
+| Concurrent | Run independently | Independent reads |
+
+Retry is opt-in with RetryPolicy. Its default predicate retries only EkamErrorException values explicitly marked recoverable. Cancellation is never retried. Use narrow retry predicates and only repeat idempotent work. If external I/O completed but routing the result intent failed, the runtime does not replay the I/O operation.
+
+## 6. Event sources and child stores
+
+Use eventSource for external flows such as connectivity, database observations, or feature flags. SubscriptionMode.AlwaysActive follows store lifetime; WhileSubscribed follows subscriptions to the store's state flow. Event-source retry is separate from task retry.
+
+~~~kotlin
+val connection = parent.connectChildStore(
+  child = childStore,
+  ownership = ChildStoreOwnership.OWNED,
+  mapStateToParentIntent = { childState -> ParentIntent.ChildChanged(childState.value) },
+  mapEffectToParentIntent = { null },
 )
+~~~
 
-fun <S : EkamState, C : EkamCommand, E : EkamEffect> transition(
-  state: S,
-  commands: List<C> = emptyList(),
-  effects: List<E> = emptyList(),
-): Transition<S, C, E>
+- OWNED: closing the connection closes the child.
+- BORROWED: closing the connection detaches the child but leaves it running.
+- A child supports one active parent connection.
+- State and effect mapping are explicit.
+- closeAndJoin() waits for forwarding collectors and owned child shutdown.
 
-fun <S : EkamState, C : EkamCommand, E : EkamEffect> S.withCommand(command: C): Transition<S, C, E>
-fun <S : EkamState, C : EkamCommand, E : EkamEffect> S.withEffect(effect: E): Transition<S, C, E>
-fun <S : EkamState, C : EkamCommand, E : EkamEffect> S.noChange(): Transition<S, C, E>
+Use close() for immediate cancellation. Use closeAndJoin() when deterministic cleanup is required. Store owners—not composable recompositions—control store lifetime.
 
-fun interface Reducer<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEffect> {
-  fun reduce(state: S, intent: I): Transition<S, C, E>
-}
+### Observer delivery and optional tooling
 
-interface EffectHandler<C : EkamCommand, I : EkamIntent> {
-  suspend fun handle(command: C, emit: suspend (I) -> Unit)
-  fun onError(command: C, throwable: Throwable): I? = null
-}
+StoreObserver notifications are delivered in order on a bounded background queue, never on the serialized actor. Slow observers cannot stall state transitions; overflow increments `EkamStore.droppedObserverNotificationCount` and emits `ObserverNotificationDroppedEvent`. Store creation and close registration callbacks are synchronous and should remain fast.
 
-data class EkamError(
-  val code: String,
-  val message: String,
-  val recoverable: Boolean = true,
-  val cause: Throwable? = null,
-)
-class EkamErrorException(val error: EkamError) : RuntimeException(error.message, error.cause)
+`EkamToolingObserver`, `EkamInspectorRegistry`, `TimeTravelController`, `StrictModeValidator`, and the wire protocol live in the optional `:ekam-tooling` module. Core has only observer registration contracts. Install tooling explicitly with `Ekam.configure { installTooling() }`; the builder returns a new immutable runtime and does not mutate global configuration. Time travel changes only the inspector's historical projection, never the live store state.
 
-sealed interface EkamResult<out T> {
-  data class Success<T>(val value: T) : EkamResult<T>
-  data class Failure(val error: EkamError) : EkamResult<Nothing>
-  fun getOrNull(): T?
-  fun errorOrNull(): EkamError?
-  fun getOrThrow(): T
-  fun throwIfRecoverable(): EkamResult<T> // Throws EkamErrorException only if error.recoverable == true (activates RetryPolicy!)
-  fun <R> map(transform: (T) -> R): EkamResult<R>
-}
-```
+## 7. Android, DI, and persistence
+- :ekam-core is platform-neutral.
+- :ekam-platform provides platform ports and adapters.
+- :ekam-android provides Android lifecycle, ViewModel, and SavedState integration.
+- :ekam-hilt is optional Hilt wiring for platform ports, runtime, and observer multibindings.
+- Core defines `StatePersistence<S>` with synchronous restore-before-store-exposure and suspendable persistence after commits. Writes run on the runtime IO dispatcher through a conflated latest-snapshot queue; slow persistence never blocks the transition actor.
+- Android exposes `SavedStateHandle.persist(StateSaver)` in `:ekam-android`; pass the returned `StatePersistence<S>` to `ekamStore`.
+- Manual DI and Koin are also valid. Core has no mandatory DI dependency.
 
-### Primitives (`Loadable`, `PagedState`, `EventSource`, `StateSaver`, `EkamClock`, `EkamDispatchers`)
-```kotlin
-sealed interface Loadable<out T> {
-  data object Idle : Loadable<Nothing>
-  data class Loading<T>(val previous: T? = null) : Loadable<T>
-  data class Success<T>(val data: T) : Loadable<T>
-  data class Failure<T>(val error: EkamError, val previous: T? = null) : Loadable<T>
-  val isLoading: Boolean
-  fun dataOrNull(): T?
-  fun errorOrNull(): EkamError?
-}
-fun <T> Loadable<T>.toLoading(): Loadable.Loading<T>
-fun <T> Loadable<T>.toFailure(error: EkamError): Loadable.Failure<T>
+## 8. Inspector, time travel, and diagnostics
 
-data class PagedState<T>(
-  val items: List<T> = emptyList(),
-  val nextCursor: String? = null,
-  val initialLoad: Loadable<Unit> = Loadable.Idle,
-  val appendLoad: Loadable<Unit> = Loadable.Idle,
-  val endReached: Boolean = false,
-) {
-  val canLoadMore: Boolean
-  fun beginInitial(): PagedState<T>
-  fun onInitialLoaded(newItems: List<T>, cursor: String?): PagedState<T>
-  fun beginAppend(): PagedState<T>
-  fun onAppendLoaded(moreItems: List<T>, cursor: String?): PagedState<T>
-  fun onFailure(error: EkamError, isAppend: Boolean): PagedState<T>
-}
+Install the optional tooling observer with `Ekam.configure { installTooling() }`. `EkamInspectorRegistry` and `TimeTravelController` live in `:ekam-tooling`. Scrubbing changes only `InspectableStoreHandle.observer.displayedState`; the application's live `EkamStore.state` is never rewound and reducers or side effects are never replayed.
 
-sealed interface SubscriptionMode {
-  data object AlwaysActive : SubscriptionMode
-  data class WhileSubscribed(val stopTimeoutMs: Long = 5_000L) : SubscriptionMode
-}
+Pass StoreObserver instances through EkamRuntime. Observer notifications are delivered asynchronously on a bounded background queue; lifecycle registration callbacks remain synchronous. Observer callback exceptions are isolated from the store actor. Cancellation from suspend tasks and event-source collection must still propagate normally.
 
-fun <I : EkamIntent> eventSource(
-  name: String,
-  mode: SubscriptionMode = SubscriptionMode.WhileSubscribed(),
-  onError: ((Throwable) -> I?)? = null,
-  provider: () -> Flow<I>,
-): EventSource<I>
+Treat trace payloads as potentially sensitive. Redact secrets and personal data before external processing. The AI contracts require explicit consent before project source or runtime traces are sent to an external provider.
 
-interface StateSaver<S : EkamState> {
-  fun save(state: S): Map<String, Any?>
-  fun restore(saved: Map<String, Any?>, fallback: S): S
-}
-```
+## 9. Testing guidance
 
-### `EkamStore` & Tier-1 `ekamStore { }`
-- Intents are processed through a **strict FIFO actor channel** (`dispatch(intent)` is non-suspending & allocation-free; `send(intent)` suspends until reduced, persisted, observed, and scheduled).
-- `connectChild(child, mapStateToParentIntent, mapEffectToParentIntent)` composes independent child stores and closes them automatically on parent `close()`.
-- `timeTravelTo(index)` and `resumeLive()` support debug history scrubbing without re-firing commands.
+Use deterministic coroutine test dispatchers and the test scheduler. Cover transition ordering and state atomicity; task policy, retry eligibility, and cancellation; queue overflow and backpressure; event-source failure and recovery; observer exception isolation; parent/child ownership, close races, and cleanup; persistence callbacks and process restoration; Inspector time travel and return to the live head.
 
-```kotlin
-// Tier-1 Lightweight Store Example
-val filterStore = ekamStore<FilterState, FilterIntent, NoEffect>(
-  name = "FilterStore",
-  initialState = FilterState(),
-  scope = viewModelScope,
-) {
-  on<FilterIntent.Select> { intent ->
-    reduce { copy(selected = intent.category) }
-  }
-}
-```
+The canonical consumer examples are the standalone Todo sample and the 1.0 core tests. Compile consumer examples against the exact source revision before documenting an API as supported.
 
----
+## 10. AI-agent rules
+1. Read AGENTS.md, the current ADRs, the acceptance matrix, and exact source declarations.
+2. Do not invent symbols or infer APIs from 1.0 docs.
+3. Use the three-generic store and progressive DSL.
+4. Keep handlers synchronous; use runAsync for I/O and suspension.
+5. Include deterministic tests for behavior changes.
+6. Keep core independent of Android, Compose, DI, Studio, and LLM providers.
+7. Never send source or runtime traces externally without explicit approval and redaction.
+8. Generated artifacts are proposals. Compile, test, review, and obtain explicit approval before applying them.
 
-## 4. Android & Jetpack Compose Bindings (`package com.ekam.mvi.android`)
-
-```kotlin
-abstract class EkamViewModel<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEffect>(
-  storeName: String,
-  defaultInitialState: S,
-  reducer: Reducer<S, I, C, E>,
-  effectHandler: EffectHandler<C, I>,
-  savedStateHandle: SavedStateHandle? = null,
-  stateSaver: StateSaver<S>? = null,
-  dispatchers: EkamDispatchers = DefaultEkamDispatchers,
-  clock: EkamClock = SystemEkamClock,
-  bootstrapCommands: List<C> = emptyList(),
-  eventSources: List<EventSource<I>> = emptyList(),
-  observers: List<StoreObserver> = emptyList(),
-  enableInspector: Boolean = EkamRuntimeConfig.enableInspectorByDefault,
-  enableStrictMode: Boolean = EkamRuntimeConfig.enableStrictModeByDefault,
-) : ViewModel()
-
-// Compose extensions:
-val state by store.collectState() // Lifecycle-aware collectAsStateWithLifecycle()
-store.CollectEffects { effect ->  // repeatOnLifecycle(STARTED) + Dispatchers.Main.immediate + rememberUpdatedState
-  when (effect) { ... }
-}
-RenderLoadable(
-  loadable = state.items,
-  onLoading = { previous -> ... },
-  onFailure = { error, previous -> ... },
-  onSuccess = { data -> ... },
-)
-val platform = LocalEkamPlatform.current
-```
-
----
-
-## 5. Complete Copy-Paste 3-File Feature Template (Tier 2)
-
-### File 1: `OrdersContract.kt`
-```kotlin
-package com.myapp.feature.orders
-
-import com.ekam.mvi.core.*
-import com.ekam.mvi.platform.AnalyticsEvent
-import com.ekam.mvi.platform.TrackableIntent
-
-object OrdersContract {
-  data class Order(val id: String, val title: String, val totalCents: Int)
-
-  data class State(
-    val query: String = "",
-    val orders: Loadable<List<Order>> = Loadable.Idle,
-    val isSubmitting: Boolean = false,
-  ) : EkamState
-
-  sealed interface Intent : EkamIntent {
-    data class QueryChanged(val text: String) : Intent
-    data class SubmitOrder(val itemId: String) : Intent, TrackableIntent {
-      override fun toAnalyticsEvent() = AnalyticsEvent("order_submit_clicked", mapOf("item_id" to itemId))
-    }
-    data class OrdersLoaded(val items: List<Order>) : Intent
-    data class OrdersFailed(val error: EkamError) : Intent
-    data class OrderSubmitted(val orderId: String) : Intent
-    data class SubmitFailed(val error: EkamError) : Intent
-  }
-
-  sealed interface Command : EkamCommand {
-    data class FetchOrders(val query: String) : Command {
-      override val concurrencyKey = "orders_fetch"
-      override val concurrencyPolicy = ConcurrencyPolicy.Latest
-      override val retryPolicy = RetryPolicy(maxAttempts = 3, initialDelayMs = 250L, jitterFactor = 0.2)
-    }
-    data class PostOrder(val itemId: String) : Command {
-      override val concurrencyKey = "orders_submit"
-      override val concurrencyPolicy = ConcurrencyPolicy.Drop
-    }
-  }
-
-  sealed interface Effect : EkamEffect {
-    data class ShowMessage(val message: String) : Effect
-    data class NavigateToReceipt(val orderId: String) : Effect
-  }
-
-  object Saver : StateSaver<State> {
-    override fun save(state: State): Map<String, Any?> = buildMap {
-      if (state.query.isNotEmpty()) put("query", state.query)
-    }
-    override fun restore(saved: Map<String, Any?>, fallback: State): State =
-      fallback.copy(query = saved["query"] as? String ?: "", isSubmitting = false)
-  }
-}
-```
-
-### File 2: `OrdersStore.kt`
-```kotlin
-package com.myapp.feature.orders
-
-import androidx.lifecycle.SavedStateHandle
-import com.ekam.mvi.android.EkamViewModel
-import com.ekam.mvi.core.*
-import com.ekam.mvi.platform.*
-import com.myapp.feature.orders.OrdersContract.*
-
-class OrdersReducer : Reducer<State, Intent, Command, Effect> {
-  override fun reduce(state: State, intent: Intent): Transition<State, Command, Effect> = when (intent) {
-    is Intent.QueryChanged -> state.copy(
-      query = intent.text,
-      orders = state.orders.toLoading(),
-    ).withCommand(Command.FetchOrders(intent.text))
-
-    is Intent.OrdersLoaded -> state.copy(
-      orders = Loadable.Success(intent.items),
-    ).noChange()
-
-    is Intent.OrdersFailed -> state.copy(
-      orders = state.orders.toFailure(intent.error),
-    ).withEffect(Effect.ShowMessage(intent.error.message))
-
-    is Intent.SubmitOrder -> if (state.isSubmitting) {
-      state.noChange()
-    } else {
-      state.copy(isSubmitting = true).withCommand(Command.PostOrder(intent.itemId))
-    }
-
-    is Intent.OrderSubmitted -> transition(
-      state = state.copy(isSubmitting = false),
-      effects = listOf(Effect.NavigateToReceipt(intent.orderId)),
-    )
-
-    is Intent.SubmitFailed -> transition(
-      state = state.copy(isSubmitting = false),
-      effects = listOf(Effect.ShowMessage(intent.error.message)),
-    )
-  }
-}
-
-class OrdersEffectHandler(
-  private val platform: EkamPlatform,
-) : EffectHandler<Command, Intent> {
-  override suspend fun handle(command: Command, emit: suspend (Intent) -> Unit) {
-    when (command) {
-      is Command.FetchOrders -> {
-        val result = platform.httpClient
-          .execute(EkamHttpRequest("https://api.example.com/orders?q=${command.query}"))
-          .throwIfRecoverable() // Retries recoverable 5xx/network errors via Command.retryPolicy!
-        when (result) {
-          is EkamResult.Success -> emit(Intent.OrdersLoaded(emptyList())) // parse result.value.body
-          is EkamResult.Failure -> emit(Intent.OrdersFailed(result.error))
-        }
-      }
-      is Command.PostOrder -> {
-        val result = platform.httpClient.execute(
-          EkamHttpRequest("https://api.example.com/orders", method = EkamHttpMethod.POST, body = """{"itemId":"${command.itemId}"}"""),
-        )
-        when (result) {
-          is EkamResult.Success -> emit(Intent.OrderSubmitted("ord_123"))
-          is EkamResult.Failure -> emit(Intent.SubmitFailed(result.error))
-        }
-      }
-    }
-  }
-
-  override fun onError(command: Command, throwable: Throwable): Intent {
-    val err = (throwable as? EkamErrorException)?.error
-      ?: EkamError("UNEXPECTED", throwable.message ?: "Unknown error", recoverable = true, cause = throwable)
-    return when (command) {
-      is Command.FetchOrders -> Intent.OrdersFailed(err)
-      is Command.PostOrder -> Intent.SubmitFailed(err)
-    }
-  }
-}
-
-class OrdersViewModel(
-  platform: EkamPlatform,
-  savedStateHandle: SavedStateHandle,
-) : EkamViewModel<State, Intent, Command, Effect>(
-  storeName = "OrdersStore",
-  defaultInitialState = State(),
-  reducer = OrdersReducer(),
-  effectHandler = OrdersEffectHandler(platform),
-  savedStateHandle = savedStateHandle,
-  stateSaver = Saver,
-  dispatchers = platform.dispatchers,
-  clock = platform.clock,
-  bootstrapCommands = listOf(Command.FetchOrders("")),
-  observers = platform.defaultObservers(),
-)
-```
-
-### File 3: `OrdersScreen.kt`
-```kotlin
-package com.myapp.feature.orders
-
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
-import com.ekam.mvi.android.CollectEffects
-import com.ekam.mvi.android.RenderLoadable
-import com.ekam.mvi.android.collectState
-import com.ekam.mvi.core.EkamStore
-import com.myapp.feature.orders.OrdersContract.*
-
-@Composable
-fun OrdersScreen(
-  store: EkamStore<State, Intent, Command, Effect>,
-  onNavigateToReceipt: (String) -> Unit,
-) {
-  val state by store.collectState()
-  val snackbarHostState = remember { SnackbarHostState() }
-
-  store.CollectEffects { effect ->
-    when (effect) {
-      is Effect.ShowMessage -> snackbarHostState.showSnackbar(effect.message)
-      is Effect.NavigateToReceipt -> onNavigateToReceipt(effect.orderId)
-    }
-  }
-
-  Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { padding ->
-    Column(Modifier.padding(padding).padding(16.dp)) {
-      OutlinedTextField(
-        value = state.query,
-        onValueChange = { store.dispatch(Intent.QueryChanged(it)) },
-        label = { Text("Search orders") },
-        modifier = Modifier.fillMaxWidth().testTag("orders_search_input"),
-      )
-      Spacer(Modifier.height(12.dp))
-      RenderLoadable(
-        loadable = state.orders,
-        onLoading = { LinearProgressIndicator(Modifier.fillMaxWidth().testTag("orders_loading")) },
-        onFailure = { error, _ -> Text(error.message, modifier = Modifier.testTag("orders_error")) },
-        onSuccess = { list -> Text("Loaded ${list.size} orders", modifier = Modifier.testTag("orders_list")) },
-      )
-    }
-  }
-}
-```
-
----
-
-## 6. All 15 Pluggable Platform Ports (`package com.ekam.mvi.platform`)
-
-Initialize once in `Application.onCreate()` (no `google-services.json` or API keys needed for defaults):
-```kotlin
-EkamRuntimeConfig.configure(isDebug = BuildConfig.DEBUG)
-val platform = EkamPlatform.build(applicationContext) {
-  // Override any subset of the 15 ports below; defaults work out of the box:
-  // httpClient = OkHttpEkamClient(interceptors = listOf(AuthHeaderNetworkInterceptor(sessionProvider!!)))
-  // analytics = MyFirebaseAnalyticsAdapter(...)
-  // crashReporter = MyCrashlyticsAdapter(...)
-  // featureFlags = MyLaunchDarklyAdapter(...)
-  // experiments = MyStatsigAdapter(...)
-  // sessionProvider = MyOAuthSessionProvider(...) // Override refreshAccessToken() for automatic single-flight 401 refresh!
-  // workScheduler = WorkManagerEkamScheduler(applicationContext) // Supports EkamWorkRequest(requiresNetwork = true)
-  // navigator = ComposeEkamNavigator(navController)
-}
-```
-
-| # | Port | Default | Production Swap Examples |
-| :-: | :--- | :--- | :--- |
-| 1 | `EkamAnalytics` | `DefaultEkamAnalytics` + `AnalyticsStoreObserver` | Firebase Analytics, Amplitude, Mixpanel |
-| 2 | `EkamCrashReporter` | `DefaultCrashReporter` + `CrashBreadcrumbObserver` | Crashlytics, Sentry, Bugsnag |
-| 3 | `EkamLogger` | `DefaultEkamLogger` (Logcat + `LogSink`) | Timber, Datadog Logs |
-| 4 | `EkamPerformanceTracer` | `AndroidPerfettoTracer` + `PerformanceStoreObserver` | Firebase Perf, Sentry Perf |
-| 5 | `EkamSessionProvider` | `DefaultSessionProvider` (supports `refreshAccessToken`) | Firebase Auth, Credential Manager, AppAuth |
-| 6 | `EkamHttpClient` | `LocalDemoEkamHttpClient` → `OkHttpEkamClient` | `OkHttpEkamClient`, Retrofit, Ktor |
-| 7 | `EkamKeyValueStore` | `DataStoreKeyValueStore` (Jetpack DataStore) | EncryptedSharedPreferences, MMKV |
-| 8 | `EkamFeatureFlags` | `DefaultFeatureFlags` (typed `BooleanFlag` + QA overrides) | Firebase Remote Config, LaunchDarkly |
-| 9 | `EkamExperiments` | `DefaultEkamExperiments` (FNV-1a sticky + exposure dedup) | Statsig, Optimizely, GrowthBook |
-| 10 | `EkamConnectivity` | `AndroidConnectivityMonitor` (`ConnectivityManager`) | Custom NetworkMonitor |
-| 11 | `EkamNavigator` | `NoOpEkamNavigator` / `ComposeEkamNavigator` | Navigation Compose, Navigation 3, Circuit |
-| 12 | `EkamAppUpdater` | `DefaultSimulatedAppUpdater` + `createAppUpdateChildStore` | Play Core `AppUpdateManager` |
-| 13 | `EkamAppReviewer` | `DefaultThrottledAppReviewer` (DataStore cooldowns) | Play Core `ReviewManager` |
-| 14 | `EkamWorkScheduler` | `WorkManagerEkamScheduler` (real `WorkInfo` Flow + constraints) | Custom Sync Worker |
-| 15 | `EkamOnDeviceAi` | `HybridOnDeviceAi` (ML Kit Gemini Nano AICore + `LocalOnDeviceNlpAi`) | MediaPipe LLM, LiteRT |
-
----
-
-## 7. Dependency Injection Patterns (Hilt, Koin, Manual DI)
-
-- **Hilt**: Provide `@Singleton EkamPlatform` in an `@InstallIn(SingletonComponent::class)` module; annotate ViewModels with `@HiltViewModel class OrdersViewModel @Inject constructor(platform: EkamPlatform, savedStateHandle: SavedStateHandle) : EkamViewModel(...)`.
-- **Koin**: `single<EkamPlatform> { EkamPlatform.build(androidContext()) { ... } }` and `viewModel { (handle: SavedStateHandle) -> OrdersViewModel(get(), handle) }`.
-- **Manual DI**: Hold `lateinit var ekamPlatform: EkamPlatform` on `Application`, provide via `CompositionLocalProvider(LocalEkamPlatform provides ekamPlatform)`, and construct `EkamViewModel` with `viewModelFactory { initializer { OrdersViewModel(platform, createSavedStateHandle()) } }`.
-
----
-
-## 8. 3-Layer Testing Templates (`package com.ekam.mvi.testing`)
-
-### Layer 1 — Pure JVM Virtual-Time Store Test (~5 ms)
-```kotlin
-@OptIn(ExperimentalCoroutinesApi::class)
-@Test
-fun `rapid search cancels stale request and emits latest results`() = runTest {
-  val dispatcher = StandardTestDispatcher(testScheduler)
-  val clock = TestClock()
-  val platform = FakeEkamPlatform.create(clock = clock, dispatchers = TestEkamDispatchers(dispatcher))
-  val store = EkamStore(
-    name = "OrdersTest",
-    initialState = OrdersContract.State(),
-    reducer = OrdersReducer(),
-    effectHandler = OrdersEffectHandler(platform),
-    parentScope = this,
-    dispatchers = platform.dispatchers,
-    clock = clock,
-  )
-
-  store.test(this) {
-    send(OrdersContract.Intent.QueryChanged("eth"))
-    advanceTimeBy(50)
-    send(OrdersContract.Intent.QueryChanged("ethiopia"))
-    advanceUntilIdle()
-
-    assertState { it.query == "ethiopia" }
-    assertNoEffects()
-  }
-}
-```
-
-### Layer 2 — BDD Compose UI Test on Robolectric (No Emulator Needed)
-```kotlin
-class OrdersRobot(rule: ComposeContentTestRule) : EkamComposeRobot<OrdersRobot>(rule) {
-  override val self: OrdersRobot = this
-  fun searchFor(query: String) = typeText("orders_search_input", query)
-  fun verifyListVisible() = assertTagVisible("orders_list")
-}
-
-@Test
-fun `user searches orders and sees filtered results`() {
-  OrdersRobot(composeRule)
-    .given("Orders screen is open") { verifyListVisible() }
-    .whenUser("User types a query") { searchFor("ethiopia") }
-    .thenVerify("Results list remains visible") { verifyListVisible() }
-}
-```
-
----
-
-## 9. Top 10 Anti-Patterns (NEVER Do These)
-
-1. **NEVER** launch coroutines, call `delay()`, perform HTTP/DB I/O, or read `System.currentTimeMillis()` inside `Reducer.reduce()`.
-2. **NEVER** store `MutableList`, `ArrayList`, `HashMap`, or `var` fields inside an `EkamState` class.
-3. **NEVER** model snackbars, toasts, or navigation as `Boolean` flags in `EkamState` (use `EkamEffect`).
-4. **NEVER** omit explicit `concurrencyKey` and `concurrencyPolicy` on commands that perform search, submit, pagination, or mutations.
-5. **NEVER** import Firebase, LaunchDarkly, Statsig, Sentry, OkHttp, or Play Core inside `:feature:*` modules—use `EkamPlatform` ports.
-6. **NEVER** save large lists or images in `StateSaver` (only compact primitive drafts to stay well under Android's 1 MB Binder limit).
-7. **NEVER** forget to reset transient flags (`isLoading = false`, `isSubmitting = false`) inside `StateSaver.restore()`.
-8. **NEVER** collect `store.effects` with a raw `LaunchedEffect` without `repeatOnLifecycle(STARTED)`—always use `store.CollectEffects { }`.
-9. **NEVER** ship a release APK without calling `EkamRuntimeConfig.configure(isDebug = BuildConfig.DEBUG)` in `Application.onCreate()`.
-10. **NEVER** use `Thread.sleep()` or real wall clocks in unit tests—always inject `TestClock` and `TestEkamDispatchers` via `store.test(this)`.
+## Primary references
+- [Ekam 1.0 guide](ekam-1.0.md)
+- [Core concepts](core-concepts.md)
+- [Production acceptance matrix](architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md)
+- [Tutorial 1](tutorials/01-first-feature.md)
+- [Tutorial 2](tutorials/02-concurrency-and-flows.md)
+- [Tutorial 3](tutorials/03-process-death-and-debugging.md)
+- [Tutorial 4](tutorials/04-testing-pyramid.md)
+- [Tutorial 5](tutorials/05-customizing-platform-ports.md)
+- [Tutorial 6](tutorials/06-gradle-bom-and-publishing.md)
+- [Tutorial 7](tutorials/07-dependency-injection.md)
+- [AI skills](ai/EKAM_1_0_AI_SKILLS.md)

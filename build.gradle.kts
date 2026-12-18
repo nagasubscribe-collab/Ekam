@@ -1,4 +1,5 @@
 import org.gradle.api.artifacts.ProjectDependency
+import org.gradle.api.tasks.testing.Test
 
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
 plugins {
@@ -17,20 +18,26 @@ tasks.register("verifyStudioOptionalDependencies") {
   group = "verification"
   description = "Verifies standard consumer project dependency graphs do not pull in Studio tooling runtime or desktop UI."
   doLast {
-    val forbiddenProjects = setOf(":ekam-inspector-runtime", ":studio:desktop")
+    val forbiddenProjects = setOf(":ekam-tooling", ":studio:desktop")
     val consumers = listOf(
       ":ekam-core",
       ":ekam-platform",
       ":ekam-android",
+      ":ekam-hilt",
       ":ekam-testing",
       ":feature:lab",
       ":feature:adrs",
+      ":feature:roastops",
     )
     fun collectProjectDependencies(path: String, visited: MutableSet<String>) {
       if (!visited.add(path)) return
       project(path).configurations.forEach { configuration ->
-        configuration.dependencies.withType(ProjectDependency::class.java).forEach { dependency ->
-          collectProjectDependencies(dependency.path, visited)
+        // Test fixtures may depend on optional tooling to exercise integration contracts;
+        // only production configurations define the consumer dependency boundary.
+        if (!configuration.name.contains("test", ignoreCase = true)) {
+          configuration.dependencies.withType(ProjectDependency::class.java).forEach { dependency ->
+            collectProjectDependencies(dependency.path, visited)
+          }
         }
       }
     }
@@ -43,5 +50,21 @@ tasks.register("verifyStudioOptionalDependencies") {
       }
     }
     logger.lifecycle("Studio optional dependency boundary verified for ${consumers.joinToString()}")
+  }
+}
+// Robolectric uses JDK internals for Android runtime emulation on Java 21.
+// Keep the required module access scoped to test JVMs only.
+allprojects {
+  dependencyLocking {
+    lockAllConfigurations()
+  }
+  tasks.withType<Test>().configureEach {
+    jvmArgs(
+      "--add-exports=java.base/jdk.internal.access=ALL-UNNAMED",
+      "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
+    )
+    // Robolectric fetches Android SDK jars itself; avoid repo1.maven.org throttling in CI.
+    systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
+    systemProperty("robolectric.dependency.repo.id", "gcsMavenCentralMirror")
   }
 }

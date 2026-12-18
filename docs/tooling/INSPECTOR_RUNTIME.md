@@ -1,6 +1,6 @@
 # Inspector Runtime
 
-The `:ekam-inspector-runtime` module provides bounded, opt-in tooling primitives for the in-app inspector and local Studio integration.
+The Inspector runtime is provided by the opt-in `:ekam-tooling` module. It contains bounded tooling primitives for the in-app inspector and local Studio integration; it is not a separate Gradle publication.
 
 ## Event infrastructure
 

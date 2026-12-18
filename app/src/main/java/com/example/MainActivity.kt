@@ -8,7 +8,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import com.ekam.mvi.core.EkamRuntimeConfig
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -81,7 +80,8 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import com.ekam.mvi.android.LocalEkamPlatform
 import com.ekam.mvi.android.SavedStateHandleBridge
 import com.ekam.mvi.core.EkamExperimentalApi
-import com.ekam.mvi.core.EkamInspectorRegistry
+import com.ekam.mvi.inspector.EkamInspectorRegistry
+import com.ekam.mvi.inspector.EkamToolingRuntime
 import com.ekam.mvi.feature.adrs.AdrHubFeatureRoot
 import com.ekam.mvi.feature.inspector.InspectorFeatureRoot
 import com.ekam.mvi.feature.lab.LabFeatureRoot
@@ -105,6 +105,9 @@ import kotlinx.coroutines.launch
  * @property selectedIcon Filled Material icon rendered when this destination is active.
  * @property unselectedIcon Outlined Material icon rendered when this destination is inactive.
  */
+private const val MAX_EXPORTED_TRACE_ENTRIES = 5
+private const val TRACE_PILL_CORNER_RADIUS_PERCENT = 50
+
 enum class EkamDestination(
   val routeId: String,
   val label: String,
@@ -128,6 +131,7 @@ enum class EkamDestination(
  * @param application Host [Application] supplying the application context for [EkamPlatform.default].
  * @param savedStateHandle Process-death state handle bridged with [RoastOpsStateSaver].
  */
+@OptIn(EkamExperimentalApi::class)
 class EkamHostViewModel(
   application: Application,
   savedStateHandle: SavedStateHandle,
@@ -135,6 +139,7 @@ class EkamHostViewModel(
 
   /** Shared 15-port [EkamPlatform] service container injected across all showcase screens. */
   val platform: EkamPlatform = EkamPlatform.default(application.applicationContext)
+  private val toolingObservers = listOf(EkamToolingRuntime.observer)
 
   private val restoredRoastOpsState: RoastOpsContract.State =
     SavedStateHandleBridge.restore(
@@ -147,11 +152,13 @@ class EkamHostViewModel(
     platform = platform,
     scope = viewModelScope,
     initialState = restoredRoastOpsState,
+    observers = toolingObservers,
   )
 
   val labHolder: LabStoreHolder = LabStoreHolder(
     platform = platform,
     scope = viewModelScope,
+    observers = toolingObservers,
   )
 
   init {
@@ -196,7 +203,6 @@ class MainActivity : ComponentActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    EkamRuntimeConfig.configure(BuildConfig.DEBUG)
     enableEdgeToEdge(
       statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
       navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -228,7 +234,7 @@ class MainActivity : ComponentActivity() {
 
       EkamMviTheme(darkTheme = darkTheme) {
         CompositionLocalProvider(LocalEkamPlatform provides hostViewModel.platform) {
-          EkamShowcaseAppShell(
+          ekamShowcaseAppShell(
             hostViewModel = hostViewModel,
             roastOpsAssets = roastOpsAssets,
             darkTheme = darkTheme,
@@ -255,7 +261,12 @@ class MainActivity : ComponentActivity() {
  */
 @OptIn(ExperimentalMaterial3Api::class, EkamExperimentalApi::class)
 @Composable
-fun EkamShowcaseAppShell(
+@Suppress(
+  "FunctionNaming",
+  "CyclomaticComplexMethod",
+  "LongMethod",
+) // Compose naming and cohesive adaptive shell layout.
+fun ekamShowcaseAppShell(
   hostViewModel: EkamHostViewModel,
   roastOpsAssets: RoastOpsAssets,
   darkTheme: Boolean,
@@ -394,6 +405,11 @@ fun EkamShowcaseAppShell(
             EkamDestination.Lab -> LabFeatureRoot(
               holder = hostViewModel.labHolder,
               snackbarHostState = snackbarHostState,
+              traceProvider = {
+                EkamInspectorRegistry.stores.value.values.firstOrNull()
+                  ?.observer
+                  ?.exportTraceJson(MAX_EXPORTED_TRACE_ENTRIES)
+              },
             )
 
             EkamDestination.Inspector -> InspectorFeatureRoot(
@@ -409,7 +425,7 @@ fun EkamShowcaseAppShell(
           if (currentDestination == EkamDestination.RoastOps || currentDestination == EkamDestination.Lab) {
             Surface(
               onClick = { showQuickInspectorSheet = true },
-              shape = RoundedCornerShape(50),
+              shape = RoundedCornerShape(TRACE_PILL_CORNER_RADIUS_PERCENT),
               color = MaterialTheme.colorScheme.surfaceContainerHigh,
               border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.6f)),
               shadowElevation = 6.dp,

@@ -1,117 +1,109 @@
-# Tutorial 3: Process Death, StrictMode & Time-Travel Debugging
+# Tutorial 3: Process Death, Strict Mode, and Time-Travel Debugging
 
-Production Android apps don't just fail on unit tests — they get killed in the background by the OS, suffer subtle mutable-list bugs, and produce hard-to-repro QA reports. Ekam gives you built-in tools for all three.
+Production Android apps must recover compact user data after process death, protect state immutability, and make difficult runtime behavior observable. Ekam 1.0 provides explicit tools for these jobs.
 
----
+## 1. Process-death resilience
 
-## 1. Process-Death Resilience (`StateSaver` + `SavedStateHandle`)
+Do not serialize an entire screen snapshot or a large catalog into Android saved state. Persist only compact, durable user choices and drafts; reconstruct transient presentation state when the feature starts.
 
-Never dump an entire screen state (like a 500-item catalog list) into a `Parcelable` — Android's Binder IPC limit (~1 MB) will crash with `TransactionTooLargeException`.
-
-Instead, implement Ekam's explicit, R8-safe `StateSaver<S>` to save only **compact user intent/draft state** while letting transient flags (`isLoading`) reset cleanly:
+Implement the platform-neutral `StateSaver<S>`:
 
 ```kotlin
-object CheckoutStateSaver : StateSaver<CheckoutContract.State> {
+object CheckoutStateSaver : StateSaver<CheckoutState> {
   override val schemaVersion = 2
 
-  // Version 1 stored the note under "delivery_message".
-  override fun migrate(fromVersion: Int, saved: Map<String, Any?>): Map<String, Any?>? =
-    when (fromVersion) {
-      1 -> saved + ("deliveryNote" to saved["delivery_message"])
-      2 -> saved
-      else -> null
-    }
+  override fun migrate(
+    fromVersion: Int,
+    saved: Map<String, Any?>,
+  ): Map<String, Any?>? = when (fromVersion) {
+    1 -> saved + ("deliveryNote" to saved["delivery_message"])
+    2 -> saved
+    else -> null
+  }
 
-  override fun save(state: CheckoutContract.State): Map<String, Any?> = mapOf(
+  override fun save(state: CheckoutState): Map<String, Any?> = mapOf(
     "promoCode" to state.promoCode,
     "deliveryNote" to state.deliveryNote,
-    "selectedTipPercent" to state.selectedTipPercent,
   )
 
   override fun restore(
     saved: Map<String, Any?>,
-    fallback: CheckoutContract.State,
-  ): CheckoutContract.State = fallback.copy(
+    fallback: CheckoutState,
+  ): CheckoutState = fallback.copy(
     promoCode = saved["promoCode"] as? String ?: fallback.promoCode,
     deliveryNote = saved["deliveryNote"] as? String ?: fallback.deliveryNote,
-    selectedTipPercent = saved["selectedTipPercent"] as? Int ?: fallback.selectedTipPercent,
   )
 }
 ```
 
-Pass `savedStateHandle` and `stateSaver = CheckoutStateSaver` to `EkamViewModel` — Ekam automatically restores state on recreation and persists every new state transition via `SavedStateHandleBridge`. The bridge treats pre-metadata saves as schema version 1, runs the saver migration, validates supported values, and enforces a conservative 32 KiB default payload budget. Invalid or incompatible saved data falls back to the supplied initial state; pass `onRestoreError` to `SavedStateHandleBridge.restore` when using the bridge directly to observe recovery.
+The Android module's `SavedStateHandleBridge` connects this contract to `SavedStateHandle` while keeping Android types out of `:ekam-core`. The bridge stores schema metadata, invokes migration before restore, validates supported values, and enforces a conservative payload budget. If data is missing or incompatible, restore from the supplied fallback state.
 
----
+Use the platform-neutral `StatePersistence<S>` port to restore before the store is exposed and persist committed snapshots asynchronously. On Android, create it with `savedStateHandle.persist(CheckoutStateSaver)` and pass it as `persistence = ...` to `ekamStore`. Restore is synchronous; writes run on the runtime IO dispatcher and are conflated to the latest snapshot if a previous write is still running. The optional `onStatePersisted` callback is also asynchronous. Persist durable state only; loading indicators, snackbar visibility, and temporary progress should be rebuilt.
 
-## 2. Catching State Bugs Early (`StrictModeValidator`)
+## 2. Strict-mode validation
 
-When `enableStrictMode = true` (default in debug builds), Ekam validates every `EkamState` snapshot after each reduction and fails fast with actionable fix hints if it detects:
-- Mutable collections (`ArrayList`, `MutableMap`, `MutableSet`) accidentally stored in `State`
-- Non-data-class state types lacking structural equality
-
-Turn it off in release builds if desired:
+Strict mode checks state snapshots for common immutability mistakes and warns about slow synchronous transitions. Enable it explicitly per store through immutable configuration:
 
 ```kotlin
-EkamViewModel(
-  // ...
-  enableInspector = BuildConfig.DEBUG,
-  enableStrictMode = BuildConfig.DEBUG,
-)
+import com.ekam.mvi.core.Ekam
+import com.ekam.mvi.inspector.EkamInspectorRegistry
+import com.ekam.mvi.inspector.installTooling
+
+val runtime = Ekam.configure {
+  dispatchers = appDispatchers
+  clock = appClock
+  installTooling()
+}
+
+val store = ekamStore<CheckoutState, CheckoutIntent, CheckoutEffect>(
+  name = "CheckoutStore",
+  initialState = CheckoutState(),
+  scope = viewModelScope,
+  runtime = runtime,
+) {
+  on<CheckoutIntent.NoteChanged> { intent ->
+    reduce { copy(deliveryNote = intent.value) }
+  }
+}
 ```
 
----
+Configuration is captured by the store at construction. There is no mutable process-global `configure()` call. Observer callbacks are delivered in order on a bounded background queue, not on the transition actor. A slow observer cannot block state transitions; overflow is counted in `store.droppedObserverNotificationCount` and reported as an event. Observer exceptions are isolated.
 
-## 3. In-App Time-Travel Debugging
+## 3. In-app time-travel debugging
 
-Every store with `enableInspector = true` automatically registers with `EkamInspectorRegistry` and maintains a bounded ring buffer (default 100 transitions) inside `TimeTravelObserver`:
+When the opt-in tooling observer is installed through `Ekam.configure { installTooling() }`, it registers a bounded historical projection with the inspector registry:
 
 ```kotlin
-// Jump to historical state index 4 (side effects are paused safely!)
-store.timeTravelTo(traceIndex = 4)
+// Display a recorded historical snapshot.
+EkamInspectorRegistry.stores.value["CheckoutStore"]?.timeTravelTo(4)
 
-// Resume normal live execution
-store.resumeLive()
+// Return to the latest live state.
+EkamInspectorRegistry.stores.value["CheckoutStore"]?.resumeLive()
 ```
 
-Inside Ekam's `:feature:inspector` screen (or the floating **TRACE** pill), engineers and QA can:
-- Scrub backwards and forwards across every `Intent` and see the live UI update in real time
-- Inspect field-by-field diffs between `previousState` and `nextState`
-- See `Command` statuses (`Executed`, `Cancelled`, `Dropped`, `Failed`)
-- View correlated **Analytics**, **A/B Exposures**, **Logs**, **Perf Spans**, and **Crash Breadcrumbs**
+Time travel changes only the tooling projection exposed by `InspectableStoreHandle.observer.displayedState`. The application's `store.state` remains live and continues to process intents. Historical inspection does not replay reducers or repeat side effects.
 
----
+The Inspector can show transition history, field-level state diffs, task lifecycle events, and correlated platform diagnostics. Task lifecycle is expressed using 1.0 task IDs and outcomes—not the old public command model.
 
-## 4. Exporting AI-Ready Trace JSON
+## 4. Export AI-ready trace JSON
 
-When a subtle bug happens during QA, export the last N transitions as structured JSON and paste it straight into Claude Code, Antigravity, Gemini, or ChatGPT:
+When a QA issue is difficult to reproduce, export a bounded trace for analysis:
 
 ```kotlin
 val traceJson: String? = EkamInspectorRegistry
-  .stores.value["RoastOpsStore"]
+  .stores.value["CheckoutStore"]
   ?.observer
   ?.exportTraceJson(limit = 25)
 ```
 
-Sample output:
+Trace data can help a coding assistant identify the transition sequence, task outcomes, and state fields involved. Review and redact the payload before sharing it outside your development environment. Never include credentials, tokens, personal data, or sensitive business payloads in diagnostics.
 
-```json
-{
-  "store": "RoastOpsStore",
-  "entries": [
-    {
-      "index": 12,
-      "timestampMs": 1700000012450,
-      "intent": "SubmitCheckout",
-      "reducerDurationMicros": 142,
-      "commands": [
-        { "name": "SubmitOrder", "policy": "Drop", "status": "Executed" }
-      ],
-      "diff": {
-        "isSubmittingOrder": "false -> true"
-      }
-    }
-  ]
-}
-```
+## 5. Production guidance
 
-Next up: **[Tutorial 4: 3-Layer Testing Pyramid](04-testing-pyramid.md)**.
+- Keep persisted state small and version the schema when its meaning changes.
+- Install the tooling observer intentionally, typically only in debug builds.
+- Treat traces as diagnostic data and redact sensitive fields.
+- Use one lifecycle-aware collector for single-consumer effect and event streams.
+- Verify process restoration and time travel with deterministic tests.
+
+Next: [Tutorial 4 — Testing Ekam 1.0](04-testing-pyramid.md).

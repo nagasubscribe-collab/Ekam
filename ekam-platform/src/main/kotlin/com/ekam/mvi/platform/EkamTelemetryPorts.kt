@@ -3,11 +3,10 @@ package com.ekam.mvi.platform
 import android.os.Trace
 import android.util.Log
 import com.ekam.mvi.core.EkamClock
-import com.ekam.mvi.core.EkamCommand
 import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.StoreObserver
 import com.ekam.mvi.core.SystemEkamClock
-import com.ekam.mvi.core.TraceEntry
+import com.ekam.mvi.core.TransitionCommittedEvent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -187,7 +186,7 @@ class DefaultCrashReporter(
 
 /**
  * [StoreObserver] automatically logging every dispatched intent as a crash breadcrumb and reporting
- * unhandled [EkamCommand] failures to [crashReporter].
+ * terminal asynchronous task failures to [crashReporter].
  */
 class CrashBreadcrumbObserver(
   private val crashReporter: EkamCrashReporter,
@@ -199,13 +198,13 @@ class CrashBreadcrumbObserver(
     )
   }
 
-  override fun onUnhandledError(storeName: String, command: EkamCommand, throwable: Throwable) {
+  override fun onTaskFailure(storeName: String, taskId: String, taskType: String, throwable: Throwable) {
     crashReporter.recordException(
       throwable = throwable,
       metadata = mapOf(
         "store" to storeName,
-        "command" to (command::class.simpleName ?: "UnknownCommand"),
-        "policy" to command.concurrencyPolicy.name,
+        "task" to taskType,
+        "task_id" to taskId,
       ),
     )
   }
@@ -403,11 +402,11 @@ class AndroidPerfettoTracer(
 class PerformanceStoreObserver(
   private val tracer: EkamPerformanceTracer,
 ) : StoreObserver {
-  override fun onTransition(entry: TraceEntry) {
+  override fun onTransitionCommitted(event: TransitionCommittedEvent) {
     tracer.recordSpan(
-      name = "reducer:${entry.storeName}",
-      durationMicros = entry.reducerDurationMicros,
-      attributes = mapOf("intent" to entry.intentSummary.take(40)),
+      name = "reducer:${event.storeName}",
+      durationMicros = event.reducerDurationMicros,
+      attributes = mapOf("intent" to event.intentType.take(40)),
     )
   }
 }

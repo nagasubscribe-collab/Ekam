@@ -1,13 +1,9 @@
 package com.example.ekamtodo.todo
 
-import com.ekam.mvi.core.ConcurrencyPolicy
-import com.ekam.mvi.core.EkamCommand
 import com.ekam.mvi.core.EkamEffect
 import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.StateSaver
-import com.ekam.mvi.platform.AnalyticsEvent
-import com.ekam.mvi.platform.TrackableIntent
 
 enum class TodoFilter { All, Active, Done }
 
@@ -22,6 +18,8 @@ data class TodoState(
   val draft: String = "",
   val filter: TodoFilter = TodoFilter.All,
   val isLoading: Boolean = true,
+  val pendingMutations: Int = 0,
+  val errorMessage: String? = null,
 ) : EkamState {
   val visibleItems: List<TodoItem>
     get() = when (filter) {
@@ -29,29 +27,23 @@ data class TodoState(
       TodoFilter.Active -> items.filter { !it.done }
       TodoFilter.Done -> items.filter { it.done }
     }
+
+  val isSaving: Boolean get() = pendingMutations > 0
 }
 
 sealed interface TodoIntent : EkamIntent {
   data object Load : TodoIntent
   data class DraftChanged(val text: String) : TodoIntent
-  data object AddTodo : TodoIntent, TrackableIntent {
-    override fun toAnalyticsEvent(): AnalyticsEvent = AnalyticsEvent("todo_added")
-  }
+  data object AddTodo : TodoIntent
   data class ToggleTodo(val id: String) : TodoIntent
   data class DeleteTodo(val id: String) : TodoIntent
   data class SelectFilter(val filter: TodoFilter) : TodoIntent
-  data class Loaded(val items: List<TodoItem>) : TodoIntent
-}
 
-sealed interface TodoCommand : EkamCommand {
-  data object LoadSaved : TodoCommand {
-    override val concurrencyPolicy = ConcurrencyPolicy.Latest
-    override val concurrencyKey = "todo_load"
-  }
-  data class Persist(val items: List<TodoItem>) : TodoCommand {
-    override val concurrencyPolicy = ConcurrencyPolicy.Sequential
-    override val concurrencyKey = "todo_persist"
-  }
+  data class Loaded(val items: List<TodoItem>) : TodoIntent
+  data class Created(val todo: TodoItem) : TodoIntent
+  data class Updated(val todo: TodoItem) : TodoIntent
+  data class Deleted(val id: String) : TodoIntent
+  data class OperationFailed(val operation: TodoRepositoryOperation, val message: String) : TodoIntent
 }
 
 sealed interface TodoEffect : EkamEffect {
@@ -70,6 +62,7 @@ object TodoStateSaver : StateSaver<TodoState> {
       filter = runCatching {
         TodoFilter.valueOf(saved["filter"] as? String ?: TodoFilter.All.name)
       }.getOrDefault(TodoFilter.All),
-      isLoading = false,
+      isLoading = true,
+      pendingMutations = 0,
     )
 }

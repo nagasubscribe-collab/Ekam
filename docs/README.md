@@ -1,19 +1,27 @@
-# Ekam MVI 1.0 Documentation
+# Ekam MVI Documentation
 
-Welcome to the official documentation for **Ekam MVI 1.0** — a modular, Kotlin-Flows-powered, **LLM-first** Android MVI framework built for Jetpack Compose.
+> **1.0 branch documentation:** Start with the [Ekam 1.0 guide](ekam-1.0.md), [1.0 tutorials](tutorials/01-first-feature.md), and [production acceptance matrix](architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md). The legacy Getting Started and FAQ pages describe the superseded prototype API and must not be used as 1.0 API guidance.
+
+This documentation site contains both the historical prototype documentation and the in-progress **Ekam MVI 1.0** redesign. The `feat/ekam-2.0` development branch is the canonical source for the new 1.0.0 release; old package instructions are historical.
 
 ## Recommended Learning Path
 
-1. [Core Concepts](core-concepts.md) — Understand Store, State, Intent, Command, Effect, and MVI vs MVVM.
-2. [Getting Started](getting-started.md) — Add Ekam to Gradle, bootstrap EkamPlatform, and run the local test suite.
-3. [Tutorial 1: Build Your First Feature](tutorials/01-first-feature.md).
-4. [Tutorial 2: Flows, Concurrency & Child Stores](tutorials/02-concurrency-and-flows.md).
-5. [Tutorial 3: Process Death & Time-Travel](tutorials/03-process-death-and-debugging.md).
-6. [Tutorial 4: Testing Pyramid](tutorials/04-testing-pyramid.md).
-7. [Tutorial 5: Customizing Platform Ports](tutorials/05-customizing-platform-ports.md).
-8. [Tutorial 6: Gradle Plugins, BOM & Catalog](tutorials/06-gradle-bom-and-publishing.md).
-9. [Tutorial 7: Dependency Injection](tutorials/07-dependency-injection.md).
-10. [AI Coding Tools Guide](ai-tools/AI_CODING_TOOLS_GUIDE.md).
+1. [Public API Reference](api-reference.md) — canonical public contracts and ABI snapshots.
+2. [Core Concepts](core-concepts.md) — Understand Store, State, Intent, Task, Effect, and MVI vs MVVM.
+3. [Ekam 1.0 Getting Started](ekam-1.0.md) — Build a canonical three-generic store with the progressive DSL.
+4. [Ekam 1.0 release notes (draft)](releases/1.0.0.md) — Review the 1.0 API changes and clean-break policy.
+5. [Tutorial 1: Build Your First Feature](tutorials/01-first-feature.md).
+6. [Tutorial 2: Flows, Concurrency & Child Stores](tutorials/02-concurrency-and-flows.md).
+7. [Tutorial 3: Process Death & Time-Travel](tutorials/03-process-death-and-debugging.md).
+8. [Tutorial 4: Testing Pyramid](tutorials/04-testing-pyramid.md).
+9. [Tutorial 5: Customizing Platform Ports](tutorials/05-customizing-platform-ports.md).
+10. [Tutorial 6: Gradle Plugins, BOM & Catalog](tutorials/06-gradle-bom-and-publishing.md).
+11. [Tutorial 7: Dependency Injection](tutorials/07-dependency-injection.md).
+12. [AI Coding Tools Guide](ai-tools/AI_CODING_TOOLS_GUIDE.md).
+
+## Historical prototype documentation
+
+The [prototype Getting Started](getting-started.md) and [prototype FAQ](faq.md) describe the published superseded prototype artifacts. Do not use their command/reducer examples for the new Ekam 1.0 API.
 
 ## Ekam Studio and Runtime Tooling
 

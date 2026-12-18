@@ -2,6 +2,7 @@ package com.ekam.mvi.hilt
 
 import com.ekam.mvi.core.EkamClock
 import com.ekam.mvi.core.EkamDispatchers
+import com.ekam.mvi.core.EkamRuntime
 import com.ekam.mvi.core.StoreObserver
 import com.ekam.mvi.platform.*
 import dagger.Module
@@ -15,11 +16,13 @@ import dagger.multibindings.IntoSet
 import javax.inject.Inject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertNotNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlinx.coroutines.runBlocking
 
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -30,6 +33,7 @@ class EkamPlatformHiltComponentTest {
   @Inject lateinit var platform: EkamPlatform
   @Inject lateinit var clock: EkamClock
   @Inject lateinit var dispatchers: EkamDispatchers
+  @Inject lateinit var runtime: EkamRuntime
   @Inject lateinit var analytics: EkamAnalytics
   @Inject lateinit var crashReporter: EkamCrashReporter
   @Inject lateinit var logger: EkamLogger
@@ -54,6 +58,9 @@ class EkamPlatformHiltComponentTest {
 
     assertSame(platform.clock, clock)
     assertSame(platform.dispatchers, dispatchers)
+    assertSame(platform.dispatchers, runtime.dispatchers)
+    assertSame(platform.clock, runtime.clock)
+    assertEquals(observers.size, runtime.observers.size)
     assertSame(platform.analytics, analytics)
     assertSame(platform.crashReporter, crashReporter)
     assertSame(platform.logger, logger)
@@ -72,6 +79,9 @@ class EkamPlatformHiltComponentTest {
     assertEquals(4, observers.size) // Three Ekam defaults plus one app contribution.
     assertEquals(1, interceptors.size)
     assertEquals(4242L, platform.clock.nowEpochMillis())
+    runBlocking { platform.httpClient.execute(EkamHttpRequest(url = "ekam://hilt-interceptor-smoke")) }
+    assertNotNull(platform.demoHttpClient)
+    assertEquals("present", platform.demoHttpClient?.lastCapturedHeaders?.value?.get("X-Hilt-Interceptor"))
   }
 }
 
@@ -90,5 +100,7 @@ object EkamHiltTestContributions {
   @Provides
   @IntoSet
   fun testInterceptor(): EkamNetworkInterceptor =
-    EkamNetworkInterceptor { request, proceed -> proceed(request) }
+    EkamNetworkInterceptor { request, proceed ->
+      proceed(request.copy(headers = request.headers + ("X-Hilt-Interceptor" to "present")))
+    }
 }

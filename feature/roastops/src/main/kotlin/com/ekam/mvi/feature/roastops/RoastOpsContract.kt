@@ -1,14 +1,11 @@
 package com.ekam.mvi.feature.roastops
 
 import androidx.annotation.DrawableRes
-import com.ekam.mvi.core.ConcurrencyPolicy
-import com.ekam.mvi.core.EkamCommand
 import com.ekam.mvi.core.EkamEffect
 import com.ekam.mvi.core.EkamError
 import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.PagedState
-import com.ekam.mvi.core.RetryPolicy
 import com.ekam.mvi.core.StateSaver
 import com.ekam.mvi.platform.AnalyticsEvent
 import com.ekam.mvi.platform.AppUpdateContract
@@ -151,7 +148,7 @@ object RoastOpsFlags {
   )
 }
 
-/** Experiment definitions evaluated by [RoastOpsEffectHandler] and observed by [RoastOpsStoreHolder]. */
+/** Experiment definitions evaluated by [RoastOpsStoreHolder] and observed by [RoastOpsStoreHolder]. */
 object RoastOpsExperiments {
   /** Multivariate A/B test controlling checkout CTA styling and copy. */
   val CheckoutCta = EkamExperiment(
@@ -168,7 +165,7 @@ enum class RoastOpsScreenStep { Catalog, Detail, Cart, Receipt }
 /**
  * Self-contained 3-file feature contract for the RoastOps showcase (ADR-010 LLM-First Design).
  *
- * Groups [State], [Intent], [Command], and [Effect] into a single namespace so developers and
+ * Groups [State], [Intent], and [Effect] into a single namespace so developers and
  * coding agents can inspect the entire state machine vocabulary in one file.
  */
 object RoastOpsContract {
@@ -184,7 +181,7 @@ object RoastOpsContract {
    * @property selectedGrind Selected grind profile on the detail configurator.
    * @property selectedWeight Selected bag weight on the detail configurator.
    * @property cart Current list of configured [CartLine] items.
-   * @property isSubmittingOrder `true` while [Command.SubmitOrder] is in flight.
+   * @property isSubmittingOrder `true` while an order submission task is in flight.
    * @property checkoutError Error message from the most recent failed order attempt, or `null`.
    * @property lastReceipt Receipt displayed on [RoastOpsScreenStep.Receipt].
    * @property isOffline Live connectivity status projected from `EkamConnectivity`.
@@ -261,6 +258,7 @@ object RoastOpsContract {
     data class CatalogPageLoaded(val items: List<CoffeeBean>, val nextCursor: String?, val isAppend: Boolean) : Intent
     data class CatalogLoadFailed(val error: EkamError, val isAppend: Boolean) : Intent
     data class CartLineConfirmed(val line: CartLine) : Intent
+    data class CartMutationFailed(val message: String) : Intent
     data class OrderSucceeded(val receipt: OrderReceipt) : Intent
     data class OrderFailed(val message: String) : Intent
     data class AiTipLoaded(val tip: String, val engine: String) : Intent
@@ -268,45 +266,6 @@ object RoastOpsContract {
     data class FlagsUpdated(val aiNotesEnabled: Boolean, val expressBadgeEnabled: Boolean) : Intent
     data class CheckoutExperimentUpdated(val variant: CheckoutCtaVariant) : Intent
     data class UpdateChildStateChanged(val state: AppUpdateContract.State) : Intent
-  }
-
-  /** Asynchronous side-effect commands declaring explicit per-key [ConcurrencyPolicy] rules. */
-  sealed interface Command : EkamCommand {
-    /** Fetches either an initial/filtered page (`Latest`) or an append page (`Drop`). */
-    data class FetchCatalog(val query: String, val roast: RoastLevel, val cursor: String?) : Command {
-      override val concurrencyPolicy: ConcurrencyPolicy =
-        if (cursor == null) ConcurrencyPolicy.Latest else ConcurrencyPolicy.Drop
-      override val concurrencyKey: String =
-        if (cursor == null) "roastops_search" else "roastops_next_page"
-    }
-
-    /** Persists a cart addition in strict FIFO order using [ConcurrencyPolicy.Sequential]. */
-    data class PersistCartAdd(val bean: CoffeeBean, val grind: GrindOption, val weight: BagWeight) : Command {
-      override val concurrencyPolicy = ConcurrencyPolicy.Sequential
-      override val concurrencyKey = "roastops_cart_mutation"
-    }
-
-    /** Submits the order with duplicate-tap protection ([ConcurrencyPolicy.Drop]) and 2-attempt retry. */
-    data class SubmitOrder(
-      val cart: List<CartLine>,
-      val variant: CheckoutCtaVariant,
-    ) : Command {
-      override val concurrencyPolicy = ConcurrencyPolicy.Drop
-      override val concurrencyKey = "roastops_checkout_submit"
-      override val retryPolicy = RetryPolicy(maxAttempts = 2, initialDelayMs = 150L)
-    }
-
-    /** Generates an on-device barista tip, cancelling stale requests via [ConcurrencyPolicy.Latest]. */
-    data class GenerateAiBaristaTip(val bean: CoffeeBean, val grind: GrindOption) : Command {
-      override val concurrencyPolicy = ConcurrencyPolicy.Latest
-      override val concurrencyKey = "roastops_ai_tip"
-    }
-
-    /** Evaluates the checkout A/B experiment and records a deduplicated exposure event. */
-    data object EvaluateCheckoutExposure : Command {
-      override val concurrencyPolicy = ConcurrencyPolicy.Concurrent
-      override val concurrencyKey = "roastops_ab_exposure"
-    }
   }
 
   /** One-shot UI effects delivered via `Channel(Channel.BUFFERED)` to [RoastOpsFeatureRoot]. */

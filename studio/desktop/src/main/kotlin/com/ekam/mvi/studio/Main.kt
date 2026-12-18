@@ -49,6 +49,7 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
+import javax.swing.SwingUtilities
 
 fun main() = application {
   Window(
@@ -231,6 +232,14 @@ internal class StudioSession {
   @Volatile private var socket: Socket? = null
   @Volatile private var readerThread: Thread? = null
 
+  private fun updateUi(expectedGeneration: Long, block: () -> Unit) {
+    SwingUtilities.invokeLater {
+      // A queued EDT callback may run after disconnect() or a newer connect() call.
+      // Recheck at execution time, not only before enqueueing it.
+      if (generation.get() == expectedGeneration) block()
+    }
+  }
+
   fun connect(port: Int) {
     if (port !in 1..65535) {
       status = "Enter a valid port (1–65535)"
@@ -247,41 +256,52 @@ internal class StudioSession {
     val thread = Thread({
       var retries = 0
       while (generation.get() == connectionGeneration && retries <= StudioReconnectPolicy.MAX_RETRIES) {
-        isConnecting = true
-        status = if (retries == 0) "Connecting to 127.0.0.1:$port…" else "Reconnecting ($retries/${StudioReconnectPolicy.MAX_RETRIES})…"
+        updateUi(connectionGeneration) {
+          isConnecting = true
+          status = if (retries == 0) "Connecting to 127.0.0.1:$port…" else "Reconnecting ($retries/${StudioReconnectPolicy.MAX_RETRIES})…"
+        }
         val connection = Socket()
         socket = connection
         try {
           connection.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 2_000)
           if (generation.get() != connectionGeneration) break
-          isConnected = true
-          isConnecting = false
-          retryCount = retries
-          lastConnectedAtEpochMs = System.currentTimeMillis()
-          status = "Connected to loopback:$port"
+          updateUi(connectionGeneration) {
+            isConnected = true
+            isConnecting = false
+            retryCount = retries
+            lastConnectedAtEpochMs = System.currentTimeMillis()
+            status = "Connected to loopback:$port"
+          }
           BufferedReader(InputStreamReader(connection.getInputStream(), Charsets.UTF_8)).use { reader ->
             while (generation.get() == connectionGeneration) {
               val line = reader.readLine() ?: throw IOException("Runtime closed the event stream")
-              events.add(0, line)
-              if (events.size > 500) events.removeAt(events.lastIndex)
-              if (StudioEventProjection.frameType(line) == "snapshot" && snapshotHistory.add(line)) {
-                snapshotRevision++
+              val isSnapshot = StudioEventProjection.frameType(line) == "snapshot"
+              updateUi(connectionGeneration) {
+                if (!isSnapshot) {
+                  events.add(0, line)
+                  if (events.size > 500) events.removeAt(events.lastIndex)
+                }
+                if (isSnapshot && snapshotHistory.add(line)) snapshotRevision++
               }
             }
           }
           break
         } catch (failure: Exception) {
           if (generation.get() != connectionGeneration) break
-          isConnected = false
-          isConnecting = false
-          lastError = failure.message ?: failure::class.simpleName ?: "Unknown connection failure"
+          updateUi(connectionGeneration) {
+            isConnected = false
+            isConnecting = false
+            lastError = failure.message ?: failure::class.simpleName ?: "Unknown connection failure"
+          }
           if (retries >= StudioReconnectPolicy.MAX_RETRIES) {
-            status = "Connection failed after ${retries + 1} attempts"
+            updateUi(connectionGeneration) { status = "Connection failed after ${retries + 1} attempts" }
             break
           }
           retries++
-          retryCount = retries
-          status = "Connection interrupted; retrying ($retries/${StudioReconnectPolicy.MAX_RETRIES})"
+          updateUi(connectionGeneration) {
+            retryCount = retries
+            status = "Connection interrupted; retrying ($retries/${StudioReconnectPolicy.MAX_RETRIES})"
+          }
           try {
             Thread.sleep(StudioReconnectPolicy.delayBeforeRetry(retries))
           } catch (_: InterruptedException) {
@@ -291,12 +311,14 @@ internal class StudioSession {
         } finally {
           runCatching { connection.close() }
           if (socket === connection) socket = null
-          if (generation.get() == connectionGeneration) isConnected = false
+          if (generation.get() == connectionGeneration) updateUi(connectionGeneration) { isConnected = false }
         }
       }
       if (generation.get() == connectionGeneration) {
-        isConnecting = false
-        if (status.startsWith("Connected")) status = "Stream ended"
+        updateUi(connectionGeneration) {
+          isConnecting = false
+          if (status.startsWith("Connected")) status = "Stream ended"
+        }
       }
     }, "ekam-studio-reader").apply {
       isDaemon = true

@@ -15,26 +15,23 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavHostController
-import com.ekam.mvi.core.DefaultEkamDispatchers
-import com.ekam.mvi.core.EffectHandler
-import com.ekam.mvi.core.EkamClock
-import com.ekam.mvi.core.EkamCommand
-import com.ekam.mvi.core.EkamDispatchers
 import com.ekam.mvi.core.EkamEffect
 import com.ekam.mvi.core.EkamError
 import com.ekam.mvi.core.EkamIntent
-import com.ekam.mvi.core.EkamRuntimeConfig
 import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.EkamStore
+import com.ekam.mvi.core.EkamStoreBuilder
+import com.ekam.mvi.core.EkamRuntime
+import com.ekam.mvi.core.EkamStoreConfig
+import com.ekam.mvi.core.ekamStore
 import com.ekam.mvi.core.EventSource
 import com.ekam.mvi.core.Loadable
-import com.ekam.mvi.core.Reducer
 import com.ekam.mvi.core.StateSaver
-import com.ekam.mvi.core.StoreObserver
-import com.ekam.mvi.core.SystemEkamClock
+import com.ekam.mvi.core.StatePersistence
 import com.ekam.mvi.platform.EkamNavigator
 import com.ekam.mvi.platform.EkamPlatform
 import com.ekam.mvi.platform.EkamRoute
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -46,6 +43,29 @@ import kotlinx.coroutines.withContext
  * Navigation route arguments stored in the same [SavedStateHandle].
  */
 object SavedStateHandleBridge {
+  /**
+   * Creates the Android persistence adapter. Restore is synchronous before store construction;
+   * writes are dispatched to [dispatcher] by the core persistence worker.
+   */
+  fun <S : EkamState> persistence(
+    handle: SavedStateHandle,
+    saver: StateSaver<S>,
+    prefix: String = "ekam_",
+    maxBytes: Int = DEFAULT_MAX_BYTES,
+    dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+  ): StatePersistence<S> = object : StatePersistence<S> {
+    override fun restore(defaultState: S): S =
+      this@SavedStateHandleBridge.restore(handle, saver, defaultState, prefix, maxBytes)
+
+    override suspend fun persist(state: S) {
+      // State serialization and size validation run on the core IO worker, not on Android Main.
+      val prepared = this@SavedStateHandleBridge.prepare(saver, state, prefix, maxBytes)
+      withContext(dispatcher) {
+        this@SavedStateHandleBridge.apply(handle, prepared)
+      }
+    }
+  }
+
   private const val DEFAULT_MAX_BYTES = 32 * 1024
   private const val LEGACY_SCHEMA_VERSION = 1
   private const val SCHEMA_VERSION_KEY = "__ekam_schema_version"
@@ -74,7 +94,7 @@ object SavedStateHandleBridge {
         handle.keys()
           .filter { it.startsWith(prefix) && it != versionKey }
           .forEach { fullKey ->
-            put(fullKey.removePrefix(prefix), handle.get<Any?>(fullKey))
+            put(fullKey.removePrefix(prefix), copySavedValue(handle.get<Any?>(fullKey)))
           }
       }
       if (saved.isEmpty() && !hasVersion) return fallback
@@ -114,6 +134,49 @@ object SavedStateHandleBridge {
    * Validation happens before mutating [handle], so oversized or unsupported payloads cannot leave
    * a partially updated Ekam namespace. The schema version is written last.
    */
+  private data class PreparedSavedState(
+    val prefix: String,
+    val versionKey: String,
+    val schemaVersion: Int,
+    val values: Map<String, Any?>,
+  )
+
+  private fun <S : EkamState> prepare(
+    saver: StateSaver<S>,
+    state: S,
+    prefix: String,
+    maxBytes: Int,
+  ): PreparedSavedState {
+    require(maxBytes > 0) { "maxBytes must be positive" }
+    require(saver.schemaVersion >= 1) { "StateSaver.schemaVersion must be >= 1" }
+    val values = saver.save(state)
+    val versionKey = "$prefix$SCHEMA_VERSION_KEY"
+    val metadataBytes = estimateEntryBytes(versionKey, saver.schemaVersion)
+    validateSavedValues(values, maxBytes.toLong() - metadataBytes, prefix)
+    return PreparedSavedState(
+      prefix = prefix,
+      versionKey = versionKey,
+      schemaVersion = saver.schemaVersion,
+      values = values.mapValues { (_, value) -> copySavedValue(value) }
+        .mapKeys { (key, _) -> "$prefix$key" },
+    )
+  }
+
+  private fun apply(handle: SavedStateHandle, prepared: PreparedSavedState) {
+    val staleKeys = handle.keys().filter {
+      it.startsWith(prepared.prefix) && it !in prepared.values && it != prepared.versionKey
+    }
+    prepared.values.forEach { (fullKey, value) ->
+      if (!handle.contains(fullKey) || handle.get<Any?>(fullKey) != value) {
+        handle[fullKey] = value
+      }
+    }
+    staleKeys.forEach { handle.remove<Any?>(it) }
+    if (handle.get<Int>(prepared.versionKey) != prepared.schemaVersion) {
+      handle[prepared.versionKey] = prepared.schemaVersion
+    }
+  }
+
   fun <S : EkamState> save(
     handle: SavedStateHandle,
     saver: StateSaver<S>,
@@ -121,23 +184,19 @@ object SavedStateHandleBridge {
     prefix: String = "ekam_",
     maxBytes: Int = DEFAULT_MAX_BYTES,
   ) {
-    require(maxBytes > 0) { "maxBytes must be positive" }
-    require(saver.schemaVersion >= 1) { "StateSaver.schemaVersion must be >= 1" }
-    val values = saver.save(state)
-    val metadataBytes = estimateEntryBytes("$prefix$SCHEMA_VERSION_KEY", saver.schemaVersion)
-    validateSavedValues(values, maxBytes.toLong() - metadataBytes, prefix)
-    val versionKey = "$prefix$SCHEMA_VERSION_KEY"
-    val nextPrefixed = values.mapKeys { (key, _) -> "$prefix$key" }
-    val staleKeys = handle.keys().filter { it.startsWith(prefix) && it !in nextPrefixed && it != versionKey }
-    nextPrefixed.forEach { (fullKey, value) ->
-      if (!handle.contains(fullKey) || handle.get<Any?>(fullKey) != value) {
-        handle[fullKey] = value
-      }
-    }
-    staleKeys.forEach { handle.remove<Any?>(it) }
-    if (handle.get<Int>(versionKey) != saver.schemaVersion) {
-      handle[versionKey] = saver.schemaVersion
-    }
+    apply(handle, prepare(saver, state, prefix, maxBytes))
+  }
+
+  private fun copySavedValue(value: Any?): Any? = when (value) {
+    is ByteArray -> value.copyOf()
+    is BooleanArray -> value.copyOf()
+    is ShortArray -> value.copyOf()
+    is CharArray -> value.copyOf()
+    is IntArray -> value.copyOf()
+    is FloatArray -> value.copyOf()
+    is LongArray -> value.copyOf()
+    is DoubleArray -> value.copyOf()
+    else -> value
   }
 
   private fun validateSavedValues(values: Map<String, Any?>, maxBytes: Long, keyPrefix: String): Long {
@@ -181,73 +240,52 @@ object SavedStateHandleBridge {
 }
 
 /**
- * Base Android [ViewModel] hosting an [EkamStore] bound to [viewModelScope] with automatic
- * [SavedStateHandle] restoration/persistence and lifecycle-safe cleanup in [onCleared].
+ * Base Android ViewModel hosting the canonical Ekam store with lifecycle-bound execution and
+ * optional process-death persistence through [SavedStateHandle].
  *
- * Works seamlessly with Hilt (`@HiltViewModel`), Koin (`viewModel { }`), or manual `viewModelFactory`.
- *
- * @param S Immutable [EkamState] type.
- * @param I [EkamIntent] type.
- * @param C [EkamCommand] type.
- * @param E [EkamEffect] type.
- * @param storeName Unique identifier for Inspector traces, analytics, and crash breadcrumbs.
- * @param defaultInitialState Clean initial state used when no saved state exists.
- * @param reducer Pure synchronous [Reducer].
- * @param effectHandler Isolated asynchronous [EffectHandler].
- * @param savedStateHandle Optional Android [SavedStateHandle] for process-death persistence.
- * @param stateSaver Optional [StateSaver] paired with [savedStateHandle].
- * @param dispatchers Injectable [EkamDispatchers] bundle.
- * @param clock Injectable [EkamClock].
- * @param bootstrapCommands Optional commands executed automatically when the ViewModel is created.
- * @param eventSources External reactive [EventSource] streams.
- * @param observers Cross-cutting [StoreObserver]s (e.g., `platform.defaultObservers()`).
- * @param enableInspector Enables [com.ekam.mvi.core.TimeTravelObserver] registration.
- * @param enableStrictMode Enables [com.ekam.mvi.core.StrictModeValidator] guards.
+ * @param S Immutable state snapshot type.
+ * @param I Intent hierarchy.
+ * @param E One-shot effect hierarchy.
+ * @param storeName Stable store identifier.
+ * @param defaultInitialState Fallback state when no saved snapshot is available.
+ * @param savedStateHandle Optional Android saved-state owner.
+ * @param stateSaver Platform-neutral persistence contract.
+ * @param runtime Immutable, injectable execution environment.
+ * @param config Immutable per-store runtime policy.
+ * @param eventSources Optional reactive intent sources.
+ * @param block Progressive Ekam DSL registering intent handlers.
  */
-abstract class EkamViewModel<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEffect>(
+abstract class EkamViewModel<S : EkamState, I : EkamIntent, E : EkamEffect>(
   storeName: String,
   defaultInitialState: S,
-  reducer: Reducer<S, I, C, E>,
-  effectHandler: EffectHandler<C, I>,
   savedStateHandle: SavedStateHandle? = null,
   stateSaver: StateSaver<S>? = null,
-  dispatchers: EkamDispatchers = DefaultEkamDispatchers,
-  clock: EkamClock = SystemEkamClock,
-  bootstrapCommands: List<C> = emptyList(),
+  runtime: EkamRuntime = EkamRuntime(),
+  config: EkamStoreConfig = runtime.defaultStoreConfig,
   eventSources: List<EventSource<I>> = emptyList(),
-  observers: List<StoreObserver> = emptyList(),
-  enableInspector: Boolean = EkamRuntimeConfig.enableInspectorByDefault,
-  enableStrictMode: Boolean = EkamRuntimeConfig.enableStrictModeByDefault,
+  block: EkamStoreBuilder<S, I, E>.() -> Unit,
 ) : ViewModel() {
 
-  private val restoredState: S = if (savedStateHandle != null && stateSaver != null) {
-    SavedStateHandleBridge.restore(savedStateHandle, stateSaver, defaultInitialState)
-  } else {
-    defaultInitialState
-  }
-
-  /** Hosted [EkamStore] instance surviving configuration changes across the [ViewModel] lifecycle. */
-  val store: EkamStore<S, I, C, E> = EkamStore(
-    name = storeName,
-    initialState = restoredState,
-    reducer = reducer,
-    effectHandler = effectHandler,
-    parentScope = viewModelScope,
-    dispatchers = dispatchers,
-    clock = clock,
-    bootstrapCommands = bootstrapCommands,
-    eventSources = eventSources,
-    observers = observers,
-    enableInspector = enableInspector,
-    enableStrictMode = enableStrictMode,
-    onStatePersisted = if (savedStateHandle != null && stateSaver != null) {
-      { nextState -> SavedStateHandleBridge.save(savedStateHandle, stateSaver, nextState) }
+  private val persistence: StatePersistence<S>? =
+    if (savedStateHandle != null && stateSaver != null) {
+      savedStateHandle.persist(stateSaver, dispatcher = runtime.dispatchers.main)
     } else {
       null
-    },
+    }
+
+  /** Store instance owned by this ViewModel's lifecycle. */
+  val store: EkamStore<S, I, E> = ekamStore(
+    name = storeName,
+    initialState = defaultInitialState,
+    scope = viewModelScope,
+    runtime = runtime,
+    config = config,
+    eventSources = eventSources,
+    persistence = persistence,
+    block = block,
   )
 
-  /** Convenience delegate forwarding [intent] directly to [EkamStore.dispatch]. */
+  /** Convenience delegate forwarding an intent to the store. */
   fun dispatch(intent: I) = store.dispatch(intent)
 
   override fun onCleared() {
@@ -257,28 +295,31 @@ abstract class EkamViewModel<S : EkamState, I : EkamIntent, C : EkamCommand, E :
 }
 
 /**
- * One-line lifecycle-aware state collection helper for Jetpack Compose (ADR-008).
+ * Creates a StatePersistence adapter backed by this SavedStateHandle.
  *
- * Delegates to `collectAsStateWithLifecycle()` so upstream [com.ekam.mvi.core.SubscriptionMode.WhileSubscribed]
- * event sources pause cleanly when the UI enters the background.
- *
- * @return Compose [State] holding the latest immutable [EkamState] snapshot.
+ * Restore is synchronous; writes are performed on [dispatcher] by the core persistence worker.
  */
+fun <S : EkamState> SavedStateHandle.persist(
+  saver: StateSaver<S>,
+  prefix: String = "ekam_",
+  maxBytes: Int = 32 * 1024,
+  dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+): StatePersistence<S> = SavedStateHandleBridge.persistence(
+  handle = this,
+  saver = saver,
+  prefix = prefix,
+  maxBytes = maxBytes,
+  dispatcher = dispatcher,
+)
+
+/** Lifecycle-aware Compose state collection helper. */
 @Composable
-fun <S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEffect> EkamStore<S, I, C, E>.collectState(): State<S> =
+fun <S : EkamState, I : EkamIntent, E : EkamEffect> EkamStore<S, I, E>.collectState(): State<S> =
   state.collectAsStateWithLifecycle()
 
-/**
- * One-line lifecycle-aware one-shot effect collector running on [Dispatchers.Main.immediate] (ADR-002).
- *
- * Guarantees at-most-once delivery with zero lost events across brief configuration changes and
- * zero emissions while the Activity/Fragment is stopped in the background.
- *
- * @param minActiveState Minimum [Lifecycle.State] required to collect effects (defaults to [Lifecycle.State.STARTED]).
- * @param onEffect Suspending handler invoked once per emitted [EkamEffect].
- */
+/** Lifecycle-aware one-shot effect collector. */
 @Composable
-fun <S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEffect> EkamStore<S, I, C, E>.CollectEffects(
+fun <S : EkamState, I : EkamIntent, E : EkamEffect> EkamStore<S, I, E>.CollectEffects(
   minActiveState: Lifecycle.State = Lifecycle.State.STARTED,
   onEffect: suspend (E) -> Unit,
 ) {

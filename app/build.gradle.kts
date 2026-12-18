@@ -72,6 +72,7 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 dependencies {
   implementation(platform(projects.ekamBom))
   implementation(projects.ekamCore)
+  implementation(projects.ekamTooling)
   implementation(projects.ekamPlatform)
   implementation(projects.ekamAndroid)
   implementation(projects.feature.roastops)

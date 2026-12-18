@@ -3,11 +3,14 @@ package com.ekam.mvi.buildlogic
 import com.android.build.api.dsl.LibraryExtension
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.GradleException
 import org.gradle.api.plugins.JavaPluginExtension
 import org.gradle.api.publish.PublishingExtension
 import org.gradle.api.publish.maven.MavenPublication
+import org.gradle.api.publish.maven.tasks.PublishToMavenRepository
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.create
+import org.gradle.kotlin.dsl.withType
 import org.gradle.plugins.signing.SigningExtension
 import java.net.URI
 
@@ -191,7 +194,7 @@ class EkamMavenPublishConventionPlugin : Plugin<Project> {
   private fun MavenPublication.configureEkamPom(
     moduleName: String,
     customName: String = "Ekam MVI - $moduleName",
-    customDescription: String = "Modular, Kotlin-Flows-powered, LLM-first Android MVI framework ($moduleName)",
+    customDescription: String = "Ekam MVI 1.0 — modular Kotlin Android MVI framework ($moduleName)",
   ) {
     pom {
       name.set(customName)
@@ -257,6 +260,18 @@ class EkamMavenPublishConventionPlugin : Plugin<Project> {
     signingPassword: String?,
   ) {
     val hasKey = !signingKey.isNullOrBlank()
+    // Keep Maven Local usable without secrets, but block every remote Maven publish
+    // task before it can upload unsigned artifacts.
+    tasks.withType<PublishToMavenRepository>().configureEach {
+      doFirst {
+        if (!hasKey) {
+          throw GradleException(
+            "A GPG signing key is required for remote Ekam publication. Configure SIGNING_KEY " +
+              "or -PsigningKey before publishing to a Maven repository.",
+          )
+        }
+      }
+    }
     extensions.configure<SigningExtension> {
       isRequired = hasKey
       if (hasKey) {

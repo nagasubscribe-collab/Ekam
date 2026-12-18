@@ -1,230 +1,106 @@
-# Tutorial 7: Dependency Injection (Hilt, Koin & Manual DI)
+# Tutorial 7: Dependency Injection in Ekam 1.0
 
-Ekam MVI 1.0 is intentionally **100% DI-agnostic**. Every core class (`EkamStore`, `EkamViewModel`, `Reducer`, `EffectHandler`, and `EkamPlatform`) uses plain **constructor injection** with zero KSP or reflection lock-in.
+Ekam core does not require a dependency-injection framework. Construct the runtime explicitly or provide it through Hilt, Koin, or your application's composition root.
 
-That means you can plug Ekam cleanly into **Hilt**, **Koin**, **Metro / kotlin-inject**, or **Manual DI** in ~15 lines of glue code.
+## 1. What should be injected?
 
----
+The main shared runtime is `EkamRuntime`. It captures an immutable snapshot of:
 
-## Which DI Pattern Should You Choose?
+- `EkamDispatchers` for execution.
+- `EkamClock` for deterministic timestamps.
+- A list of `StoreObserver` implementations for analytics, diagnostics, and tracing.
 
-| Approach | Best For | Key Advantage with Ekam |
-| :--- | :--- | :--- |
-| **Hilt** | Medium-to-large Android apps already standardized on Dagger/Hilt | `@HiltViewModel` automatically injects `EkamPlatform` + `SavedStateHandle` into `EkamViewModel` |
-| **Koin** | Fast Kotlin-first builds, KMP-oriented teams, zero annotation processing | Pure Kotlin DSL matching `EkamPlatform.build { }` with instant `koinViewModel()` |
-| **Manual DI (`AppContainer`)** | Small-to-medium apps, library samples, zero extra dependencies | Zero magic, fastest possible Gradle builds (used by Ekam's own `:app` showcase) |
+Each store can additionally receive an immutable `EkamStoreConfig`.
 
----
+## 2. Hilt integration
 
-## Option 1: Hilt Integration
+The `:ekam-hilt` module provides platform ports and assembles the canonical runtime from the resolved platform dispatchers, clock, and observer multibindings.
 
-### Step 1: Provide `EkamPlatform` (and Optional Individual Ports)
-
-Create a single Hilt `@Module` in your `:app` module. Swap vendor adapters right inside `EkamPlatform.build(context) { ... }`:
+Inject the runtime into a ViewModel or feature factory:
 
 ```kotlin
-package com.myapp.di
-
-import android.content.Context
-import com.ekam.mvi.platform.*
-import dagger.Module
-import dagger.Provides
-import dagger.hilt.InstallIn
-import dagger.hilt.android.qualifiers.ApplicationContext
-import dagger.hilt.components.SingletonComponent
-import javax.inject.Singleton
-
-@Module
-@InstallIn(SingletonComponent::class)
-object EkamHiltModule {
-
-  @Provides
-  @Singleton
-  fun provideEkamPlatform(
-    @ApplicationContext context: Context,
-  ): EkamPlatform = EkamPlatform.build(context) {
-    // Swap any vendor port here once for the entire app:
-    // analytics = FirebaseAnalyticsAdapter(Firebase.analytics)
-    // featureFlags = LaunchDarklyFeatureFlagsAdapter(ldClient)
-    // experiments = StatsigExperimentsAdapter(...)
-    // crashReporter = CrashlyticsAdapter(Firebase.crashlytics)
-  }
-
-  // Optional: expose individual ports so repositories/handlers can inject only what they need
-  @Provides fun provideAnalytics(platform: EkamPlatform): EkamAnalytics = platform.analytics
-  @Provides fun provideFeatureFlags(platform: EkamPlatform): EkamFeatureFlags = platform.featureFlags
-  @Provides fun provideExperiments(platform: EkamPlatform): EkamExperiments = platform.experiments
-  @Provides fun provideHttpClient(platform: EkamPlatform): EkamHttpClient = platform.httpClient
-  @Provides fun provideKeyValueStore(platform: EkamPlatform): EkamKeyValueStore = platform.keyValueStore
-  @Provides fun provideOnDeviceAi(platform: EkamPlatform): EkamOnDeviceAi = platform.onDeviceAi
-  @Provides fun provideSessionProvider(platform: EkamPlatform): EkamSessionProvider = platform.sessionProvider
-  @Provides fun provideWorkScheduler(platform: EkamPlatform): EkamWorkScheduler = platform.workScheduler
-}
-```
-
-### Step 2: Annotate Your Feature `EkamViewModel` with `@HiltViewModel`
-
-Hilt injects `SavedStateHandle` automatically alongside `EkamPlatform` (or any individual port):
-
-```kotlin
-package com.myapp.feature.tasks
-
-import androidx.lifecycle.SavedStateHandle
-import com.ekam.mvi.android.EkamViewModel
-import com.ekam.mvi.platform.EkamPlatform
-import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
-
 @HiltViewModel
 class TasksViewModel @Inject constructor(
-  platform: EkamPlatform,
+  runtime: EkamRuntime,
+  repository: TaskRepository,
   savedStateHandle: SavedStateHandle,
-) : EkamViewModel<TasksContract.State, TasksContract.Intent, TasksContract.Command, TasksContract.Effect>(
-  storeName = "TasksStore",
-  defaultInitialState = TasksContract.State(),
-  reducer = TasksReducer(),
-  effectHandler = TasksEffectHandler(platform),
-  savedStateHandle = savedStateHandle,
-  stateSaver = TasksContract.Saver,
-  dispatchers = platform.dispatchers,
-  clock = platform.clock,
-  bootstrapCommands = listOf(TasksContract.Command.SearchTasks("")),
-  observers = platform.defaultObservers(),
+) : ViewModel() {
+  val store = ekamStore<TasksState, TasksIntent, TasksEffect>(
+    name = "TasksStore",
+    initialState = TasksState(),
+    scope = viewModelScope,
+    runtime = runtime,
+  ) {
+    on<TasksIntent.Load> {
+      runAsync(key = "load-tasks", policy = ConcurrencyPolicy.Latest) {
+        send(TasksIntent.Loaded(repository.load()))
+      }
+    }
+    on<TasksIntent.Loaded> { result ->
+      reduce { copy(tasks = result.tasks, isLoading = false) }
+    }
+  }
+}
+```
+
+The example illustrates runtime injection and the 1.0 DSL; wire persistence through the platform-neutral persistence contract and the Android SavedState adapter when the feature needs process-death restoration.
+
+## 3. Add application observers
+
+Contribute observers with Hilt multibindings:
+
+```kotlin
+@Module
+@InstallIn(SingletonComponent::class)
+object AppStoreObservers {
+  @Provides
+  @IntoSet
+  fun analyticsObserver(analytics: EkamAnalytics): StoreObserver =
+    AnalyticsStoreObserver(analytics)
+}
+```
+
+Ekam's default observers and application-provided observers are combined into the injected `EkamRuntime`. Observer callbacks are diagnostic hooks; failures must not change reducer/task execution.
+
+## 4. Add network interceptors
+
+The Hilt module also exposes an `EkamNetworkInterceptor` set. Contributions are passed into the default platform HTTP client after the built-in session authorization interceptor:
+
+```kotlin
+@Module
+@InstallIn(SingletonComponent::class)
+object AppNetworkInterceptors {
+  @Provides
+  @IntoSet
+  fun clientHeaderInterceptor(): EkamNetworkInterceptor =
+    EkamNetworkInterceptor { request, proceed ->
+      proceed(request.copy(headers = request.headers + ("X-Client" to "android")))
+    }
+}
+```
+
+The Hilt set is unordered; do not rely on relative ordering between application contributions. If an interceptor requires a custom chain or transport, provide a complete `EkamHttpClient` through an `EkamPlatformConfigurer`.
+
+## 5. Manual DI
+
+For applications without Hilt, create the runtime once in the composition root:
+
+```kotlin
+val runtime = EkamRuntime(
+  dispatchers = appDispatchers,
+  clock = appClock,
+  observers = listOf(analyticsObserver, crashObserver),
 )
 ```
 
-### Step 3: Collect in Compose with `hiltViewModel()`
+Pass the same runtime to stores that should share those resources and observers. Construct a separate runtime when a subsystem needs isolated dispatchers, clock, or diagnostics.
 
-```kotlin
-@Composable
-fun TasksRoute(
-  viewModel: TasksViewModel = hiltViewModel(),
-) {
-  TasksScreen(store = viewModel.store)
-}
-```
+## 6. Koin and other containers
 
-> **Tip (Hilt UI Tests):** Need fake ports in a Hilt test? Use `@TestInstallIn(components = [SingletonComponent::class], replaces = [EkamHiltModule::class])` and provide an `EkamPlatform.build(context)` backed by `InMemoryKeyValueStore()`, `TestClock()`, and fake adapters.
+Bind `EkamRuntime` as an application-scoped singleton using the same constructor arguments. The core runtime has no Koin or Hilt dependency. Keep platform-specific objects in platform/Android modules rather than adding them to core.
 
----
+## 7. Verify your DI graph
 
-## Option 2: Koin Integration
+The Hilt integration test verifies singleton port bindings, runtime clock/dispatcher/observer assembly, and that an application-contributed network interceptor reaches the default local HTTP client. Add a component-level test for any application-specific multibindings or runtime overrides.
 
-### Step 1: Declare Your `ekamModule`
-
-```kotlin
-package com.myapp.di
-
-import com.ekam.mvi.platform.EkamPlatform
-import com.myapp.feature.tasks.TasksViewModel
-import org.koin.android.ext.koin.androidContext
-import org.koin.core.module.dsl.viewModel
-import org.koin.dsl.module
-
-val ekamModule = module {
-  single<EkamPlatform> {
-    EkamPlatform.build(androidContext()) {
-      // Swap vendor ports here
-    }
-  }
-
-  // Optional individual port bindings
-  single { get<EkamPlatform>().analytics }
-  single { get<EkamPlatform>().featureFlags }
-  single { get<EkamPlatform>().experiments }
-  single { get<EkamPlatform>().httpClient }
-  single { get<EkamPlatform>().onDeviceAi }
-
-  // SavedStateHandle is automatically injected by Koin via get()
-  viewModel { TasksViewModel(platform = get(), savedStateHandle = get()) }
-}
-```
-
-### Step 2: Start Koin in Your `Application`
-
-```kotlin
-class MyApp : Application() {
-  override fun onCreate() {
-    super.onCreate()
-    startKoin {
-      androidContext(this@MyApp)
-      modules(ekamModule)
-    }
-  }
-}
-```
-
-### Step 3: Collect in Compose with `koinViewModel()`
-
-```kotlin
-@Composable
-fun TasksRoute(
-  viewModel: TasksViewModel = koinViewModel(),
-) {
-  TasksScreen(store = viewModel.store)
-}
-```
-
----
-
-## Option 3: Manual DI (`AppContainer` — Zero Extra Dependencies)
-
-If you prefer zero DI libraries (the exact approach used in Ekam's own `:app` showcase), hold one `EkamPlatform` in an `AppContainer` and create ViewModels with `viewModelFactory` + `createSavedStateHandle()`:
-
-```kotlin
-package com.myapp.di
-
-import android.content.Context
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.createSavedStateHandle
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
-import com.ekam.mvi.platform.EkamPlatform
-import com.myapp.feature.tasks.TasksViewModel
-
-class AppContainer(context: Context) {
-  val platform: EkamPlatform = EkamPlatform.build(context.applicationContext) {
-    // Swap any vendor port here
-  }
-
-  val tasksViewModelFactory: ViewModelProvider.Factory = viewModelFactory {
-    initializer {
-      TasksViewModel(
-        platform = platform,
-        savedStateHandle = createSavedStateHandle(),
-      )
-    }
-  }
-}
-```
-
-Use it directly in Compose with standard Jetpack `viewModel(factory = ...)`:
-
-```kotlin
-@Composable
-fun TasksRoute(container: AppContainer) {
-  val vm: TasksViewModel = viewModel(factory = container.tasksViewModelFactory)
-  TasksScreen(store = vm.store)
-}
-```
-
----
-
-## Testing Advantage: Zero DI Container Required in Layer 1
-
-No matter whether your app uses Hilt, Koin, or Manual DI, **Layer 1 unit tests (`StoreTestHarness`) never need a DI container**. Instantiate `EkamStore` directly in pure JVM tests with `TestClock`, `TestEkamDispatchers`, and plain fakes:
-
-```kotlin
-val store = EkamStore(
-  name = "TasksTestStore",
-  initialState = TasksContract.State(),
-  reducer = TasksReducer(),
-  effectHandler = FakeTasksEffectHandler(),
-  parentScope = this,
-  dispatchers = TestEkamDispatchers(dispatcher),
-  clock = TestClock(),
-  enableInspector = false,
-)
-```
-
-Next up: **[AI Coding Tools Guide — Claude Code, Antigravity, OpenCode, VS Code & Cursor](../ai-tools/AI_CODING_TOOLS_GUIDE.md)**.
+See [Ekam 1.0 Getting Started](../ekam-1.0.md) for the store API and the [acceptance matrix](../architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md) for release status.

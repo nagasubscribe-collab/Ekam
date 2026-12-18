@@ -50,7 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ekam.mvi.core.EkamExperimentalApi
-import com.ekam.mvi.core.EkamInspectorRegistry
+import com.ekam.mvi.inspector.EkamInspectorRegistry
 import com.ekam.mvi.core.CommandTraceEvent
 import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.StateDiffCalculator
@@ -161,8 +161,8 @@ fun InspectorFeatureRoot(
             if (activeHandle == null) {
               Text("No active EkamStore registered yet.", style = MaterialTheme.typography.bodyMedium)
             } else {
-              val entries by activeHandle.observer.entries.collectAsStateWithLifecycle()
-              StateSnapshotCard(entries.lastOrNull()?.stateSnapshot)
+              val displayedState by activeHandle.observer.displayedState.collectAsStateWithLifecycle()
+              StateSnapshotCard(displayedState)
             }
           }
         }
@@ -180,9 +180,11 @@ fun InspectorFeatureRoot(
 
         InspectorTab.Flow -> {
           item {
-            val graph = remember(selectedStoreName, toolingEvents) {
+            val graph = remember(selectedStoreName, activeHandle?.storeId, toolingEvents) {
               RuntimeFlowGraphRecorder(selectedStoreName.ifBlank { "no-store" }).apply {
-                toolingEvents.filter { it.storeId == selectedStoreName }.forEach(::record)
+                val selectedStoreId = activeHandle?.storeId
+                toolingEvents.filter { selectedStoreId != null && it.storeId == selectedStoreId }
+                  .forEach(::record)
               }.snapshot()
             }
             FlowGraphCard(graph, droppedToolingEvents)

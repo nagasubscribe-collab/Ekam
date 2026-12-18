@@ -1,15 +1,17 @@
 # Ekam Studio loopback transport
 
-The optional `:ekam-inspector-runtime` transport streams tooling event and state-snapshot frames to a local Studio process as newline-delimited JSON (one JSON object per line).
+The optional `:ekam-tooling` transport streams tooling event and state-snapshot frames to a local Studio process as newline-delimited JSON (one JSON object per line).
 
 ## Security and lifecycle
 
 - The server binds only to `InetAddress.getLoopbackAddress()`; it never listens on a LAN interface.
+- Loopback binding is not client authentication: any local process that can reach the port can read the stream. There is no client authentication or transport encryption.
+- Use only on a trusted, single-user development workstation. Do not expose the port through SSH forwarding, container port publishing, reverse proxies, shared hosts, or other remote-access mechanisms.
 - It is opt-in. Hosts must explicitly create and start `LoopbackToolingServer`.
 - The transport is outbound-only: connected clients observe frames but cannot issue commands or mutate application state.
 - The runtime does not persist events or perform socket writes in the store observer's publish path.
 - Each client has a bounded queue and independent writer thread. A slow client drops its oldest queued frame rather than blocking the store or other clients.
-- Hosts should apply appropriate event redaction and use the snapshot bridge's allowlist/masking before exposing state. Redaction is defense in depth, not a complete secret detector.
+- Hosts should apply appropriate event redaction and use the snapshot bridge's allowlist/masking before exposing state. The built-in assignment redactor is best-effort defense in depth, not a complete secret detector; never place credentials or personal data in diagnostic summaries.
 - Close the server when the debug session ends. Do not enable it in production by default.
 
 ## Wire frames

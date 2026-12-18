@@ -2,22 +2,25 @@
 
 One of Ekam MVI's biggest superpowers is **Hexagonal Platform Independence** ([ADR-007](../adr/ADR-007.md)). Every feature module depends **only** on thin interfaces in `:ekam-platform` — never directly on Firebase, LaunchDarkly, Statsig, Sentry, Retrofit, or Play Core.
 
-To swap **any** vendor implementation across your entire app, implement the port interface once and plug it into `EkamPlatform.build(context) { ... }`:
+To swap a vendor implementation across your app, implement the relevant Ekam port interface in the host application and provide that adapter through `EkamPlatform.build(context) { ... }`.
+
+> **Important — adapter ownership:** Ekam ships the port interfaces and the documented local/Android defaults. It does **not** currently ship Firebase, LaunchDarkly, Statsig, Sentry, Ktor, Play Core, or Firebase Auth adapter modules. The adapter class names in this tutorial are illustrative host-application types, not classes exported by Ekam. Add the vendor SDK, implement the corresponding interface, and test that adapter in your application before using it.
+
+The following is an integration sketch, not a copy-paste-compilable sample until the named host adapters have been implemented:
 
 ```kotlin
 val platform = EkamPlatform.build(applicationContext) {
-  analytics = FirebaseAnalyticsAdapter(Firebase.analytics)
-  featureFlags = LaunchDarklyFeatureFlagsAdapter(ldClient)
+  analytics = FirebaseAnalyticsAdapter(Firebase.analytics) // host implementation of EkamAnalytics
+  featureFlags = LaunchDarklyFeatureFlagsAdapter(ldClient) // host implementation of EkamFeatureFlags
   experiments = StatsigExperimentsAdapter(sessionProvider = sessionProvider!!, analytics = analytics!!)
-  crashReporter = CrashlyticsAdapter(Firebase.crashlytics)
-  httpClient = KtorEkamHttpClient(ktorHttpClient)
-  onDeviceAi = HybridOnDeviceAi(primary = MlKitGeminiNanoOnDeviceAi(), fallback = CustomCloudAiFallback())
-  sessionProvider = FirebaseAuthSessionProvider(Firebase.auth)
-  appUpdater = PlayCoreAppUpdater(AppUpdateManagerFactory.create(applicationContext))
+  crashReporter = CrashlyticsAdapter(Firebase.crashlytics) // host implementation of EkamCrashReporter
+  httpClient = KtorEkamHttpClient(ktorHttpClient) // host implementation of EkamHttpClient
+  sessionProvider = FirebaseAuthSessionProvider(Firebase.auth) // host implementation of EkamSessionProvider
+  appUpdater = PlayCoreAppUpdater(AppUpdateManagerFactory.create(applicationContext)) // host implementation of EkamAppUpdater
 }
 ```
 
-Below are the built-in defaults & setup prerequisites, followed by ready-to-adapt recipes for customizing each category of platform port, plus custom `StoreObserver`s and `EkamNetworkInterceptor`s.
+Below are the built-in defaults and setup prerequisites, followed by adapter-design recipes for customizing each category of platform port, plus custom `StoreObserver`s and `EkamNetworkInterceptor`s. These recipes describe integration patterns; they are not evidence that vendor-specific Ekam artifacts are published.
 
 ---
 
@@ -407,18 +410,20 @@ Every remaining port follows the exact same clean pattern:
 
 ## 8. Writing Your Own Cross-Cutting `StoreObserver`
 
-Want to add custom telemetry (e.g., slow-reducer alerts to Slack/Datadog or audit trails) across **every** store in your app without touching reducers? Implement `StoreObserver`:
+Want to add custom telemetry (e.g., slow-transition alerts to Slack/Datadog or audit trails) across **every** store in your app without touching reducers? Implement `StoreObserver`:
 
 ```kotlin
-class SlowReducerAlertObserver(
+class SlowTransitionAlertObserver(
   private val logger: EkamLogger,
   private val thresholdMicros: Long = 8_000L, // 8ms (half a 60fps frame)
 ) : StoreObserver {
+  override val requiresTransitionTrace: Boolean = true
+
   override fun onTransition(entry: TraceEntry) {
     if (entry.reducerDurationMicros > thresholdMicros) {
       logger.w(
-        tag = "SlowReducer",
-        message = "${entry.storeName} took ${entry.reducerDurationMicros}µs on ${entry.intentSummary}",
+        tag = "SlowTransition",
+        message = "Transition in ${entry.storeName} took ${entry.reducerDurationMicros}µs on ${entry.intentSummary}",
       )
     }
   }
@@ -428,7 +433,20 @@ class SlowReducerAlertObserver(
 Attach it globally in your ViewModel factory alongside `platform.defaultObservers()`:
 
 ```kotlin
-observers = platform.defaultObservers() + SlowReducerAlertObserver(platform.logger)
+val runtime = Ekam.configure {
+  dispatchers = platform.dispatchers
+  clock = platform.clock
+  addObservers(platform.defaultObservers() + SlowTransitionAlertObserver(platform.logger))
+}
+
+val store = ekamStore<ScreenState, ScreenIntent, ScreenEffect>(
+  name = "screen",
+  initialState = ScreenState(),
+  scope = viewModelScope,
+  runtime = runtime,
+) {
+  // Register the screen's typed on<Intent> handlers here.
+}
 ```
 
 Next up: **[Tutorial 6: Gradle Convention Plugins, BOM & Version Catalog](06-gradle-bom-and-publishing.md)**.

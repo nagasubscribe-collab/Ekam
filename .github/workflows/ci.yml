@@ -15,58 +15,331 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: Gradle unit tests
+  core:
+    name: Core and JVM modules
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-
+    timeout-minutes: 35
+    permissions:
+      contents: read
     steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
+      - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947
+        with:
+          gradle-version: '9.3.1'
+      - name: Test core, flow, AI, tooling, and Studio
+        run: |
+          gradle --no-daemon --stacktrace \
+            :ekam-core:test :ekam-flow-model:test :ekam-ai-api:test \
+            :ekam-tooling:test :ekam-lint:test :studio:desktop:test \
+            :verification:docs-snippets:compileKotlin
+      - name: Verify checked-in Kotlin ABI baselines
+        run: |
+          gradle --no-daemon --stacktrace \
+            :ekam-core:checkKotlinAbi :ekam-tooling:checkKotlinAbi \
+            :ekam-ai-api:checkKotlinAbi :ekam-flow-model:checkKotlinAbi
+      - name: Upload Kotlin ABI baselines
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ekam-kotlin-abi-baselines
+          path: '**/api/*.api'
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload JVM test reports
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: core-test-reports
+          path: '**/build/test-results/**/*.xml'
+          if-no-files-found: ignore
+          retention-days: 7
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
+  platform:
+    name: Android platform and integrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
         with:
           accept-android-sdk-licenses: true
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
-
-      - name: Prepare debug keystore
-        shell: bash
-        run: |
-          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
-          fi
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947
         with:
           gradle-version: '9.3.1'
-
-      - name: Run JVM and Android unit tests
+      - name: Generate ephemeral Android debug keystore
         run: |
-          gradle --no-daemon --refresh-dependencies --stacktrace \
-            :ekam-core:test \
-            :ekam-flow-model:test \
-            :ekam-ai-api:test \
-            :ekam-inspector-runtime:test \
-            :studio:desktop:test \
-            :ekam-platform:testDebugUnitTest \
-            :ekam-hilt:testDebugUnitTest \
-            :ekam-android:testDebugUnitTest \
-            :ekam-testing:testDebugUnitTest \
-            :feature:inspector:testDebugUnitTest \
-            :feature:roastops:testDebugUnitTest \
-            :app:testDebugUnitTest \
-            verifyStudioOptionalDependencies
-
-      - name: Print test reports on failure
-        if: failure()
+          keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+      - name: Test platform and integration modules
+        run: |
+          gradle --no-daemon --stacktrace \
+            :ekam-platform:testDebugUnitTest :ekam-hilt:testDebugUnitTest \
+            :ekam-android:testDebugUnitTest :ekam-testing:testDebugUnitTest
+      - name: Run Android Lint
+        run: |
+          gradle --no-daemon --stacktrace \
+            :ekam-platform:lint :ekam-android:lint :ekam-hilt:lint :ekam-testing:lint \
+            :feature:adrs:lint :feature:roastops:lint :feature:lab:lint \
+            :feature:inspector:lint :app:lint
+      - name: Verify publication metadata
+        run: |
+          gradle --no-daemon --stacktrace -Pekam.publish.version=1.0.0 \
+            :ekam-hilt:generatePomFileForReleasePublication \
+            :ekam-ai-api:generatePomFileForMavenPublication \
+            :ekam-flow-model:generatePomFileForMavenPublication \
+            :ekam-tooling:generatePomFileForMavenPublication \
+            :ekam-bom:generatePomFileForMavenBomPublication \
+            :ekam-catalog:generatePomFileForMavenCatalogPublication
+          grep -q '<version>1.0.0</version>' ekam-hilt/build/publications/release/pom-default.xml
+          grep -q '<artifactId>ekam-hilt</artifactId>' ekam-bom/build/publications/mavenBom/pom-default.xml
+      - name: Publish convention plugins to Maven Local for consumer verification
+        run: gradle --no-daemon --stacktrace -p build-logic :convention:publishToMavenLocal
+      - name: Verify custom Lint checks artifact and dependency wiring
+        run: |
+          set -euo pipefail
+          gradle --no-daemon --stacktrace :ekam-lint:jar :ekam-android:dependencies --configuration lintPublish :ekam-android:prepareLintJarForPublish :ekam-android:assembleRelease | tee ekam-lint-publish.txt
+          grep -Fq 'project :ekam-lint' ekam-lint-publish.txt
+          if grep -Fq 'kotlin-stdlib' ekam-lint-publish.txt; then
+            echo "::error::Kotlin stdlib leaked into the published lint artifact graph."
+            exit 1
+          fi
+          test -f ekam-lint/build/libs/ekam-lint.jar
+          jar tf ekam-lint/build/libs/ekam-lint.jar | grep -q 'META-INF/services/com.android.tools.lint.client.api.IssueRegistry'
+          aar=ekam-android/build/outputs/aar/ekam-android-release.aar
+          test -f "$aar"
+          unzip -p "$aar" lint.jar > embedded-ekam-lint.jar
+          jar tf embedded-ekam-lint.jar | grep -q 'META-INF/services/com.android.tools.lint.client.api.IssueRegistry'
+      - name: Publish framework artifacts to Maven Local
+        run: |
+          gradle --no-daemon --no-configuration-cache --stacktrace -Pekam.publish.version=1.0.0 \
+            :ekam-core:publishToMavenLocal :ekam-bom:publishToMavenLocal \
+            :ekam-ai-api:publishToMavenLocal :ekam-flow-model:publishToMavenLocal \
+            :ekam-tooling:publishToMavenLocal :ekam-platform:publishToMavenLocal \
+            :ekam-android:publishToMavenLocal :ekam-hilt:publishToMavenLocal \
+            :ekam-testing:publishToMavenLocal
+      - name: Compile independent JVM consumer
         shell: bash
         run: |
-          find . -path '*/build/test-results/*/TEST-*.xml' -type f -print -exec cat {} +
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if gradle --no-daemon --stacktrace -p verification/consumer-smoke clean build; then
+              exit 0
+            fi
+            if [[ "$attempt" -lt 3 ]]; then
+              echo "::warning::Independent consumer resolution failed; retrying after transient repository throttling (attempt $attempt/3)."
+              sleep "$((attempt * 10))"
+            fi
+          done
+          echo "::error::Independent JVM consumer failed after three attempts."
+          exit 1
+      - name: Verify Android AAR and embedded custom lint
+        shell: bash
+        run: |
+          set -euo pipefail
+          aar=ekam-android/build/outputs/aar/ekam-android-release.aar
+          test -f "$aar"
+          unzip -Z1 "$aar" | tee ekam-android-aar-entries.txt
+          grep -q 'lint.jar' ekam-android-aar-entries.txt
+      - name: Compile independent Android consumer and verify published Lint rule
+        run: |
+          set -euo pipefail
+          gradle --no-daemon --stacktrace -p verification/android-consumer-smoke \
+            :app:compileDebugKotlin :app:lintDebug :app:assembleRelease :app:testDebugUnitTest
+          report=verification/android-consumer-smoke/app/build/reports/lint-results-debug.xml
+          test -f "$report"
+          grep -q 'EkamStoreCreatedInComposable' "$report"
+      - name: Upload Android AAR diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ekam-android-aar-packaging
+          path: |
+            ekam-android/build/outputs/aar/ekam-android-release.aar
+            ekam-android-aar-entries.txt
+            ekam-lint/build/libs/ekam-lint.jar
+          if-no-files-found: ignore
+          retention-days: 7
+
+  showcase:
+    name: Showcase features and app
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          accept-android-sdk-licenses: true
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947
+        with:
+          gradle-version: '9.3.1'
+      - name: Generate ephemeral Android debug keystore
+        run: |
+          keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+      - name: Test showcase features and app
+        run: |
+          gradle --no-daemon --stacktrace \
+            :feature:adrs:testDebugUnitTest :feature:lab:testDebugUnitTest \
+            :feature:inspector:testDebugUnitTest :feature:roastops:testDebugUnitTest \
+            :app:testDebugUnitTest
+
+  sample:
+    name: Standalone Todo sample
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947
+        with:
+          gradle-version: '9.3.1'
+      - name: Test Todo sample and build APK
+        run: |
+          gradle --no-daemon --stacktrace -p samples/todo-app \
+            :app:testDebugUnitTest :app:assembleDebug
+
+  architecture:
+    name: Architecture boundaries
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947
+        with:
+          gradle-version: '9.3.1'
+      - name: Run Kotlin static analysis
+        run: |
+          gradle --no-daemon --stacktrace \
+            :ekam-core:detekt :ekam-platform:detekt :ekam-android:detekt \
+            :ekam-hilt:detekt :ekam-testing:detekt :ekam-flow-model:detekt \
+            :ekam-ai-api:detekt :ekam-tooling:detekt :ekam-lint:detekt \
+            :verification:docs-snippets:detekt :feature:roastops:detekt :feature:lab:detekt :feature:inspector:detekt :app:detekt
+      - name: Enforce core/tooling clean-break boundary
+        run: bash verification/verify-core-boundary.sh
+      - name: Verify optional Studio dependency boundaries
+        run: gradle --no-daemon --stacktrace verifyStudioOptionalDependencies
+
+  performance:
+    name: Runtime performance baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947
+        with:
+          gradle-version: '9.3.1'
+      - name: Measure actor throughput and observer overhead
+        run: gradle --no-daemon --stacktrace :verification:performance:run
+
+  dependency-integrity:
+    name: Dependency locks and verification metadata
+    needs: [core, showcase, sample, architecture, performance]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          accept-android-sdk-licenses: true
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947
+        with:
+          gradle-version: '9.3.1'
+      - name: Verify checked-in dependency locks and checksum metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          required=(
+            gradle/verification-metadata.xml
+            build-logic/gradle/verification-metadata.xml
+            samples/todo-app/gradle/verification-metadata.xml
+            ekam-core/gradle.lockfile
+            ekam-android/gradle.lockfile
+            build-logic/convention/gradle.lockfile
+            samples/todo-app/app/gradle.lockfile
+          )
+          for file in "${required[@]}"; do
+            if [[ ! -s "$file" ]]; then
+              echo "::error::Required dependency lock or verification metadata is missing: $file"
+              exit 1
+            fi
+          done
+          gradle --no-daemon --no-configuration-cache --stacktrace --dependency-verification=strict \
+            :ekam-core:test :ekam-flow-model:test :ekam-ai-api:test :ekam-tooling:test \
+            :ekam-lint:test :studio:desktop:test :verification:docs-snippets:compileKotlin \
+            :ekam-platform:testDebugUnitTest :ekam-hilt:testDebugUnitTest \
+            :ekam-android:testDebugUnitTest :ekam-testing:testDebugUnitTest \
+            :ekam-platform:lint :ekam-android:lint :ekam-hilt:lint :ekam-testing:lint \
+            :feature:adrs:lint :feature:roastops:lint :feature:lab:lint :feature:inspector:lint \
+            :feature:adrs:testDebugUnitTest :feature:lab:testDebugUnitTest \
+            :feature:inspector:testDebugUnitTest :feature:roastops:testDebugUnitTest \
+            :app:lint :app:testDebugUnitTest :ekam-android:assembleRelease \
+            :ekam-core:publishToMavenLocal :ekam-bom:publishToMavenLocal \
+            :ekam-ai-api:publishToMavenLocal :ekam-flow-model:publishToMavenLocal \
+            :ekam-tooling:publishToMavenLocal :ekam-platform:publishToMavenLocal \
+            :ekam-android:publishToMavenLocal :ekam-hilt:publishToMavenLocal \
+            :ekam-testing:publishToMavenLocal
+          gradle --no-daemon --no-configuration-cache --stacktrace --dependency-verification=strict -p build-logic :convention:build
+          gradle --no-daemon --no-configuration-cache --stacktrace --dependency-verification=strict -p samples/todo-app \
+            :app:testDebugUnitTest :app:assembleDebug
+          echo "All dependency lockfiles and verification metadata were consumed without modifying the PR branch."
+
+  ci-summary:
+    name: CI summary (required)
+    if: always()
+    needs: [core, platform, showcase, sample, architecture, performance, dependency-integrity]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all required validation jobs
+        env:
+          CORE: ${{ needs.core.result }}
+          PLATFORM: ${{ needs.platform.result }}
+          SHOWCASE: ${{ needs.showcase.result }}
+          SAMPLE: ${{ needs.sample.result }}
+          ARCHITECTURE: ${{ needs.architecture.result }}
+          PERFORMANCE: ${{ needs.performance.result }}
+          DEPENDENCY_INTEGRITY: ${{ needs.dependency-integrity.result }}
+        run: |
+          printf 'core=%s platform=%s showcase=%s sample=%s architecture=%s performance=%s dependency-integrity=%s\n' "$CORE" "$PLATFORM" "$SHOWCASE" "$SAMPLE" "$ARCHITECTURE" "$PERFORMANCE" "$DEPENDENCY_INTEGRITY"
+          for result in "$CORE" "$PLATFORM" "$SHOWCASE" "$SAMPLE" "$ARCHITECTURE" "$PERFORMANCE" "$DEPENDENCY_INTEGRITY"; do
+            if [ "$result" != success ]; then
+              echo "::error::A required validation job did not succeed."
+              exit 1
+            fi
+          done

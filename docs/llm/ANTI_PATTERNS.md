@@ -1,14 +1,14 @@
-# Top 10 Ekam MVI Anti-Patterns (And How to Fix Them)
+# Ekam MVI 1.0 — Anti-Patterns and Corrective Guidance
 
-| # | Anti-Pattern | Why It Breaks MVI | Ekam 1.0 Fix |
-| :-: | :--- | :--- | :--- |
-| 1 | **Calling suspend functions inside `Reducer.reduce()`** | Breaks determinism, time-travel replay, and instant JVM tests. | Emit an `EkamCommand` in `Transition` and execute async work in `EffectHandler`. |
-| 2 | **Modeling snackbars or navigation as `Boolean` flags in `State`** | Causes sticky toasts or double navigation on rotation/recomposition. | Emit a one-shot `EkamEffect` collected once via `store.CollectEffects { }`. |
-| 3 | **Using `MutableList` / `var` fields inside `EkamState`** | `StateFlow` equality checks miss in-place mutations; breaks Compose stability. | Use immutable `data class` properties with read-only `List`/`Map`/`Set`. |
-| 4 | **Skipping `ConcurrencyPolicy` on search or checkout** | Stale search responses overwrite newer typing; double-taps trigger duplicate orders. | Set `ConcurrencyPolicy.Latest` on search and `ConcurrencyPolicy.Drop` on submit/checkout. |
-| 5 | **Calling `System.currentTimeMillis()` directly in reducers/handlers** | Makes time-dependent cooldowns and tests flaky. | Inject `EkamClock` (`platform.clock`) and use `TestClock` in tests. |
-| 6 | **Hardcoding vendor SDKs (Firebase, LaunchDarkly, Retrofit) in features** | Locks every feature module to third-party APIs and slows builds. | Call `EkamPlatform` ports (`platform.analytics`, `platform.featureFlags`, `platform.experiments`, `platform.httpClient`). |
-| 7 | **Launching untracked `viewModelScope.launch` inside Compose screens** | Bypasses `TimeTravelObserver`, `StrictModeValidator`, and `onError` crash shields. | Always dispatch an `EkamIntent` into `EkamStore`. |
-| 8 | **Subscribing to infinite hot streams eagerly forever** | Wastes battery/network when the UI is backgrounded. | Wrap streams in `eventSource("id", SubscriptionMode.WhileSubscribed(2_000L)) { ... }`. |
-| 9 | **Throwing uncaught exceptions from `EffectHandler`** | Crashes the coroutine scope and freezes the store. | Return `EkamResult` or implement `EffectHandler.onError(command, throwable)`. |
-| 10 | **Using `Thread.sleep()` or raw Compose selectors directly in UI tests** | Creates brittle, unreadable test suites that break on copy changes. | Use `StoreTestHarness` for logic and `EkamComposeRobot` with `testTag`s for BDD UI specs. |
+| # | Anti-pattern | Why it is unsafe | 1.0 direction |
+|---:|---|---|---|
+| 1 | Reintroducing a public Reducer, EffectHandler, EkamCommand, or four-generic store | Recreates the retired authoring model and splits the API | Use EkamStore<S, I, E> and ekamStore { on<Intent> { ... } } |
+| 2 | Calling suspend functions or doing I/O inside on<Intent> | Blocks serialized transition processing and makes behavior harder to test | Put I/O in runAsync(key, policy) { ... } and return typed intents with send(...) |
+| 3 | Mutating state collections in place | StateFlow equality and time-travel snapshots become unreliable | Use immutable data classes and read-only collection snapshots |
+| 4 | Emitting navigation/snackbar flags as durable state | Recomposition or recreation can repeat transient actions | Use effect(...) for one-shot actions and state for durable UI |
+| 5 | Using the wrong task policy | Stale reads, duplicate submissions, or unordered writes | Choose Latest, Drop, Sequential, or Concurrent by business semantics and key |
+| 6 | Retrying every exception or retrying non-idempotent writes | Programming errors and duplicate side effects can be replayed | Use a narrow RetryPolicy.shouldRetry; retry only safe operations |
+| 7 | Treating effects/events as broadcast flows | Multiple collectors compete for bounded queue items | Install one lifecycle-aware collector; use observers for independent diagnostics |
+| 8 | Ignoring bounded queue results | Dispatch can fail under overload and effects/events can be dropped | Handle dispatch results and observe dropped counters/events |
+| 9 | Closing child stores implicitly or from Compose recomposition | Ownership becomes unclear and cleanup can race | Use the store DSL child(...) block with explicit OWNED/BORROWED ownership; close from the owner |
+| 10 | Swallowing cancellation from suspend work | Tasks continue after owner shutdown or stale work is treated as success | Propagate coroutine cancellation. Synchronous observer callback exceptions are isolated from the actor, but task/event-source cancellation must propagate |

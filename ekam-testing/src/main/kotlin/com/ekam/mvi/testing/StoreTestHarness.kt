@@ -1,7 +1,6 @@
 package com.ekam.mvi.testing
 
 import com.ekam.mvi.core.EkamClock
-import com.ekam.mvi.core.EkamCommand
 import com.ekam.mvi.core.EkamDispatchers
 import com.ekam.mvi.core.EkamEffect
 import com.ekam.mvi.core.EkamIntent
@@ -70,13 +69,12 @@ class TestEkamDispatchers(
  *
  * @param S Immutable state type of the store under test.
  * @param I Intent type accepted by the store under test.
- * @param C Command type executed by the store under test.
  * @param E One-shot effect type emitted by the store under test.
  * @property store The [EkamStore] instance being exercised.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class StoreTestScope<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEffect>(
-  val store: EkamStore<S, I, C, E>,
+class StoreTestScope<S : EkamState, I : EkamIntent, E : EkamEffect>(
+  val store: EkamStore<S, I, E>,
   private val testScope: TestScope,
   private val capturedEffects: MutableList<E>,
 ) {
@@ -155,9 +153,9 @@ class StoreTestScope<S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEff
  * @param block Test assertions and intent dispatches executed against the store.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-suspend fun <S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEffect> EkamStore<S, I, C, E>.test(
+suspend fun <S : EkamState, I : EkamIntent, E : EkamEffect> EkamStore<S, I, E>.test(
   testScope: TestScope,
-  block: suspend StoreTestScope<S, I, C, E>.() -> Unit,
+  block: suspend StoreTestScope<S, I, E>.() -> Unit,
 ) {
   val capturedEffects = mutableListOf<E>()
   val collectorJob = testScope.backgroundScope.launch(UnconfinedTestDispatcher(testScope.testScheduler)) {
@@ -168,6 +166,6 @@ suspend fun <S : EkamState, I : EkamIntent, C : EkamCommand, E : EkamEffect> Eka
     harness.block()
   } finally {
     collectorJob.cancel()
-    close()
+    closeAndJoin()
   }
 }

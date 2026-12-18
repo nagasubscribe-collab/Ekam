@@ -1,12 +1,13 @@
 - **Overview**
   - [Welcome to Ekam MVI](README.md)
+  - [Ekam 1.0 Guide](ekam-1.0.md)
   - [Core Concepts (Start Here!)](core-concepts.md)
   - [Getting Started (5 Min)](getting-started.md)
   - [FAQ (In-Depth Q&A)](faq.md)
 
 - **Step-by-Step Tutorials**
-  - [1. Build Your First Feature](tutorials/01-first-feature.md)
-  - [2. Flows, Concurrency & Child Stores](tutorials/02-concurrency-and-flows.md)
+  - [1. Build Your First Feature (1.0)](tutorials/01-first-feature.md)
+  - [2. Flows, Concurrency & Child Stores (1.0)](tutorials/02-concurrency-and-flows.md)
   - [3. Process Death & Time-Travel](tutorials/03-process-death-and-debugging.md)
   - [4. 3-Layer Testing Pyramid](tutorials/04-testing-pyramid.md)
   - [5. Customizing All 15 Platform Ports](tutorials/05-customizing-platform-ports.md)

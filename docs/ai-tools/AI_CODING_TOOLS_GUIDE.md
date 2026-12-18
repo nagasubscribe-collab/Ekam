@@ -1,10 +1,10 @@
 # Building Android Apps with Ekam MVI using AI Coding Tools
 
-**Ekam MVI 1.0** is engineered from the ground up to be **LLM-first** ([ADR-010](../adr/ADR-010.md)):
+**Ekam MVI 1.0** is designed to be **LLM-first**. The feat/ekam-2.0 branch is not yet a stable published artifact; use the current source and acceptance matrix:
 - Every feature lives in **3 predictable files** (`<Name>Contract.kt`, `<Name>Store.kt`, `<Name>Screen.kt`).
-- Zero reflection / zero KSP codegen in `:ekam-core` means `kotlinc` catches missing `Intent`, `Command`, or `Loadable` branches immediately.
-- All 15 platform services sit behind clean interfaces (`EkamPlatform`), so agents never hallucinate tangled SDK imports inside UI code.
-- Built-in **AI Trace JSON export** lets you paste exact runtime transitions, diffs, and crashes straight into any AI coding tool.
+- One progressive DSL (ekamStore { on<Intent> { ... } }) covers synchronous transitions, effects, and asynchronous tasks without a public command generic.
+- Platform services sit behind EkamPlatform ports, keeping vendor SDKs out of feature modules.
+- Optional trace export provides structured diagnostic context; redact sensitive data and obtain approval before external sharing.
 
 This guide shows how to configure and use **Claude Code**, **Antigravity**, **OpenCode**, **VS Code (Copilot / Cline / Roo Code)**, **Cursor**, and **Android Studio (Gemini)** with Ekam MVI.
 
@@ -16,7 +16,7 @@ Building a **brand-new Android app** that consumes Ekam MVI? You don't have to c
 
 | Context File | Live URL | Best For |
 | :--- | :--- | :--- |
-| **Complete Context Pack (`llms-full.txt`)** | `https://nagasubscribe-collab.github.io/Ekam/llms-full.txt` | **Recommended:** Single self-contained file with the entire compiled API surface, hardened concurrency/retry/401 rules, 3-file template, Compose bindings, DI recipes, 15 Platform Ports, testing templates, and Top 10 Anti-Patterns. |
+| **Complete Context Pack (`llms-full.txt`)** | `https://nagasubscribe-collab.github.io/Ekam/llms-full.txt` | **Recommended:** Single self-contained file with the canonical 1.0 store DSL, task concurrency/retry rules, child-store ownership, runtime configuration, DI, testing, and anti-patterns. |
 | **Compact Doc Index (`llms.txt`)** | `https://nagasubscribe-collab.github.io/Ekam/llms.txt` | Lightweight ~2K-token overview + direct URLs to every tutorial and ADR for browsing agents. |
 
 **Fastest ways to feed it to your AI tool:**
@@ -73,8 +73,8 @@ trigger: always_on
 ---
 Follow `AGENTS.md` and `docs/llm/FEATURE_PLAYBOOK.md` for all Android features.
 - Use Ekam's 3-file feature layout (`Contract.kt`, `Store.kt`, `Screen.kt`).
-- Never perform I/O inside `Reducer.reduce()`.
-- Always declare `concurrencyKey` and `concurrencyPolicy` on every `EkamCommand`.
+- Keep on<Intent> handlers synchronous; put I/O in runAsync and return typed result intents.
+- Choose an explicit task key and ConcurrencyPolicy for every runAsync operation.
 - Never import Firebase, LaunchDarkly, Sentry, or OkHttp in `:feature:*` — consume `EkamPlatform` ports.
 - Verify changes with `./gradlew :ekam-core:test :ekam-platform:testDebugUnitTest :app:testDebugUnitTest`.
 ```
@@ -148,11 +148,11 @@ Create a new feature module `:feature:bookmarks` using `id("ekam.android.feature
 1. `BookmarksContract.kt`:
    - State with `query: String`, `items: Loadable<List<Bookmark>>`, and `isSaving: Boolean`
    - Intents for search, toggle bookmark (implementing TrackableIntent), and async results
-   - Commands with `ConcurrencyPolicy.Latest` for search and `ConcurrencyPolicy.Drop` for save
+   - Task blocks using ConcurrencyPolicy.Latest for search and ConcurrencyPolicy.Drop for save
    - One-shot Effect for snackbar notifications
    - Compact `StateSaver` persisting only `query`
-2. `BookmarksStore.kt`: pure synchronous Reducer, isolated EffectHandler using `EkamPlatform`, and `BookmarksViewModel`.
-3. `BookmarksScreen.kt`: Jetpack Compose M3 screen using `store.collectState()`, `store.CollectEffects`, `RenderLoadable`, and snake_case `Modifier.testTag(...)` on all interactive elements.
+2. `BookmarksStore.kt`: create EkamStore<State, Intent, Effect> with ekamStore { on<Intent> { ... } }; use runAsync for repository I/O.
+3. `BookmarksScreen.kt`: Jetpack Compose M3 screen using `store.state.collectAsStateWithLifecycle(), and one lifecycle-aware store.effects collector, and snake_case `Modifier.testTag(...)` on all interactive elements.
 4. Add a Layer 1 `StoreTestHarness` test proving `Latest` cancellation and `Drop` double-tap protection, plus a Layer 2 `EkamComposeRobot` test.
 Run Gradle tests to verify everything compiles and passes.
 ```
@@ -188,7 +188,7 @@ Tap the floating **TRACE** pill in the app → **Copy AI Trace JSON**, then past
 Here is an Ekam MVI runtime trace exported from the Inspector when the bug occurred:
 <PASTE AI TRACE JSON HERE>
 
-Inspect the Intent sequence, state diffs, and Command concurrency outcomes (`Cancelled` / `Dropped` / `Failed`).
+Inspect the intent sequence, state diffs, and task lifecycle outcomes (CANCELLED / DROPPED / FAILED).
 1. Identify the root cause in `<Feature>Store.kt` or `<Feature>Contract.kt`.
 2. Write a failing Layer 1 `StoreTestHarness` regression test that reproduces the exact Intent sequence above.
 3. Fix the bug cleanly without violating AGENTS.md invariants, and re-run the test suite.
@@ -201,8 +201,8 @@ Inspect the Intent sequence, state diffs, and Command concurrency outcomes (`Can
 Before an AI agent marks any Ekam task complete, have it verify:
 
 1. **Zero forbidden imports in `:feature:*`** — No direct Firebase, LaunchDarkly, OkHttp, Sentry, or Room imports inside feature reducers/screens.
-2. **Pure Reducer** — No `launch`, `delay`, `System.currentTimeMillis()`, or mutable collections in `Reducer.reduce()`.
-3. **Explicit Concurrency** — Every `EkamCommand` explicitly sets `concurrencyKey` and `concurrencyPolicy`.
+2. **Synchronous handlers** — No launch, delay, I/O, or wall-clock access inside on<Intent> handlers.
+3. **Explicit task scheduling** — Every runAsync declares a stable key and intentional ConcurrencyPolicy.
 4. **Compile-accurate `Loadable`** — Uses `Loadable.Idle`, `Loadable.Loading()` (or `.toLoading()`), `Loadable.Success(...)`, `Loadable.Failure(...)` (or `.toFailure(...)`).
 5. **Green Gradle suite**:
    ```bash

@@ -145,8 +145,11 @@ class EkamAiApiTest {
     assertTrue(template.templateId.contains("1.0.0"))
     assertTrue(template.systemInstructions.contains("Do not invent"))
     assertTrue(template.systemInstructions.contains("ConcurrencyPolicy"))
+    assertTrue(template.systemInstructions.contains("ekamStore"))
+    assertTrue(template.systemInstructions.contains("runAsync"))
     assertTrue(template.expectedArtifacts.isEmpty())
-    assertNull(EkamAiPromptCatalog.templateFor(EkamAiTask.REDUCER, "9.9.9"))
+    assertNull(EkamAiPromptCatalog.templateFor(EkamAiTask.STORE_IMPLEMENTATION, "2.0.0"))
+    assertNull(EkamAiPromptCatalog.templateFor(EkamAiTask.STORE_IMPLEMENTATION, "9.9.9"))
   }
 
   @Test
@@ -200,14 +203,14 @@ class EkamAiApiTest {
   fun `assistant returns validated proposal only after host validator runs`() = runTest {
     var validatedArtifactCount = 0
     val artifact = EkamAiArtifact(
-      "src/SearchReducer.kt",
+      "src/SearchStore.kt",
       "class SearchReducer",
       EkamAiArtifact.Kind.KOTLIN_SOURCE,
     )
     val provider = object : EkamAiProvider {
       override val descriptor = local
       override suspend fun generate(request: EkamAiRequest) =
-        EkamAiResponse(request.requestId, "Generated reducer", listOf(artifact))
+        EkamAiResponse(request.requestId, "Generated store implementation", listOf(artifact))
     }
     val validator = EkamAiProposalValidator { artifacts ->
       validatedArtifactCount = artifacts.size
@@ -236,5 +239,18 @@ class EkamAiApiTest {
     val result = EkamAiAssistant(provider).run(request())
     assertTrue(result is EkamAiRunResult.ProposalReady)
   }
+
+
+  @Test
+  fun `every supported AI task has a canonical 1 point 0 prompt`() {
+    EkamAiTask.values().forEach { task ->
+      val template = checkNotNull(EkamAiPromptCatalog.templateFor(task, "1.0.0"))
+      assertTrue(template.templateId.startsWith("ekam-1.0.0-"))
+      assertTrue(template.systemInstructions.contains("EkamStore<State, Intent, Effect>"))
+      assertTrue(template.systemInstructions.contains("runAsync"))
+      assertFalse(template.systemInstructions.contains("EkamStore<S, I, C, E>"))
+    }
+  }
+
 
 }

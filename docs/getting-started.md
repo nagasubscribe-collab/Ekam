@@ -1,5 +1,7 @@
 # Getting Started (5 Minutes)
 
+> **Version note:** this page describes the superseded prototype package and APIs. For the Ekam 1.0 redesign branch, use the [Ekam 1.0 Getting Started guide](ekam-1.0.md). Do not mix the prototype command/reducer examples below with 1.0 stores.
+
 > **New to MVI or Stores?** Read **[Core Concepts (Beginner's Guide)](core-concepts.md)** first for a 5-minute plain-English explanation of what a Store is, when to use it, and how Ekam compares to MVVM.
 
 This guide takes you from zero to a running Ekam MVI 1.0 Android feature with platform ports and fast local tests.
@@ -118,21 +120,29 @@ fun MyAppRoot(platform: EkamPlatform) {
 
 ---
 
-## Step 3: Choose Your Store Tier
+## Step 3: Build a Feature with the Progressive Store DSL
 
-Ekam supports **two interoperable tiers** so you never pay for ceremony you don't need:
+Use one canonical `ekamStore<S, I, E> `DSL for local state, effects, asynchronous work, event sources, persistence, and child-store composition. Start with the smallest state/intent/effect contract and add only the capabilities the feature needs.
 
-| Need | Use This | Boilerplate |
-| :--- | :--- | :--- |
-| Local UI toggles, filters, steppers, simple dialogs | **Tier 1: `ekamStore { }`** | ~12 lines |
-| Network calls, search debounce, checkout, pagination, AI streaming, WorkManager | **Tier 2: Full `EkamStore` (`Contract` + `Store` + `Screen`)** | 3 clean files |
+```kotlin
+data class CounterState(val count: Int = 0) : EkamState
 
-Both tiers compile down to the exact same `EkamStore` runtime and automatically get:
-- `StateFlow` state updates
-- Buffered `Channel` one-shot effects
-- `TimeTravelObserver` + AI Trace JSON export
-- `StrictModeValidator` immutability checks
-- `SavedStateHandle` process-death persistence
+sealed interface CounterIntent : EkamIntent {
+  data object Increment : CounterIntent
+}
+
+val counterStore = ekamStore<CounterState, CounterIntent>(
+  name = "CounterStore",
+  initialState = CounterState(),
+  scope = viewModelScope,
+) {
+  on<CounterIntent.Increment> {
+    reduce { copy(count = count + 1) }
+  }
+}
+```
+
+For a store with no effects, use the two-type factory `ekamStore<S, I>`; it returns `EkamStore<S, I, Nothing>`. Add `runAsync` for suspending work and result intents, `source` for external flows, `persist` for durable state, and `child` for explicit child-store composition. See [Core Concepts](core-concepts.md) and [Tutorial 1](tutorials/01-first-feature.md) for complete examples.
 
 ---
 

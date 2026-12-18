@@ -152,7 +152,7 @@ class RoastOpsRobotTest {
         tapTag("adrs_tab_benchmark")
       }
       .thenVerify("Top-5 MVI Benchmark Matrix is visible inside ADR Hub") {
-        assertTextVisible("Ekam 1.0 vs Top 5 MVI Frameworks")
+        assertTextVisible("Historical Ekam 1.0 Baseline vs Top 5 MVI Frameworks")
       }
   }
 }

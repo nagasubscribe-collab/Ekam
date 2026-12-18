@@ -89,6 +89,7 @@ private val EkamShapes = Shapes(
  * @param content Composable content tree rendered within this theme.
  */
 @Composable
+@Suppress("FunctionNaming") // Compose public API names use PascalCase by convention.
 fun EkamMviTheme(
   darkTheme: Boolean = true,
   content: @Composable () -> Unit,

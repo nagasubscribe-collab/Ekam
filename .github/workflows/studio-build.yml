@@ -1,48 +1,27 @@
 name: Build Ekam Studio
-
 on:
-  pull_request:
-    paths:
-      - "studio/**"
-      - "ekam-inspector-runtime/**"
-      - "build-logic/**"
-      - "gradle/**"
-      - "settings.gradle.kts"
-      - "build.gradle.kts"
-      - "gradle.properties"
-      - ".github/workflows/studio-build.yml"
-  push:
-    branches: [main]
-    tags:
-      - "[0-9]*"
-      - "v[0-9]*"
-    paths:
-      - "studio/**"
-      - "ekam-inspector-runtime/**"
-      - "build-logic/**"
-      - "gradle/**"
-      - "settings.gradle.kts"
-      - "build.gradle.kts"
-      - "gradle.properties"
-      - ".github/workflows/studio-build.yml"
   workflow_dispatch:
     inputs:
       version:
-        description: "Optional Studio package version (for example 1.1.1). Leave blank to use the tag version or Gradle version catalog."
+        description: Optional package version (for example 1.0.0).
         required: false
         default: ""
         type: string
-
+  workflow_call:
+    inputs:
+      version:
+        description: Version supplied by the release workflow.
+        required: false
+        default: ""
+        type: string
 permissions:
   contents: read
-
 concurrency:
-  group: studio-build-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
+  group: studio-build-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   studio:
-    name: Test and package Ekam Studio (${{ matrix.platform }})
+    name: Package Studio (${{ matrix.platform }})
     strategy:
       fail-fast: false
       matrix:
@@ -52,12 +31,12 @@ jobs:
             artifact_name: ekam-studio-linux-deb
             artifact_path: studio/desktop/build/compose/binaries/main/deb/*.deb
           - os: macos-15
-            platform: macOS (Apple Silicon)
+            platform: macOS Apple Silicon
             expected_arch: arm64
             artifact_name: ekam-studio-macos-arm64-dmg
             artifact_path: studio/desktop/build/compose/binaries/main/dmg/*.dmg
           - os: macos-15-intel
-            platform: macOS (Intel)
+            platform: macOS Intel
             expected_arch: x86_64
             artifact_name: ekam-studio-macos-x86_64-dmg
             artifact_path: studio/desktop/build/compose/binaries/main/dmg/*.dmg
@@ -66,18 +45,14 @@ jobs:
             artifact_name: ekam-studio-windows-msi
             artifact_path: studio/desktop/build/compose/binaries/main/msi/*.msi
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-
+    timeout-minutes: 50
     steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: "21"
-
+          cache: gradle
       - name: Verify runner architecture
         if: matrix.expected_arch != ''
         shell: bash
@@ -85,41 +60,31 @@ jobs:
           EXPECTED_ARCH: ${{ matrix.expected_arch }}
         run: |
           actual_arch="$(uname -m)"
-          echo "Building for macOS architecture: $actual_arch"
           if [[ "$actual_arch" != "$EXPECTED_ARCH" ]]; then
-            echo "::error::Expected $EXPECTED_ARCH runner but received $actual_arch."
+            echo "::error::Expected $EXPECTED_ARCH but received $actual_arch."
             exit 1
           fi
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947 # v4
         with:
           gradle-version: "9.3.1"
-
-      - name: Resolve Studio package version
+      - name: Resolve package version
         id: version
         shell: bash
         env:
           VERSION_OVERRIDE: ${{ inputs.version }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          if [[ -n "$VERSION_OVERRIDE" ]]; then
-            version="$VERSION_OVERRIDE"
-          elif [[ "${GITHUB_REF_TYPE:-}" == "tag" ]]; then
-            version="${GITHUB_REF_NAME#v}"
-          else
-            version=""
-          fi
-
+          if [[ -n "$VERSION_OVERRIDE" ]]; then version="$VERSION_OVERRIDE"; elif [[ "$REF_TYPE" == tag ]]; then version="$REF_NAME"; else version=""; fi
+          version="${version#v}"
           if [[ -n "$version" && ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::Invalid Studio version '$version'. Expected a semantic version such as 1.1.1 or 1.1.1-rc.1."
+            echo "::error::Invalid version '$version'."
             exit 1
           fi
-
-          echo "Studio package version: ${version:-from Gradle version catalog}"
+          # jpackage requires a numeric native package version; retain the tag's prerelease
+          # identity in GitHub Releases while using its numeric base for OS installers.
+          version="${version%%[-+]*}"
           echo "value=$version" >> "$GITHUB_OUTPUT"
-
-      # Studio tests run once in ci.yml; this workflow focuses on native packaging.
-
       - name: Build native Studio distribution
         env:
           STUDIO_VERSION: ${{ steps.version.outputs.value }}
@@ -130,12 +95,9 @@ jobs:
           else
             gradle --no-daemon --stacktrace :studio:desktop:packageDistributionForCurrentOS
           fi
-
-      - name: Upload native Studio package
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ matrix.artifact_name }}
           path: ${{ matrix.artifact_path }}
           if-no-files-found: error
-          retention-days: 14
-
+          retention-days: 5

@@ -4,8 +4,26 @@ import android.content.Context
 import com.ekam.mvi.core.DefaultEkamDispatchers
 import com.ekam.mvi.core.EkamClock
 import com.ekam.mvi.core.EkamDispatchers
+import com.ekam.mvi.core.EkamResult
 import com.ekam.mvi.core.StoreObserver
 import com.ekam.mvi.core.SystemEkamClock
+
+/** Applies the platform's middleware chain consistently to both default and custom HTTP ports. */
+private class InterceptingEkamHttpClient(
+  private val delegate: EkamHttpClient,
+  private val interceptors: List<EkamNetworkInterceptor>,
+) : EkamHttpClient {
+  override suspend fun execute(request: EkamHttpRequest): EkamResult<EkamHttpResponse> =
+    executeAt(0, request)
+
+  private suspend fun executeAt(index: Int, request: EkamHttpRequest): EkamResult<EkamHttpResponse> =
+    if (index < interceptors.size) {
+      interceptors[index].intercept(request) { next -> executeAt(index + 1, next) }
+    } else {
+      delegate.execute(request)
+    }
+}
+
 
 /**
  * Unified, immutable service registry holding all 15 pluggable Ekam Platform ports (ADR-007).
@@ -82,6 +100,8 @@ data class EkamPlatform(
     var experiments: EkamExperiments? = null
     var connectivity: EkamConnectivity? = null
     var httpClient: EkamHttpClient? = null
+    /** Additional middleware chained after the built-in session authorization interceptor. */
+    var networkInterceptors: List<EkamNetworkInterceptor> = emptyList()
     var appUpdater: EkamAppUpdater? = null
     var appReviewer: EkamAppReviewer? = null
     var workScheduler: EkamWorkScheduler? = null
@@ -104,17 +124,20 @@ data class EkamPlatform(
       val resolvedExperiments = experiments ?: DefaultEkamExperiments(resolvedSession, resolvedAnalytics)
       val resolvedConnectivity = connectivity ?: AndroidConnectivityMonitor(context)
       val authInterceptor = AuthHeaderNetworkInterceptor(resolvedSession)
+      val resolvedInterceptors = listOf(authInterceptor) + networkInterceptors
+      // LocalDemoEkamHttpClient is the outer middleware chain for both demo and real URLs.
+      // Keep the delegated OkHttp client interceptor-free so real requests are not intercepted twice.
       val realOkHttp = OkHttpEkamClient(
-        interceptors = listOf(authInterceptor),
+        interceptors = emptyList(),
         performanceTracer = resolvedPerf,
       )
       val demoClient = LocalDemoEkamHttpClient(
         realClient = realOkHttp,
-        interceptors = listOf(authInterceptor),
+        interceptors = resolvedInterceptors,
         connectivity = resolvedConnectivity,
         performanceTracer = resolvedPerf,
       )
-      val resolvedHttp = httpClient ?: demoClient
+      val resolvedHttp = if (httpClient == null) demoClient else InterceptingEkamHttpClient(httpClient!!, resolvedInterceptors)
       val resolvedUpdater = appUpdater ?: DefaultSimulatedAppUpdater()
       val resolvedReviewer = appReviewer ?: DefaultThrottledAppReviewer(resolvedKv, clock)
       val resolvedWork = workScheduler ?: WorkManagerEkamScheduler(context, clock, resolvedLogger)

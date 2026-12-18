@@ -5,8 +5,8 @@ import kotlinx.coroutines.CancellationException
 /** Tasks the Ekam AI orchestration layer can request from a provider. */
 enum class EkamAiTask {
   FEATURE_CONTRACT,
-  REDUCER,
-  EFFECT_HANDLER,
+  STORE_IMPLEMENTATION,
+  ASYNC_TASK,
   UNIT_TESTS,
   CONCURRENCY_ANALYSIS,
   TRACE_DIAGNOSIS,

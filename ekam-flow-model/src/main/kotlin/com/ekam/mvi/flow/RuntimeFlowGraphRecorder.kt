@@ -1,8 +1,8 @@
 package com.ekam.mvi.flow
 
-import com.ekam.mvi.core.ToolingEventEnvelope
-import com.ekam.mvi.core.ToolingEventKind
-import com.ekam.mvi.core.ToolingEventPayload
+import com.ekam.mvi.inspector.ToolingEventEnvelope
+import com.ekam.mvi.inspector.ToolingEventKind
+import com.ekam.mvi.inspector.ToolingEventPayload
 
 /**
  * Builds a read-only graph of relationships actually observed in a tooling event stream.

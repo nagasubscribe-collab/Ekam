@@ -8,6 +8,10 @@ pluginManagement {
         includeGroupByRegex("androidx.*")
       }
     }
+    maven {
+      name = "gcsMavenCentralMirror"
+      url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+    }
     mavenCentral()
     gradlePluginPortal()
   }
@@ -19,6 +23,10 @@ dependencyResolutionManagement {
   repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
   repositories {
     google()
+    maven {
+      name = "gcsMavenCentralMirror"
+      url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+    }
     mavenCentral()
   }
 }
@@ -35,11 +43,14 @@ include(":ekam-android")
 include(":ekam-testing")
 include(":ekam-flow-model")
 include(":ekam-ai-api")
-include(":ekam-inspector-runtime")
+include(":ekam-tooling")
+include(":ekam-lint")
 include(":ekam-bom")
 include(":ekam-catalog")
 include(":feature:roastops")
 include(":feature:lab")
 include(":feature:inspector")
 include(":feature:adrs")
+include(":verification:performance")
+include(":verification:docs-snippets")
 include(":studio:desktop")

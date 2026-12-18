@@ -1,7 +1,6 @@
 package com.ekam.mvi.feature.lab
 
 import com.ekam.mvi.core.ConcurrencyPolicy
-import com.ekam.mvi.core.EkamCommand
 import com.ekam.mvi.core.EkamEffect
 import com.ekam.mvi.core.EkamExperimentalApi
 import com.ekam.mvi.core.EkamIntent
@@ -20,14 +19,14 @@ enum class LabBench(val label: String) {
 }
 
 /** Terminal or active execution status of a simulated job on the Concurrency Race Track. */
-enum class JobRunStatus { Running, Completed, Cancelled, Dropped }
+enum class JobRunStatus { Running, Completed, Cancelled, Dropped, Failed }
 
 /**
  * Single row displayed in the Concurrency Race Track swimlane list.
  *
  * @property id Monotonic job identifier assigned when dispatched.
  * @property policy [ConcurrencyPolicy] active when this job was launched.
- * @property status Current [JobRunStatus] (`Running`, `Completed`, `Cancelled`, or `Dropped`).
+ * @property status Current [JobRunStatus] (`Running`, `Completed`, `Cancelled`, `Dropped`, or `Failed`).
  * @property note Human-readable explanation of the job's outcome.
  */
 data class ConcurrencyRunItem(
@@ -88,7 +87,7 @@ object ProcessDeathDraftSaver : StateSaver<ProcessDeathDraftState> {
 /**
  * Self-contained MVI contract for the Ekam Interactive Architecture Lab screen.
  *
- * Unifies state, intents, commands, and effects across all five diagnostic benches: Concurrency,
+ * Unifies state, intents, and effects across all five diagnostic benches: Concurrency,
  * Process Death, Child Stores, Platform Ports, and On-Device AI.
  */
 @OptIn(EkamExperimentalApi::class)
@@ -156,41 +155,6 @@ object LabContract {
     // Bench 5
     data class AiStateChanged(val aiState: OnDeviceAiContract.State) : Intent
     data class ClassifyInputChanged(val text: String) : Intent
-  }
-
-  /** Asynchronous diagnostic commands executed by `LabStoreHolder`'s effect handler. */
-  sealed interface Command : EkamCommand {
-    /** Simulates timed async work under the chosen [concurrencyPolicy] on a policy-scoped key. */
-    data class RunSimulatedJob(
-      val jobId: Int,
-      override val concurrencyPolicy: ConcurrencyPolicy,
-    ) : Command {
-      override val concurrencyKey: String = "lab_track_${concurrencyPolicy.name}"
-    }
-
-    /** Executes a GET probe against `EkamPlatform.httpClient` using [ConcurrencyPolicy.Latest]. */
-    data object ExecuteHttpProbe : Command {
-      override val concurrencyPolicy = ConcurrencyPolicy.Latest
-      override val concurrencyKey = "lab_http_probe"
-    }
-
-    /** Intentionally throws inside `EffectHandler` to demonstrate crash breadcrumb & `onError` recovery. */
-    data object ExecuteCrashingCommand : Command {
-      override val concurrencyPolicy = ConcurrencyPolicy.Concurrent
-      override val concurrencyKey = "lab_crash_demo"
-    }
-
-    /** Records a qualifying action against `EkamAppReviewer` using [ConcurrencyPolicy.Drop]. */
-    data object ExecuteReviewCheck : Command {
-      override val concurrencyPolicy = ConcurrencyPolicy.Drop
-      override val concurrencyKey = "lab_review"
-    }
-
-    /** Enqueues a demo background sync job via `EkamWorkScheduler` using [ConcurrencyPolicy.Sequential]. */
-    data object ExecuteBackgroundSync : Command {
-      override val concurrencyPolicy = ConcurrencyPolicy.Sequential
-      override val concurrencyKey = "lab_work"
-    }
   }
 
   /** One-shot UI effects emitted by the Lab store. */

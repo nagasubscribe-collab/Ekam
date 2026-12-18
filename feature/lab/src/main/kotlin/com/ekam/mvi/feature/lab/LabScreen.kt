@@ -54,7 +54,6 @@ import com.ekam.mvi.android.CollectEffects
 import com.ekam.mvi.android.collectState
 import com.ekam.mvi.core.ConcurrencyPolicy
 import com.ekam.mvi.core.EkamExperimentalApi
-import com.ekam.mvi.core.EkamInspectorRegistry
 import com.ekam.mvi.platform.BooleanFlag
 import com.ekam.mvi.platform.EkamExperiment
 import com.ekam.mvi.platform.EkamSession
@@ -78,6 +77,7 @@ fun LabFeatureRoot(
   holder: LabStoreHolder,
   snackbarHostState: SnackbarHostState,
   modifier: Modifier = Modifier,
+  traceProvider: () -> String? = { null },
 ) {
   val state by holder.store.collectState()
 
@@ -126,7 +126,7 @@ fun LabFeatureRoot(
         LabBench.ProcessDeath -> item { ProcessDeathBenchCard(state, holder) }
         LabBench.ChildStores -> item { ChildStoresBenchCard(state, holder) }
         LabBench.PlatformPorts -> item { PlatformPortsBenchCard(state, holder) }
-        LabBench.OnDeviceAi -> item { OnDeviceAiBenchCard(state, holder) }
+        LabBench.OnDeviceAi -> item { OnDeviceAiBenchCard(state, holder, traceProvider) }
       }
     }
   }
@@ -197,6 +197,7 @@ private fun ConcurrencyBenchCard(state: LabContract.State, holder: LabStoreHolde
               JobRunStatus.Completed -> Color(0xFF34D399)
               JobRunStatus.Cancelled -> MaterialTheme.colorScheme.tertiary
               JobRunStatus.Dropped -> Color(0xFFFB7185)
+              JobRunStatus.Failed -> MaterialTheme.colorScheme.error
             }
             Surface(
               color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -544,7 +545,7 @@ private enum class LabAbPreviewVariant { Control, ExpressBadge, SocialProof }
 
 @OptIn(EkamExperimentalApi::class)
 @Composable
-private fun OnDeviceAiBenchCard(state: LabContract.State, holder: LabStoreHolder) {
+private fun OnDeviceAiBenchCard(state: LabContract.State, holder: LabStoreHolder, traceProvider: () -> String?) {
   val ai = state.aiState
   Card(
     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
@@ -586,7 +587,7 @@ private fun OnDeviceAiBenchCard(state: LabContract.State, holder: LabStoreHolder
         }
         OutlinedButton(
           onClick = {
-            val traceText = EkamInspectorRegistry.stores.value.values.firstOrNull()?.observer?.exportTraceJson(5)
+            val traceText = traceProvider()
               ?: "Ekam MVI deterministic state transition trace with Latest search and Drop checkout."
             holder.onDeviceAiStore.dispatch(OnDeviceAiContract.Intent.SummarizeText(traceText))
           },

@@ -2,6 +2,7 @@ package com.ekam.mvi.platform
 
 import com.ekam.mvi.core.EkamError
 import com.ekam.mvi.core.EkamResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,6 +11,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import okhttp3.Callback
+import okhttp3.Call
+import okhttp3.Response
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -227,6 +234,20 @@ class OkHttpEkamClient(
     return executeRaw(request)
   }
 
+  /** Enqueues the request and cancels the underlying OkHttp call when its coroutine is cancelled. */
+  private suspend fun Call.awaitResponse(): Response = suspendCancellableCoroutine { continuation ->
+    continuation.invokeOnCancellation { cancel() }
+    enqueue(object : Callback {
+      override fun onFailure(call: Call, failure: java.io.IOException) {
+        if (continuation.isActive) continuation.resumeWithException(failure)
+      }
+
+      override fun onResponse(call: Call, response: Response) {
+        if (continuation.isActive) continuation.resume(response) else response.close()
+      }
+    })
+  }
+
   private suspend fun executeRaw(request: EkamHttpRequest): EkamResult<EkamHttpResponse> =
     withContext(Dispatchers.IO) {
       val trace = performanceTracer?.startTrace("http:${request.method.name}", mapOf("url" to request.url.take(60)))
@@ -242,7 +263,7 @@ class OkHttpEkamClient(
           EkamHttpMethod.PATCH -> builder.patch(reqBody ?: "".toRequestBody(null))
           EkamHttpMethod.DELETE -> if (reqBody != null) builder.delete(reqBody) else builder.delete()
         }
-        okHttpClient.newCall(builder.build()).execute().use { resp ->
+        okHttpClient.newCall(builder.build()).awaitResponse().use { resp ->
           val latency = System.currentTimeMillis() - start
           val bodyText = resp.body?.string().orEmpty()
           if (resp.isSuccessful) {
@@ -264,13 +285,15 @@ class OkHttpEkamClient(
             )
           }
         }
-      } catch (t: Throwable) {
+      } catch (cancelled: CancellationException) {
+        throw cancelled
+      } catch (failure: Exception) {
         EkamResult.Failure(
           EkamError(
             code = "NETWORK_ERROR",
-            message = t.message ?: "Network call failed",
+            message = failure.message ?: "Network call failed",
             recoverable = true,
-            cause = t,
+            cause = failure,
           ),
         )
       } finally {

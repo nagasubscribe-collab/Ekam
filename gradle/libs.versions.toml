@@ -1,6 +1,7 @@
 [versions]
 agp = "9.1.1"
 ekam = "1.0.0"
+ekamPlugin = "1.0.0"
 coreKtx = "1.18.0"
 junit = "4.13.2"
 junitVersion = "1.3.0"
@@ -35,7 +36,7 @@ okhttp = "4.10.0"
 moshiKotlin = "1.15.2"
 moshiKotlinCodegen = "1.15.2"
 datastorePreferences = "1.1.7"
-robolectric = "4.16.1"
+robolectric = "4.17"
 hilt = "2.57.1"
 firebaseBom = "35.1.0"
 secretsGradlePlugin = "2.0.1"
@@ -45,13 +46,17 @@ googleid = "1.1.1"
 workRuntimeKtx = "2.10.0"
 mlkitGenaiPrompt = "1.0.0-beta4"
 composeMultiplatform = "1.13.0"
-
+detekt = "2.0.0-alpha.7"
+androidLint = "32.1.1"
 
 [libraries]
 # Build-logic convention plugin dependencies
 android-gradlePlugin = { group = "com.android.tools.build", name = "gradle", version.ref = "agp" }
 kotlin-gradlePlugin = { group = "org.jetbrains.kotlin", name = "kotlin-gradle-plugin", version.ref = "kotlin" }
 compose-gradlePlugin = { group = "org.jetbrains.kotlin", name = "compose-compiler-gradle-plugin", version.ref = "kotlin" }
+detekt-gradlePlugin = { group = "dev.detekt", name = "detekt-gradle-plugin", version.ref = "detekt" }
+android-lint-api = { group = "com.android.tools.lint", name = "lint-api", version.ref = "androidLint" }
+android-lint-tests = { group = "com.android.tools.lint", name = "lint-tests", version.ref = "androidLint" }
 
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
@@ -110,13 +115,16 @@ androidx-credentials = { group = "androidx.credentials", name = "credentials", v
 androidx-credentials-play-services = { group = "androidx.credentials", name = "credentials-play-services-auth", version.ref = "credentials" }
 googleid = { group = "com.google.android.libraries.identity.googleid", name = "googleid", version.ref = "googleid" }
 
-# Published Ekam MVI 1.0 coordinates for external catalog consumers
+# Ekam MVI 1.0 coordinates for the first-release BOM and version catalog
 ekam-bom = { group = "com.ekam.mvi", name = "ekam-bom", version.ref = "ekam" }
 ekam-core = { group = "com.ekam.mvi", name = "ekam-core", version.ref = "ekam" }
 ekam-platform = { group = "com.ekam.mvi", name = "ekam-platform", version.ref = "ekam" }
 ekam-android = { group = "com.ekam.mvi", name = "ekam-android", version.ref = "ekam" }
+ekam-hilt = { group = "com.ekam.mvi", name = "ekam-hilt", version.ref = "ekam" }
 ekam-testing = { group = "com.ekam.mvi", name = "ekam-testing", version.ref = "ekam" }
-
+ekam-ai-api = { group = "com.ekam.mvi", name = "ekam-ai-api", version.ref = "ekam" }
+ekam-flow-model = { group = "com.ekam.mvi", name = "ekam-flow-model", version.ref = "ekam" }
+ekam-tooling = { group = "com.ekam.mvi", name = "ekam-tooling", version.ref = "ekam" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
@@ -129,11 +137,9 @@ google-devtools-ksp = { id = "com.google.devtools.ksp", version.ref = "googleDev
 secrets = { id = "com.google.android.libraries.mapsplatform.secrets-gradle-plugin", version.ref = "secretsGradlePlugin" }
 google-services = { id = "com.google.gms.google-services", version.ref = "googleServices" }
 
-# Ekam convention plugins (provided locally via includeBuild("build-logic") or published Maven repo)
-ekam-kotlin-library = { id = "ekam.kotlin.library", version.ref = "ekam" }
-ekam-android-library = { id = "ekam.android.library", version.ref = "ekam" }
-ekam-android-compose = { id = "ekam.android.compose", version.ref = "ekam" }
-ekam-android-feature = { id = "ekam.android.feature", version.ref = "ekam" }
-ekam-android-application = { id = "ekam.android.application", version.ref = "ekam" }
-ekam-maven-publish = { id = "ekam.maven.publish", version.ref = "ekam" }
-
+ekam-kotlin-library = { id = "ekam.kotlin.library", version.ref = "ekamPlugin" }
+ekam-android-library = { id = "ekam.android.library", version.ref = "ekamPlugin" }
+ekam-android-compose = { id = "ekam.android.compose", version.ref = "ekamPlugin" }
+ekam-android-feature = { id = "ekam.android.feature", version.ref = "ekamPlugin" }
+ekam-android-application = { id = "ekam.android.application", version.ref = "ekamPlugin" }
+ekam-maven-publish = { id = "ekam.maven.publish", version.ref = "ekamPlugin" }

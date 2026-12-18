@@ -134,6 +134,28 @@ class EkamPlatformPortsTest {
   }
 
   @Test
+  fun `LocalDemoEkamHttpClient applies middleware once before delegating real URLs`() = runTest {
+    var interceptorCalls = 0
+    var delegatedRequest: EkamHttpRequest? = null
+    val realClient = object : EkamHttpClient {
+      override suspend fun execute(request: EkamHttpRequest): EkamResult<EkamHttpResponse> {
+        delegatedRequest = request
+        return EkamResult.Success(EkamHttpResponse(200, "{}", emptyMap(), 1L))
+      }
+    }
+    val interceptor = EkamNetworkInterceptor { request, proceed ->
+      interceptorCalls += 1
+      proceed(request.copy(headers = request.headers + ("X-Test-Middleware" to "present")))
+    }
+    val client = LocalDemoEkamHttpClient(realClient, interceptors = listOf(interceptor))
+
+    client.execute(EkamHttpRequest(url = "https://api.example.test/orders"))
+
+    assertEquals(1, interceptorCalls)
+    assertEquals("present", delegatedRequest?.headers?.get("X-Test-Middleware"))
+  }
+
+  @Test
   fun `CrashBreadcrumbObserver and AnalyticsStoreObserver record store intents automatically`() {
     val clock = MutableClock()
     val analytics = DefaultEkamAnalytics(clock)

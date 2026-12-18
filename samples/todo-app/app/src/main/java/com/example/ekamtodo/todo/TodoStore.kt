@@ -2,142 +2,160 @@ package com.example.ekamtodo.todo
 
 import androidx.lifecycle.SavedStateHandle
 import com.ekam.mvi.android.EkamViewModel
+import com.ekam.mvi.core.ConcurrencyPolicy
 import com.ekam.mvi.core.DefaultEkamDispatchers
-import com.ekam.mvi.core.EffectHandler
 import com.ekam.mvi.core.EkamDispatchers
+import com.ekam.mvi.core.EkamRuntime
 import com.ekam.mvi.core.EkamStore
-import com.ekam.mvi.core.Reducer
-import com.ekam.mvi.core.Transition
-import com.ekam.mvi.platform.EkamPlatform
+import com.ekam.mvi.core.EkamStoreBuilder
+import com.ekam.mvi.core.SystemEkamClock
+import com.ekam.mvi.core.ekamStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 
-private const val STORAGE_KEY_TODOS = "ekam_todo_items"
+private fun EkamStoreBuilder<TodoState, TodoIntent, TodoEffect>.todoHandlers(
+  repository: TodoRepository,
+) {
+  on<TodoIntent.Load> {
+    reduce { copy(isLoading = true, errorMessage = null) }
+    runAsync(key = "todo_load", policy = ConcurrencyPolicy.Latest) {
+      try {
+        send(TodoIntent.Loaded(repository.getTodos()))
+      } catch (cancelled: CancellationException) {
+        throw cancelled
+      } catch (failure: Exception) {
+        send(TodoIntent.OperationFailed(TodoRepositoryOperation.LOAD, failure.message ?: "Unable to load tasks"))
+      }
+    }
+  }
 
-fun createTodoReducer(nextId: () -> String): Reducer<TodoState, TodoIntent, TodoCommand, TodoEffect> =
-  Reducer { state, intent ->
-    when (intent) {
-      TodoIntent.Load -> Transition(
-        state = state.copy(isLoading = true),
-        commands = listOf(TodoCommand.LoadSaved),
-      )
+  on<TodoIntent.DraftChanged> { intent -> reduce { copy(draft = intent.text) } }
 
-      is TodoIntent.Loaded -> Transition(
-        state = state.copy(items = intent.items, isLoading = false),
-      )
-
-      is TodoIntent.DraftChanged -> Transition(
-        state = state.copy(draft = intent.text),
-      )
-
-      TodoIntent.AddTodo -> {
-        val trimmed = state.draft.trim()
-        if (trimmed.isEmpty()) {
-          Transition(
-            state = state,
-            effects = listOf(TodoEffect.ShowMessage("Enter a task first")),
-          )
-        } else {
-          val updated = listOf(TodoItem(id = nextId(), title = trimmed)) + state.items
-          Transition(
-            state = state.copy(items = updated, draft = ""),
-            commands = listOf(TodoCommand.Persist(updated)),
-            effects = listOf(TodoEffect.ShowMessage("Added \"$trimmed\"")),
-          )
+  on<TodoIntent.AddTodo> {
+    val title = state.draft.trim()
+    if (title.isEmpty()) {
+      effect(TodoEffect.ShowMessage("Enter a task first"))
+    } else {
+      reduce { copy(pendingMutations = pendingMutations + 1, errorMessage = null) }
+      runAsync(key = "todo_mutations", policy = ConcurrencyPolicy.Sequential) {
+        try {
+          send(TodoIntent.Created(repository.createTodo(title)))
+        } catch (cancelled: CancellationException) {
+          throw cancelled
+        } catch (failure: Exception) {
+          send(TodoIntent.OperationFailed(TodoRepositoryOperation.CREATE, failure.message ?: "Unable to add task"))
         }
       }
+    }
+  }
 
-      is TodoIntent.ToggleTodo -> {
-        val updated = state.items.map { item ->
-          if (item.id == intent.id) item.copy(done = !item.done) else item
+  on<TodoIntent.ToggleTodo> { intent ->
+    val todo = state.items.firstOrNull { it.id == intent.id }
+    if (todo != null) {
+      val updated = todo.copy(done = !todo.done)
+      reduce { copy(pendingMutations = pendingMutations + 1, errorMessage = null) }
+      runAsync(key = "todo_mutations", policy = ConcurrencyPolicy.Sequential) {
+        try {
+          repository.updateTodo(updated)
+          send(TodoIntent.Updated(updated))
+        } catch (cancelled: CancellationException) {
+          throw cancelled
+        } catch (failure: Exception) {
+          send(TodoIntent.OperationFailed(TodoRepositoryOperation.UPDATE, failure.message ?: "Unable to update task"))
         }
-        Transition(
-          state = state.copy(items = updated),
-          commands = listOf(TodoCommand.Persist(updated)),
-        )
       }
+    }
+  }
 
-      is TodoIntent.DeleteTodo -> {
-        val updated = state.items.filterNot { it.id == intent.id }
-        Transition(
-          state = state.copy(items = updated),
-          commands = listOf(TodoCommand.Persist(updated)),
-          effects = listOf(TodoEffect.ShowMessage("Task deleted")),
-        )
+  on<TodoIntent.DeleteTodo> { intent ->
+    if (state.items.any { it.id == intent.id }) {
+      reduce { copy(pendingMutations = pendingMutations + 1, errorMessage = null) }
+      runAsync(key = "todo_mutations", policy = ConcurrencyPolicy.Sequential) {
+        try {
+          repository.deleteTodo(intent.id)
+          send(TodoIntent.Deleted(intent.id))
+        } catch (cancelled: CancellationException) {
+          throw cancelled
+        } catch (failure: Exception) {
+          send(TodoIntent.OperationFailed(TodoRepositoryOperation.DELETE, failure.message ?: "Unable to delete task"))
+        }
       }
+    }
+  }
 
-      is TodoIntent.SelectFilter -> Transition(
-        state = state.copy(filter = intent.filter),
+  on<TodoIntent.Loaded> { result ->
+    reduce { copy(items = result.items, isLoading = false, errorMessage = null) }
+  }
+
+  on<TodoIntent.Created> { result ->
+    reduce {
+      copy(
+        items = listOf(result.todo) + items,
+        draft = "",
+        pendingMutations = (pendingMutations - 1).coerceAtLeast(0),
+      )
+    }
+    effect(TodoEffect.ShowMessage("Added \"" + result.todo.title + "\""))
+  }
+
+  on<TodoIntent.Updated> { result ->
+    reduce {
+      copy(
+        items = items.map { if (it.id == result.todo.id) result.todo else it },
+        pendingMutations = (pendingMutations - 1).coerceAtLeast(0),
       )
     }
   }
 
-class TodoEffectHandler(
-  private val platform: EkamPlatform,
-) : EffectHandler<TodoCommand, TodoIntent> {
-  override suspend fun handle(
-    command: TodoCommand,
-    emit: suspend (TodoIntent) -> Unit,
-  ) {
-    when (command) {
-      TodoCommand.LoadSaved -> {
-        val raw = platform.keyValueStore.getString(STORAGE_KEY_TODOS).orEmpty()
-        val parsed = deserializeTodos(raw)
-        emit(TodoIntent.Loaded(parsed))
-      }
-
-      is TodoCommand.Persist -> {
-        platform.keyValueStore.putString(STORAGE_KEY_TODOS, serializeTodos(command.items))
-      }
+  on<TodoIntent.Deleted> { result ->
+    reduce {
+      copy(
+        items = items.filterNot { it.id == result.id },
+        pendingMutations = (pendingMutations - 1).coerceAtLeast(0),
+      )
     }
+    effect(TodoEffect.ShowMessage("Task deleted"))
   }
+
+  on<TodoIntent.OperationFailed> { failure ->
+    reduce {
+      copy(
+        pendingMutations = (pendingMutations - 1).coerceAtLeast(0),
+        isLoading = if (failure.operation == TodoRepositoryOperation.LOAD) false else isLoading,
+        errorMessage = failure.message,
+      )
+    }
+    effect(TodoEffect.ShowMessage(failure.message))
+  }
+
+  on<TodoIntent.SelectFilter> { intent -> reduce { copy(filter = intent.filter) } }
 }
-
-internal fun serializeTodos(items: List<TodoItem>): String =
-  items.joinToString(separator = "\n") { item ->
-    val safeTitle = item.title.replace("\n", " ").replace("|", "/")
-    "${item.id}|${if (item.done) "1" else "0"}|$safeTitle"
-  }
-
-internal fun deserializeTodos(raw: String): List<TodoItem> =
-  raw.lineSequence()
-    .mapNotNull { line ->
-      val parts = line.split("|", limit = 3)
-      if (parts.size == 3 && parts[0].isNotBlank()) {
-        TodoItem(id = parts[0], done = parts[1] == "1", title = parts[2])
-      } else {
-        null
-      }
-    }
-    .toList()
 
 fun createTodoStore(
   parentScope: CoroutineScope,
-  platform: EkamPlatform,
+  repository: TodoRepository,
   dispatchers: EkamDispatchers = DefaultEkamDispatchers,
-  nextId: () -> String = { "todo_${platform.clock.nowEpochMillis()}" },
-): EkamStore<TodoState, TodoIntent, TodoCommand, TodoEffect> = EkamStore(
+): EkamStore<TodoState, TodoIntent, TodoEffect> = ekamStore<TodoState, TodoIntent, TodoEffect>(
   name = "TodoStore",
   initialState = TodoState(),
-  reducer = createTodoReducer(nextId),
-  effectHandler = TodoEffectHandler(platform),
-  parentScope = parentScope,
-  dispatchers = dispatchers,
-  observers = platform.defaultObservers(),
-  clock = platform.clock,
-)
+  scope = parentScope,
+  runtime = EkamRuntime(dispatchers = dispatchers, clock = SystemEkamClock),
+) {
+  todoHandlers(repository)
+}
 
 class TodoViewModel(
-  platform: EkamPlatform,
+  repository: TodoRepository,
   savedStateHandle: SavedStateHandle,
-) : EkamViewModel<TodoState, TodoIntent, TodoCommand, TodoEffect>(
+) : EkamViewModel<TodoState, TodoIntent, TodoEffect>(
   storeName = "TodoStore",
   defaultInitialState = TodoState(),
-  reducer = createTodoReducer { "todo_${platform.clock.nowEpochMillis()}" },
-  effectHandler = TodoEffectHandler(platform),
   savedStateHandle = savedStateHandle,
   stateSaver = TodoStateSaver,
-  dispatchers = platform.dispatchers,
-  clock = platform.clock,
-  bootstrapCommands = listOf(TodoCommand.LoadSaved),
-  observers = platform.defaultObservers(),
-)
+  runtime = EkamRuntime(dispatchers = DefaultEkamDispatchers, clock = SystemEkamClock),
+  block = { todoHandlers(repository) },
+) {
+  init {
+    store.dispatch(TodoIntent.Load)
+  }
+}

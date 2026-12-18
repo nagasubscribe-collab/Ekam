@@ -1,83 +1,56 @@
-# Core Concepts (Beginner's Guide)
+# Core Concepts: Ekam 1.0
 
-New to **MVI** (Model-View-Intent) or **Ekam**? This 5-minute guide explains every core concept in plain English—no prior MVI experience required.
+This guide explains the mental model behind Ekam 1.0. You do not need prior MVI experience.
 
----
+## 1. What is a store?
 
-## 1. What Is a Store?
+A store is the predictable state engine for a feature. It:
 
-A **Store** (`EkamStore`) is the **brain of a screen or feature** (not a database!).
+1. Holds one immutable state snapshot.
+2. Accepts typed intents describing user actions or asynchronous results.
+3. Runs one matching synchronous handler for each accepted intent.
+4. Emits one-shot effects and schedules asynchronous tasks after the state transition commits.
 
-It does four simple jobs:
-1. Holds the **single current `State`** of your screen (e.g., search text, loading spinner, list of items, error message).
-2. Accepts **`Intent`s** (things that happened, like *"user tapped Login"* or *"server returned 10 items"*).
-3. Runs your **`Reducer`** to calculate the next `State` safely on one predictable path.
-4. Runs background work (**`Command`s** like network/database calls) and sends one-time UI notifications (**`Effect`s** like Snackbars or Navigation).
+The public store type is `EkamStore<State, Intent, Effect>`. There is no public command type or command generic in the 1.0 authoring API.
 
-> **Is a Store the same as an Android `ViewModel`?**  
-> Think of **`EkamStore`** as the **engine** (pure Kotlin—zero Android imports, super fast to unit test) and **`EkamViewModel`** as the **Android holder** that keeps your Store alive across screen rotations and hooks it into `SavedStateHandle`.
+## 2. The coffee-shop analogy
 
----
+| Ekam concept | Coffee shop | Meaning |
+|---|---|---|
+| State | Order board | Immutable snapshot of what the UI should display |
+| Intent | Customer order slip | A user action or result from background work |
+| Handler / reducer block | Manager updating the board | Synchronous, deterministic state transition |
+| Async task | Kitchen work ticket | Network, database, file, or other suspend work |
+| Effect | Calling a customer when an order is ready | One-shot UI event such as navigation or snackbar |
+| Store | Whole workflow | Serializes transitions and coordinates tasks |
 
-## 2. The Coffee Shop Analogy (Understand Ekam in 30 Seconds)
+The handler is not a place for I/O. It updates state synchronously and declares tasks to run after the transition.
 
-Imagine a small specialty coffee shop:
+## 3. Follow one button tap
 
-| Ekam Concept | Coffee Shop Equivalent | Plain-English Meaning |
-| :--- | :--- | :--- |
-| **`Screen` (Compose UI)** | The menu display board & counter | Shows the current `State` and sends `Intent`s when a user taps something |
-| **`State`** | The order board showing what's ready | An immutable snapshot of everything currently visible on screen |
-| **`Intent`** | Customer's order slip (*"1 Latte"*) | A signal that something happened (user tap or background result) |
-| **`Reducer`** | The Manager updating the order board | Pure, instant rule: `oldState + intent -> newState` (+ optional work tickets) |
-| **`Command`** | A kitchen ticket (*"Brew 1 Latte"*) | A description of background work to execute (API call, DB write, AI prompt) |
-| **`EffectHandler`** | The Barista operating the espresso machine | Actually performs the async `Command` and sends a result `Intent` back |
-| **`Effect`** | Calling *"Order #42 ready!"* once over the speaker | A transient, in-process UI event (Snackbar, Toast, Navigate, Haptic) delivered to one collector at most once |
-| **`Store`** | The entire coffee shop workflow | Connects Screen, Reducer, EffectHandler, and observers in one clean loop |
+A user taps Refresh:
 
----
+1. The UI dispatches `Intent.Refresh`.
+2. The store accepts it into its bounded intent queue.
+3. The serialized actor invokes the matching `on<Intent.Refresh>` handler.
+4. The handler commits `State(isLoading = true)` and registers a task.
+5. The task calls the repository away from the reducer path.
+6. The task sends `Intent.Refreshed(result)` back through the store.
+7. The store processes that result as another serialized transition.
 
-## 3. Tracing One Button Tap Step-by-Step
+State always changes through the store. Background work never mutates UI state directly.
 
-Here is exactly what happens when a user taps **"Refresh Weather"** on a screen:
-
-```mermaid
-sequenceDiagram
-    participant UI as Compose Screen
-    participant Store as EkamStore
-    participant Reducer as Pure Reducer
-    participant Handler as EffectHandler (API)
-
-    UI->>Store: 1. dispatch(Intent.RefreshClicked)
-    Store->>Reducer: 2. reduce(oldState, RefreshClicked)
-    Reducer-->>Store: 3. Transition(state = Loading, command = FetchWeather)
-    Store-->>UI: 4. StateFlow emits Loading -> Spinner appears!
-    Store->>Handler: 5. handle(Command.FetchWeather)
-    Handler->>Store: 6. emit(Intent.WeatherLoaded(72°F))
-    Store->>Reducer: 7. reduce(loadingState, WeatherLoaded(72°F))
-    Reducer-->>Store: 8. Transition(state = Success(72°F), effect = ShowSnackbar("Updated!"))
-    Store-->>UI: 9. StateFlow emits 72°F + Channel emits Snackbar once!
-```
-
-Notice the golden rule: **data only flows in one direction (Unidirectional Data Flow)**. The UI never mutates state directly, and background threads never touch the UI directly.
-
----
-
-## 4. Your First Tiny Store (10-Line Counter)
-
-You don't need complex files to start. Here is a complete working counter using Ekam's lightweight **Tier 1 `ekamStore { }`**:
+## 4. A tiny counter
 
 ```kotlin
-// 1. State: what the UI displays (always an immutable data class)
 data class CounterState(val count: Int = 0) : EkamState
 
-// 2. Intent: what the user can do
 sealed interface CounterIntent : EkamIntent {
   data object Increment : CounterIntent
   data object Reset : CounterIntent
 }
 
-// 3. Store: connects State + Intents
-val counterStore = ekamStore<CounterState, CounterIntent, NoEffect>(
+val counterStore = ekamStore<CounterState, CounterIntent>(
   name = "CounterStore",
   initialState = CounterState(),
   scope = viewModelScope,
@@ -91,79 +64,65 @@ val counterStore = ekamStore<CounterState, CounterIntent, NoEffect>(
 }
 ```
 
-And in Jetpack Compose:
+The UI observes `store.state` and dispatches intents from event callbacks. A ViewModel can own the store lifetime.
+
+## 5. Add asynchronous work
 
 ```kotlin
-@Composable
-fun CounterScreen(store: EkamStore<CounterState, CounterIntent, NoCommand, NoEffect>) {
-  val state by store.collectState() // Re-draws automatically when count changes
+sealed interface SearchIntent : EkamIntent {
+  data class QueryChanged(val query: String) : SearchIntent
+  data class ResultsLoaded(val items: List<String>) : SearchIntent
+}
 
-  Column {
-    Text("Count: ${state.count}")
-    Button(onClick = { store.dispatch(CounterIntent.Increment) }) {
-      Text("+1")
+data class SearchState(
+  val query: String = "",
+  val items: List<String> = emptyList(),
+) : EkamState
+
+val searchStore = ekamStore<SearchState, SearchIntent>(
+  name = "SearchStore",
+  initialState = SearchState(),
+  scope = viewModelScope,
+) {
+  on<SearchIntent.QueryChanged> { intent ->
+    reduce { copy(query = intent.query) }
+    runAsync(key = "search", policy = ConcurrencyPolicy.Latest) {
+      send(SearchIntent.ResultsLoaded(repository.search(intent.query)))
     }
+  }
+  on<SearchIntent.ResultsLoaded> { intent ->
+    reduce { copy(items = intent.items) }
   }
 }
 ```
 
----
+The Latest policy cancels older work with the same key. Other policies are Concurrent, Drop, and Sequential (FIFO). Retry is configured separately through `RetryPolicy`.
 
-## 5. When Should I Use a Store (and Which Kind)?
+## 6. State or effect?
 
-**You do NOT need a Store for every little piece of UI state!** Use this decision chart:
+- Put information that should remain visible until changed or dismissed in **state**: form errors, loading, selected tab, offline banner.
+- Put transient events in **effects**: show a snackbar, navigate, trigger haptics.
 
-```mermaid
-flowchart TD
-    Q1{"Is this pure visual UI state?<br/>(e.g., dropdown expanded, scroll position, password eye toggle)"}
-    Q1 -- "Yes" --> REM["Use plain Compose<br/>remember { mutableStateOf(...) }<br/>(No Store needed!)"]
-    Q1 -- "No (business / screen state)" --> Q2{"Does it run async work?<br/>(API calls, DB, retries, AI, WorkManager)"}
-    Q2 -- "No (local filters, tabs, form steps)" --> T1["Use Tier 1: ekamStore { }<br/>(~10 lines, zero Command ceremony)"]
-    Q2 -- "Yes" --> Q3{"Is it reused inside multiple screens?<br/>(e.g., Update Banner, AI Widget)"}
-    Q3 -- "Yes" --> CHILD["Create a Child Store<br/>and attach via connectChild(...)"]
-    Q3 -- "No (main screen)" --> T2["Use Tier 2: Full EkamStore / EkamViewModel<br/>(3 files: Contract, Store, Screen)"]
-```
+Effects use a bounded single-consumer queue. Multiple collectors compete for items; install one lifecycle-aware collector. Overflow drops the new effect and increments `droppedEffectCount`. Effects are not durable state.
 
-### Quick Reference Table
+## 7. When should you use a store?
 
-| Scenario | Recommended Tool | Why |
-| :--- | :--- | :--- |
-| Dropdown open/closed, animation progress, `LazyListState` | Compose `remember` | Ephemeral visual detail; doesn't belong in business logic |
-| Filter bar, sort selector, simple settings toggle | **Tier 1 `ekamStore { }`** | Minimal code, still gets Time-Travel & StrictMode |
-| Login, Search, Product List, Checkout, Profile | **Tier 2 `EkamViewModel` (`EkamStore`)** | Clean separation of pure `Reducer` + async `EffectHandler` + `ConcurrencyPolicy` |
-| Shared sub-feature (In-App Update banner, Cart badge, On-Device AI panel) | **Child Store (`connectChild`)** | Independently testable & drop-in reusable without a God ViewModel |
+You do not need a store for every visual detail.
 
----
+| Scenario | Recommended approach |
+|---|---|
+| Dropdown expanded, scroll position, password visibility | Compose `remember` |
+| Business state, filters, form workflow | Ekam store with the simple DSL |
+| Search, repository calls, retries, uploads | Same DSL with `runAsync` |
+| Reusable independent feature | Child store with explicit mappings and ownership |
 
-## 6. Coming from MVVM? Here's the Difference
+## 8. What makes Ekam predictable?
 
-If you've built Android apps with standard Jetpack `ViewModel` + `MutableStateFlow`, Ekam will feel very familiar—just safer and more structured:
+- One serialized transition path.
+- Immutable state snapshots.
+- I/O and suspension outside reducer execution.
+- Typed result intents.
+- Explicit concurrency, retry, and lifecycle behavior.
+- Injectable runtime resources and bounded queues.
 
-| Standard MVVM | Ekam MVI 1.0 | Benefit |
-| :--- | :--- | :--- |
-| Multiple `MutableStateFlow`s (`isLoading`, `error`, `items`) that can get out of sync | One immutable `State` data class + `Loadable<T>` | Impossible states like `isLoading = true && error != null` vanish |
-| ViewModel calls `viewModelScope.launch { ... }` and mutates state inline | Pure synchronous `Reducer` emits typed `Command` → `EffectHandler` runs it | 100% pure unit tests + safe Time-Travel debugging |
-| Manual `var searchJob: Job? = null` to cancel stale searches | `override val concurrencyPolicy = ConcurrencyPolicy.Latest` | Zero race conditions or double-tap checkout bugs |
-| `SharedFlow` or `Boolean` flags for Snackbars/Navigation | Bounded `Channel` `EkamEffect` + `store.CollectEffects { }` | Buffers short collector gaps within capacity; overflow is reported, delivery is at-most-once and not durable |
-
----
-
-## 7. Beginner FAQ
-
-### Why can't I make an API call directly inside `Reducer.reduce()`?
-Because `Reducer` must be **instant and deterministic** (like pure math: `2 + 2 = 4`). Keeping I/O out of `Reducer` means:
-- Your UI never freezes waiting for a lock.
-- Time-Travel scrubbing can replay states without accidentally charging a credit card twice!
-- Unit tests run in 1 millisecond with zero mocks.
-
-### Should a dialog or error banner be `State` or `Effect`?
-Use this simple rule:
-- **Stays visible on screen until dismissed** (alert dialog, offline banner, inline validation error) → put it in **`State`**.
-- **Happens once and disappears** (Snackbar/Toast, navigate to next screen, haptic vibration) → emit it as an **`Effect`**.
-
-### Can I have more than one Store on a screen?
-Yes! Usually a screen has **one main Store** (hosted in `EkamViewModel`), and if the screen grows complex (e.g., search + filter chips + update banner + AI assistant), you break reusable pieces into **Child Stores** and connect them with `parentStore.connectChild(childStore, ...)`.
-
----
-
-Ready to try it? Head to **[Getting Started (5 Minutes)](getting-started.md)** or jump straight into **[Tutorial 1: Build Your First Feature](tutorials/01-first-feature.md)**!
+Continue with [Getting Started](ekam-1.0.md) and [Tutorial 1](tutorials/01-first-feature.md).
