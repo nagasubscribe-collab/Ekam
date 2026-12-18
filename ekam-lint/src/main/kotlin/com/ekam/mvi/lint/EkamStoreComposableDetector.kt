@@ -27,8 +27,10 @@ class EkamStoreComposableDetector : Detector(), SourceCodeScanner {
   override fun createUastHandler(context: JavaContext): UElementHandler =
     object : UElementHandler() {
       override fun visitCallExpression(node: UCallExpression) {
-        if (node.methodName != "ekamStore") return
         val resolvedMethod = node.resolve() ?: return
+        // Resolve the declaration name rather than the source identifier so Kotlin import aliases
+        // cannot bypass the rule.
+        if (resolvedMethod.name != "ekamStore") return
         val ownerName = resolvedMethod.containingClass?.qualifiedName.orEmpty()
         if (!ownerName.startsWith("com.ekam.mvi.core.")) return
 
