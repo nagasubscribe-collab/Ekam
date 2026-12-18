@@ -417,6 +417,8 @@ class SlowTransitionAlertObserver(
   private val logger: EkamLogger,
   private val thresholdMicros: Long = 8_000L, // 8ms (half a 60fps frame)
 ) : StoreObserver {
+  override val requiresTransitionTrace: Boolean = true
+
   override fun onTransition(entry: TraceEntry) {
     if (entry.reducerDurationMicros > thresholdMicros) {
       logger.w(
