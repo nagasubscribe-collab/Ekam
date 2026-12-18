@@ -8,7 +8,6 @@ import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.ekamStore
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -33,6 +32,7 @@ class EkamInspectorRegistryTest {
     ) {
       on<Intent.Increment> { reduce { copy(value = value + 1) } }
     }
+    val firstHandle = EkamInspectorRegistry.stores.value.getValue("duplicate-name")
     val second = ekamStore<State, Intent, Effect>(
       name = "duplicate-name",
       initialState = State(value = 10),
