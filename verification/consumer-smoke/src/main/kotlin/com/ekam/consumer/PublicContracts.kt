@@ -29,7 +29,7 @@ fun createConsumerStoreWithPersistence(
   scope: CoroutineScope,
   runtime: EkamRuntime,
 ): EkamStore<CounterState, CounterIntent, CounterEffect> =
-  ekamStore(
+  ekamStore<CounterState, CounterIntent, CounterEffect>(
     name = "consumer-persistence-contract",
     initialState = CounterState(),
     scope = scope,

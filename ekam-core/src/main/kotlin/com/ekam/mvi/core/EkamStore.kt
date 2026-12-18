@@ -321,12 +321,27 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
       when (val mode = source.mode) {
         SubscriptionMode.AlwaysActive -> scope.launch { collectEventSourceSafely(source) }
         is SubscriptionMode.WhileSubscribed -> scope.launch {
+          var sourceJob: Job? = null
           mutableState.subscriptionCount
             .map { it > 0 }
             .distinctUntilChanged()
-            .collectLatest { hasSubscribers ->
-              if (hasSubscribers) collectEventSourceSafely(source)
+            .collect { hasSubscribers ->
+              if (hasSubscribers) {
+                if (sourceJob?.isActive != true) {
+                  sourceJob = launch { collectEventSourceSafely(source) }
+                }
+              } else {
+                // Keep the upstream alive across brief collector gaps (for example, a
+                // configuration change). StateFlow subscriptionCount is rechecked after
+                // the grace period so a returning subscriber does not restart the source.
+                delay(mode.stopTimeoutMs)
+                if (mutableState.subscriptionCount.value == 0) {
+                  sourceJob?.cancelAndJoin()
+                  sourceJob = null
+                }
+              }
             }
+          sourceJob?.cancelAndJoin()
         }
       }
     }
@@ -396,7 +411,18 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     val lane = sequentialQueues.computeIfAbsent(key) { Channel(config.taskBufferCapacity) }
     if (sequentialWorkers[key] == null) {
       val worker = scope.launch(runtime.dispatchers.default) {
-        for (queued in lane) executeTask(queued)
+        for (queued in lane) {
+          try {
+            executeTask(queued)
+          } catch (cancelled: CancellationException) {
+            throw cancelled
+          } catch (failure: Exception) {
+            // A task must never terminate its shared sequential lane. This is a final
+            // isolation boundary for failures outside the normal executeTask handling.
+            notifyObservers { it.onTaskFailure(name, queued.id, queued.typeName, failure) }
+            publishTask(queued, TaskLifecycleOutcome.FAILED)
+          }
+        }
       }
       sequentialWorkers[key] = worker
       worker.invokeOnCompletion {
