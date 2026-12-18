@@ -46,7 +46,17 @@ jobs:
           languages: java-kotlin
           build-mode: manual
       - name: Build Kotlin and Java sources for CodeQL
-        run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
+        run: |
+          ./gradlew --no-daemon --stacktrace \
+            :ekam-core:test :ekam-flow-model:test :ekam-ai-api:test :ekam-tooling:test \
+            :ekam-lint:test :studio:desktop:test \
+            :ekam-platform:testDebugUnitTest :ekam-hilt:testDebugUnitTest \
+            :ekam-android:testDebugUnitTest :ekam-testing:testDebugUnitTest \
+            :feature:adrs:testDebugUnitTest :feature:lab:testDebugUnitTest \
+            :feature:inspector:testDebugUnitTest :feature:roastops:testDebugUnitTest \
+            :app:testDebugUnitTest :app:assembleDebug
+          ./gradlew --no-daemon --stacktrace -p samples/todo-app :app:testDebugUnitTest :app:assembleDebug
+          ./gradlew --no-daemon --stacktrace -p build-logic :convention:build
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: "/language:java-kotlin"
