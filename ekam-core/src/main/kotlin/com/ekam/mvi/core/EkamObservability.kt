@@ -188,7 +188,7 @@ interface StoreObserver {
  * Reads backing fields directly instead of parsing `toString()`, so commas, equals signs, and
  * nested delimiters inside property values cannot be mistaken for property boundaries.
  */
-internal object StateDiffCalculator {
+object StateDiffCalculator {
   /**
    * Reads top-level state properties as string values in deterministic alphabetical field order.
    *
