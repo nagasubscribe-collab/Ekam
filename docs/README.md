@@ -2,7 +2,7 @@
 
 > **1.0 branch documentation:** Start with the [Ekam 1.0 guide](ekam-1.0.md), [1.0 tutorials](tutorials/01-first-feature.md), and [production acceptance matrix](architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md). The legacy Getting Started and FAQ pages describe the superseded prototype API and must not be used as 1.0 API guidance.
 
-This documentation site contains both the historical prototype documentation and the in-progress **Ekam MVI 1.0** redesign. The `feat/ekam-2.0` development branch is the canonical source for the new 1.0.0 release; old package instructions are historical.
+This documentation site contains both the historical prototype documentation and the redesigned **Ekam MVI 1.0** implementation, now merged into `main` through [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58). The stable 1.0.0 release has not yet been published; old package instructions are historical and refer to superseded prototype artifacts.
 
 ## Recommended Learning Path
 
