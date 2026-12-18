@@ -274,15 +274,6 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     val nextSequence = transitionSequence.incrementAndGet()
     mutableState.value = transition.currentState
     val committedAtEpochMs = runtime.clock.nowEpochMillis()
-    val committedEvent = TransitionCommittedEvent(
-      storeName = name,
-      occurredAtEpochMs = committedAtEpochMs,
-      transitionSequence = nextSequence,
-      intentType = intent.javaClass.simpleName,
-      reducerDurationMicros = reducerDurationMicros,
-    )
-    publishEvent(committedEvent)
-    notifyObservers { it.onTransitionCommitted(committedEvent) }
     if (shouldBuildTransitionTrace) {
       val trace = TraceEntry(
         index = nextSequence.toInt(),
@@ -302,14 +293,15 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     if (transition.currentState != previousState && (persistence != null || onStatePersisted != null)) {
       persistenceQueue.trySend(transition.currentState)
     }
-    publishEvent(
-      TransitionCommittedEvent(
-        storeName = name,
-        occurredAtEpochMs = runtime.clock.nowEpochMillis(),
-        transitionSequence = nextSequence,
-        intentType = intent.javaClass.simpleName,
-      ),
+    val committedEvent = TransitionCommittedEvent(
+      storeName = name,
+      occurredAtEpochMs = committedAtEpochMs,
+      transitionSequence = nextSequence,
+      intentType = intent.javaClass.simpleName,
+      reducerDurationMicros = reducerDurationMicros,
     )
+    publishEvent(committedEvent)
+    notifyObservers { it.onTransitionCommitted(committedEvent) }
     transition.effects.forEach { effect ->
       if (effectQueue.trySend(effect).isFailure) {
         mutableDroppedEffectCount.update { it + 1L }
