@@ -62,7 +62,26 @@ object AppStoreObservers {
 
 Ekam's default observers and application-provided observers are combined into the injected `EkamRuntime`. Observer callbacks are diagnostic hooks; failures must not change reducer/task execution.
 
-## 4. Manual DI
+## 4. Add network interceptors
+
+The Hilt module also exposes an `EkamNetworkInterceptor` set. Contributions are passed into the default platform HTTP client after the built-in session authorization interceptor:
+
+```kotlin
+@Module
+@InstallIn(SingletonComponent::class)
+object AppNetworkInterceptors {
+  @Provides
+  @IntoSet
+  fun clientHeaderInterceptor(): EkamNetworkInterceptor =
+    EkamNetworkInterceptor { request, proceed ->
+      proceed(request.copy(headers = request.headers + ("X-Client" to "android")))
+    }
+}
+```
+
+The Hilt set is unordered; do not rely on relative ordering between application contributions. If an interceptor requires a custom chain or transport, provide a complete `EkamHttpClient` through an `EkamPlatformConfigurer`.
+
+## 5. Manual DI
 
 For applications without Hilt, create the runtime once in the composition root:
 
@@ -76,12 +95,12 @@ val runtime = EkamRuntime(
 
 Pass the same runtime to stores that should share those resources and observers. Construct a separate runtime when a subsystem needs isolated dispatchers, clock, or diagnostics.
 
-## 5. Koin and other containers
+## 6. Koin and other containers
 
 Bind `EkamRuntime` as an application-scoped singleton using the same constructor arguments. The core runtime has no Koin or Hilt dependency. Keep platform-specific objects in platform/Android modules rather than adding them to core.
 
-## 6. Verify your DI graph
+## 7. Verify your DI graph
 
-The Hilt integration test verifies that the injected runtime receives the exact platform clock and dispatchers and contains the resolved observer set. Add a component-level test for any application-specific multibindings or runtime overrides.
+The Hilt integration test verifies singleton port bindings, runtime clock/dispatcher/observer assembly, and that an application-contributed network interceptor reaches the default local HTTP client. Add a component-level test for any application-specific multibindings or runtime overrides.
 
 See [Ekam 1.0 Getting Started](../ekam-1.0.md) for the store API and the [acceptance matrix](../architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md) for release status.
