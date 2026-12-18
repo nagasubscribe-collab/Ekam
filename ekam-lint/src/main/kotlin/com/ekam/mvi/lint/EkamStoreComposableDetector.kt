@@ -39,9 +39,7 @@ class EkamStoreComposableDetector : Detector(), SourceCodeScanner {
           .firstOrNull { it is ULambdaExpression || it is UMethod }
           ?.let { scope ->
             when (scope) {
-              is ULambdaExpression -> scope.functionalInterfaceType
-                ?.annotations
-                ?.any { it.qualifiedName == COMPOSABLE_ANNOTATION } == true
+              is ULambdaExpression -> isComposableLambda(scope)
               is UMethod -> scope.uAnnotations
                 .any { it.qualifiedName == COMPOSABLE_ANNOTATION }
               else -> false
@@ -58,6 +56,27 @@ class EkamStoreComposableDetector : Detector(), SourceCodeScanner {
         }
       }
     }
+
+  private fun isComposableLambda(lambda: ULambdaExpression): Boolean {
+    val annotatedFunctionType = lambda.functionalInterfaceType
+      ?.annotations
+      ?.any { it.qualifiedName == COMPOSABLE_ANNOTATION } == true
+    if (annotatedFunctionType) return true
+
+    // Kotlin UAST can expose the lambda's erased FunctionN type without its type-use
+    // annotation. In that case, inspect the resolved parameter at the call site.
+    val call = lambda.uastParent as? UCallExpression ?: return false
+    val resolvedCall = call.resolve() ?: return false
+    val argumentIndex = call.valueArguments.indexOfFirst {
+      it === lambda || it.sourcePsi == lambda.sourcePsi
+    }
+    if (argumentIndex < 0) return false
+    return resolvedCall.parameterList.parameters
+      .getOrNull(argumentIndex)
+      ?.type
+      ?.annotations
+      ?.any { it.qualifiedName == COMPOSABLE_ANNOTATION } == true
+  }
 
   companion object {
     private const val COMPOSABLE_ANNOTATION = "androidx.compose.runtime.Composable"
