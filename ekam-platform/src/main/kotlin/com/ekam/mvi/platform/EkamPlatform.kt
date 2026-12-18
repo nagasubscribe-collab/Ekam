@@ -82,6 +82,8 @@ data class EkamPlatform(
     var experiments: EkamExperiments? = null
     var connectivity: EkamConnectivity? = null
     var httpClient: EkamHttpClient? = null
+    /** Additional middleware chained after the built-in session authorization interceptor. */
+    var networkInterceptors: List<EkamNetworkInterceptor> = emptyList()
     var appUpdater: EkamAppUpdater? = null
     var appReviewer: EkamAppReviewer? = null
     var workScheduler: EkamWorkScheduler? = null
@@ -104,13 +106,14 @@ data class EkamPlatform(
       val resolvedExperiments = experiments ?: DefaultEkamExperiments(resolvedSession, resolvedAnalytics)
       val resolvedConnectivity = connectivity ?: AndroidConnectivityMonitor(context)
       val authInterceptor = AuthHeaderNetworkInterceptor(resolvedSession)
+      val resolvedInterceptors = listOf(authInterceptor) + networkInterceptors
       val realOkHttp = OkHttpEkamClient(
-        interceptors = listOf(authInterceptor),
+        interceptors = resolvedInterceptors,
         performanceTracer = resolvedPerf,
       )
       val demoClient = LocalDemoEkamHttpClient(
         realClient = realOkHttp,
-        interceptors = listOf(authInterceptor),
+        interceptors = resolvedInterceptors,
         connectivity = resolvedConnectivity,
         performanceTracer = resolvedPerf,
       )

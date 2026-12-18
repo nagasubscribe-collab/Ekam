@@ -20,7 +20,9 @@ object EkamPlatformHiltModule {
   fun provideEkamPlatform(
     @ApplicationContext context: Context,
     configurers: Set<@JvmSuppressWildcards EkamPlatformConfigurer>,
+    networkInterceptors: Set<@JvmSuppressWildcards com.ekam.mvi.platform.EkamNetworkInterceptor>,
   ): EkamPlatform = EkamPlatform.build(context) {
+    this.networkInterceptors = networkInterceptors.toList()
     configurers.forEach { it.configure(this) }
   }
 

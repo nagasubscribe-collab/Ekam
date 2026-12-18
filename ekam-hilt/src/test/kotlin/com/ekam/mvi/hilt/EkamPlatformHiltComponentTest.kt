@@ -16,11 +16,13 @@ import dagger.multibindings.IntoSet
 import javax.inject.Inject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertNotNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlinx.coroutines.runBlocking
 
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -77,6 +79,9 @@ class EkamPlatformHiltComponentTest {
     assertEquals(4, observers.size) // Three Ekam defaults plus one app contribution.
     assertEquals(1, interceptors.size)
     assertEquals(4242L, platform.clock.nowEpochMillis())
+    runBlocking { platform.httpClient.execute(EkamHttpRequest(url = "ekam://hilt-interceptor-smoke")) }
+    assertNotNull(platform.demoHttpClient)
+    assertEquals("present", platform.demoHttpClient?.lastCapturedHeaders?.value?.get("X-Hilt-Interceptor"))
   }
 }
 
@@ -95,5 +100,7 @@ object EkamHiltTestContributions {
   @Provides
   @IntoSet
   fun testInterceptor(): EkamNetworkInterceptor =
-    EkamNetworkInterceptor { request, proceed -> proceed(request) }
+    EkamNetworkInterceptor { request, proceed ->
+      proceed(request.copy(headers = request.headers + ("X-Hilt-Interceptor" to "present")))
+    }
 }
