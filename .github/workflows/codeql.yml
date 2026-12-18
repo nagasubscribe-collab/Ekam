@@ -36,6 +36,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947 # v4
         with:
           gradle-version: "9.3.1"
+      # The app's debug signing config points at this checked-in CI-only keystore.
+      # Prepare it before CodeQL's autobuild invokes Gradle assemble.
+      - name: Prepare debug keystore
+        shell: bash
+        run: |
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
       - uses: github/codeql-action/init@107d1bed955603d0450c957e04541fd3660ec063 # v3
         with:
           languages: java-kotlin
