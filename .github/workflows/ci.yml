@@ -119,14 +119,36 @@ jobs:
             :ekam-ai-api:publishToMavenLocal :ekam-flow-model:publishToMavenLocal \
             :ekam-tooling:publishToMavenLocal
       - name: Compile independent consumer against published 1.0 artifacts
-        run: gradle --no-daemon --stacktrace -p verification/consumer-smoke clean build
+        shell: bash
+        run: |
+          # Retry transient Maven Central throttling; deterministic build errors still fail all attempts.
+          for attempt in 1 2 3; do
+            if gradle --no-daemon --stacktrace -p verification/consumer-smoke clean build; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep "$((attempt * 20))"
+            fi
+          done
+          exit 1
       - name: Publish Android candidate artifacts to local Maven
         run: |
           gradle --no-daemon --stacktrace -Pekam.publish.version=1.0.0 \
             :ekam-platform:publishToMavenLocal :ekam-android:publishToMavenLocal
           unzip -l ekam-android/build/outputs/aar/ekam-android-release.aar | grep -q 'lint.jar'
       - name: Compile independent Android consumer against published artifacts
-        run: gradle --no-daemon --stacktrace -p verification/android-consumer-smoke :app:compileDebugKotlin :app:lint
+        shell: bash
+        run: |
+          # Retry transient Maven Central throttling; deterministic build errors still fail all attempts.
+          for attempt in 1 2 3; do
+            if gradle --no-daemon --stacktrace -p verification/android-consumer-smoke :app:compileDebugKotlin :app:lint; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep "$((attempt * 20))"
+            fi
+          done
+          exit 1
       - name: Upload Android test reports
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

@@ -1,6 +1,6 @@
 # Ekam 1.0 — Getting Started
 
-Ekam 1.0 uses one progressive authoring model. The old `EkamCommand`, `Reducer`, `EffectHandler`, and four-parameter `LegacyEkamStore` authoring surface is internal migration infrastructure and is not part of the 1.0 consumer API. A store owns immutable state, accepts typed intents, emits one-shot effects, and schedules asynchronous work through internal task descriptors. The public store has three type parameters: state, intent, and effect. There is no public command generic.
+Ekam 1.0 uses one progressive authoring model. The superseded prototype `EkamCommand`, `Reducer`, `EffectHandler`, and four-parameter store APIs are not shipped; there are no compatibility shims or migration path. A store owns immutable state, accepts typed intents, emits one-shot effects, and schedules asynchronous work through internal task descriptors. The public store has three type parameters: state, intent, and effect. There is no public command generic.
 
 > This guide describes the 1.0 branch API. The new 1.0.0 release candidate is undergoing final validation; consult the [1.0 acceptance matrix](architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md) and [1.0 release notes](releases/1.0.0.md) before treating a branch build as a stable release.
 
@@ -103,16 +103,24 @@ Import inspector APIs from `com.ekam.mvi.inspector`. They are experimental and s
 ## 7. Compose child stores explicitly
 
 ```kotlin
-parent.connectChildStore(
-  child = childStore,
-  ownership = ChildStoreOwnership.OWNED,
-  mapStateToParentIntent = { childState ->
-    ParentIntent.ChildChanged(childState.value)
-  },
-  mapEffectToParentIntent = { childEffect ->
-    null // explicitly ignore child effects
-  },
-)
+val parent = ekamStore<ParentState, ParentIntent, ParentEffect>(
+  name = "ParentStore",
+  initialState = ParentState(),
+  scope = viewModelScope,
+) {
+  on<ParentIntent.ChildChanged> { changed ->
+    reduce { copy(childValue = changed.value) }
+  }
+
+  child(
+    child = childStore,
+    ownership = ChildStoreOwnership.OWNED,
+    mapStateToParentIntent = { childState ->
+      ParentIntent.ChildChanged(childState.value)
+    },
+    mapEffectToParentIntent = { null }, // explicitly ignore child effects
+  )
+}
 ```
 
 State and effects require explicit mappings. `OWNED` means the parent closes the child; `BORROWED` means the parent only detaches. A child can have one active parent connection. Use `closeAndJoin()` when shutdown must await task and child cleanup.
@@ -121,7 +129,7 @@ State and effects require explicit mappings. `OWNED` means the parent closes the
 
 Core defines the platform-neutral `StatePersistence<S>` port. Its synchronous `restore(defaultState)` runs before the store is exposed; its suspendable `persist(state)` runs on the runtime IO dispatcher after commits. Persistence uses a conflated latest-snapshot queue, so a slow writer does not block the actor and intermediate snapshots may be coalesced.
 
-On Android, create the adapter with `savedStateHandle.persist(MyStateSaver)` from `:ekam-android` and pass it as `persistence = persistence` to `ekamStore`. The Android adapter keeps `SavedStateHandle` and AndroidX types out of core. The optional `onStatePersisted` callback is also asynchronous and runs after the persistence port.
+On Android, create the adapter with `savedStateHandle.persist(MyStateSaver)` from `:ekam-android` and register it inside the store DSL with `persist(persistence)`. The Android adapter keeps `SavedStateHandle` and AndroidX types out of core. The optional callback can be registered as `persist(persistence) { committedState -> ... }`; it runs asynchronously after the persistence port.
 
 ## 9. Close stores
 

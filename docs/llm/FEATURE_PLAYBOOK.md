@@ -61,3 +61,7 @@ Do not launch untracked business work from a composable. Dispatch an intent and 
 Use deterministic test dispatchers and the coroutine test scheduler. Cover state transitions, emitted effects, task policies, cancellation, retry eligibility, failures, and queue behavior. Add a Compose robot test for important user journeys when the feature has meaningful UI behavior.
 
 Run the focused module test, then the relevant Showcase and standalone consumer builds. Record the exact commit and CI run; do not call a snippet compile-verified until it has been compiled.
+
+## Store lifecycle and composition
+
+Keep feature behavior in the same progressive DSL. Register external intent streams with `source(eventSource)`, platform-neutral state persistence with `persist(port)`, child-store ownership and mappings with `child(...)`, and synchronous initialization with `onStart { ... }`. Use `StateStore<S, I, E>` when a function or repository should depend on the store contract without naming the concrete implementation. Do not create a second lightweight store API for simple screens.
