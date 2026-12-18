@@ -275,7 +275,6 @@ jobs:
 
   performance:
     name: Runtime performance baseline
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -306,7 +305,7 @@ jobs:
           ARCHITECTURE: ${{ needs.architecture.result }}
           PERFORMANCE: ${{ needs.performance.result }}
         run: |
-          printf 'core=%s platform=%s showcase=%s sample=%s architecture=%s performance=%s\\n' "$CORE" "$PLATFORM" "$SHOWCASE" "$SAMPLE" "$ARCHITECTURE" "$PERFORMANCE"
+          printf 'core=%s platform=%s showcase=%s sample=%s architecture=%s performance=%s\n' "$CORE" "$PLATFORM" "$SHOWCASE" "$SAMPLE" "$ARCHITECTURE" "$PERFORMANCE"
           for result in "$CORE" "$PLATFORM" "$SHOWCASE" "$SAMPLE" "$ARCHITECTURE" "$PERFORMANCE"; do
             if [ "$result" != success ]; then
               echo "::error::A required validation job did not succeed."
