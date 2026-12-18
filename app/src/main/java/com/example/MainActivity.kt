@@ -105,6 +105,9 @@ import kotlinx.coroutines.launch
  * @property selectedIcon Filled Material icon rendered when this destination is active.
  * @property unselectedIcon Outlined Material icon rendered when this destination is inactive.
  */
+private const val MAX_EXPORTED_TRACE_ENTRIES = 5
+private const val TRACE_PILL_CORNER_RADIUS_PERCENT = 50
+
 enum class EkamDestination(
   val routeId: String,
   val label: String,
@@ -231,7 +234,7 @@ class MainActivity : ComponentActivity() {
 
       EkamMviTheme(darkTheme = darkTheme) {
         CompositionLocalProvider(LocalEkamPlatform provides hostViewModel.platform) {
-          EkamShowcaseAppShell(
+          ekamShowcaseAppShell(
             hostViewModel = hostViewModel,
             roastOpsAssets = roastOpsAssets,
             darkTheme = darkTheme,
@@ -258,7 +261,9 @@ class MainActivity : ComponentActivity() {
  */
 @OptIn(ExperimentalMaterial3Api::class, EkamExperimentalApi::class)
 @Composable
-fun EkamShowcaseAppShell(
+@Suppress("FunctionNaming") // Compose public API names use PascalCase by convention.
+@Suppress("CyclomaticComplexMethod", "LongMethod") // Keep adaptive shell layout and navigation decisions together.
+fun ekamShowcaseAppShell(
   hostViewModel: EkamHostViewModel,
   roastOpsAssets: RoastOpsAssets,
   darkTheme: Boolean,
@@ -398,7 +403,7 @@ fun EkamShowcaseAppShell(
               holder = hostViewModel.labHolder,
               snackbarHostState = snackbarHostState,
               traceProvider = {
-                EkamInspectorRegistry.stores.value.values.firstOrNull()?.observer?.exportTraceJson(5)
+                EkamInspectorRegistry.stores.value.values.firstOrNull()?.observer?.exportTraceJson(MAX_EXPORTED_TRACE_ENTRIES)
               },
             )
 
@@ -415,7 +420,7 @@ fun EkamShowcaseAppShell(
           if (currentDestination == EkamDestination.RoastOps || currentDestination == EkamDestination.Lab) {
             Surface(
               onClick = { showQuickInspectorSheet = true },
-              shape = RoundedCornerShape(50),
+              shape = RoundedCornerShape(TRACE_PILL_CORNER_RADIUS_PERCENT),
               color = MaterialTheme.colorScheme.surfaceContainerHigh,
               border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.6f)),
               shadowElevation = 6.dp,
