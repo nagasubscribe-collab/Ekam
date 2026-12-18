@@ -261,8 +261,7 @@ class MainActivity : ComponentActivity() {
  */
 @OptIn(ExperimentalMaterial3Api::class, EkamExperimentalApi::class)
 @Composable
-@Suppress("FunctionNaming") // Compose public API names use PascalCase by convention.
-@Suppress("CyclomaticComplexMethod", "LongMethod") // Keep adaptive shell layout and navigation decisions together.
+@Suppress("FunctionNaming", "CyclomaticComplexMethod", "LongMethod") // Compose naming and cohesive adaptive shell layout.
 fun ekamShowcaseAppShell(
   hostViewModel: EkamHostViewModel,
   roastOpsAssets: RoastOpsAssets,
@@ -403,7 +402,9 @@ fun ekamShowcaseAppShell(
               holder = hostViewModel.labHolder,
               snackbarHostState = snackbarHostState,
               traceProvider = {
-                EkamInspectorRegistry.stores.value.values.firstOrNull()?.observer?.exportTraceJson(MAX_EXPORTED_TRACE_ENTRIES)
+                EkamInspectorRegistry.stores.value.values.firstOrNull()
+                  ?.observer
+                  ?.exportTraceJson(MAX_EXPORTED_TRACE_ENTRIES)
               },
             )
 
