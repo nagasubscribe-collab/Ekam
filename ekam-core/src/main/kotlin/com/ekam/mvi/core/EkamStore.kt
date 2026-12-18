@@ -428,7 +428,12 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
         latestJobs.remove(task.concurrencyKey)?.cancel(
           CancellationException("Superseded by a newer task for '" + task.concurrencyKey + "'."),
         )
-        val job = launchTask(task, start = CoroutineStart.LAZY)
+        lateinit var job: Job
+        job = launchTask(
+          task,
+          start = CoroutineStart.LAZY,
+          beforeResultDispatch = { latestJobs.remove(task.concurrencyKey, job) },
+        )
         latestJobs[task.concurrencyKey] = job
         job.invokeOnCompletion { latestJobs.remove(task.concurrencyKey, job) }
         job.start()
@@ -437,7 +442,11 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
         if (!dropKeys.add(task.concurrencyKey)) {
           publishTask(task, TaskLifecycleOutcome.DROPPED)
         } else {
-          launchTask(task) { dropKeys.remove(task.concurrencyKey) }
+          launchTask(
+            task,
+            beforeResultDispatch = { dropKeys.remove(task.concurrencyKey) },
+            after = { dropKeys.remove(task.concurrencyKey) },
+          )
         }
       }
       ConcurrencyPolicy.Sequential -> enqueueSequential(task)
@@ -474,22 +483,30 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   private fun launchTask(
     task: TaskDescriptor<I>,
     start: CoroutineStart = CoroutineStart.DEFAULT,
+    beforeResultDispatch: () -> Unit = {},
     after: () -> Unit = {},
   ): Job = scope.launch(runtime.dispatchers.default, start = start) {
     try {
-      executeTask(task)
+      executeTask(task, beforeResultDispatch)
     } finally {
       after()
     }
   }
 
-  private suspend fun executeTask(task: TaskDescriptor<I>) {
+  private suspend fun executeTask(
+    task: TaskDescriptor<I>,
+    beforeResultDispatch: () -> Unit = {},
+  ) {
     var attempt = 1
     var baseDelay = task.retryPolicy?.initialDelayMs ?: 0L
     while (true) {
       publishTask(task, TaskLifecycleOutcome.STARTED, attempt)
       try {
         task.execute { result ->
+          // The work has produced a result. Release keyed admission before waiting for the
+          // actor to acknowledge that result: its handler may schedule another task with this
+          // same key. Completion cleanup remains idempotent for tasks with no result.
+          beforeResultDispatch()
           try {
             send(result)
           } catch (cancelled: CancellationException) {
