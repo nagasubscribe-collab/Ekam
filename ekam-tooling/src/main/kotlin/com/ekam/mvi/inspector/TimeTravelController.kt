@@ -8,6 +8,7 @@ import com.ekam.mvi.core.StoreObserver
 import com.ekam.mvi.core.StrictModeWarning
 import com.ekam.mvi.core.SystemEkamClock
 import com.ekam.mvi.core.TraceEntry
+import com.ekam.mvi.core.TransitionCommittedEvent
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -512,6 +513,8 @@ class CompositeStoreObserver(
     notifyEach { it.onIntentReceived(storeName, intent) }
   override fun onIntentReceived(storeName: String, storeId: String, intent: com.ekam.mvi.core.EkamIntent) =
     notifyEach { it.onIntentReceived(storeName, storeId, intent) }
+  override fun onTransitionCommitted(event: TransitionCommittedEvent) =
+    notifyEach { it.onTransitionCommitted(event) }
   override fun onTransition(entry: TraceEntry) = notifyEach { it.onTransition(entry) }
   override fun onCommandEvent(event: CommandTraceEvent) = notifyEach { it.onCommandEvent(event) }
   override fun onTaskFailure(storeName: String, taskId: String, taskType: String, throwable: Throwable) =
