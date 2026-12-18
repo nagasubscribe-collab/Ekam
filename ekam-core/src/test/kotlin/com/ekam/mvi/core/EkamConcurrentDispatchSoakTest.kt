@@ -39,7 +39,7 @@ class EkamConcurrentDispatchSoakTest {
       initialState = State(),
       scope = this,
       runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-      config = EkamStoreConfig(intentBufferCapacity = 32),
+      config = EkamStoreConfig(intentBufferCapacity = 1),
     ) {
       on<Intent.Increment> {
         reduce {
