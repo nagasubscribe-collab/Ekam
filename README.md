@@ -4,7 +4,7 @@
 
 Ekam 1.0 uses one progressive store API: simple features start with a small typed DSL, and advanced features use the same model with task scheduling, persistence, observability, and child-store composition.
 
-> **Release status:** Ekam 1.0 is under active development on [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58). It is not a stable published release. The previously published 1.0.0 artifacts are superseded prototype packages. The redesigned 1.0.0 packages will be published only after the release gates pass. See the [1.0 release notes draft](docs/releases/1.0.0.md) and [acceptance matrix](docs/architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md).
+> **Release status:** The redesigned Ekam 1.0 implementation has been merged into [`main`](https://github.com/nagasubscribe-collab/Ekam/commit/4e974ca61722dd9f82c5480f61c4e31a6c6313a4) via [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58). The stable 1.0.0 release has **not** been published. Previously published 1.0.0 artifacts are superseded prototype packages and are not the redesigned release. Publication to GitHub Packages will occur only after the remaining release gates pass and explicit release approval is given. See the [1.0 release notes](docs/releases/1.0.0.md) and [production acceptance matrix](docs/architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md).
 
 ## Core principles
 
@@ -55,12 +55,12 @@ val counterStore = ekamStore<CounterState, CounterIntent>(
 
 ## Build from source
 
-Use the first-release branch while it is in development:
+Build the merged first-release implementation from the default branch:
 
 ```bash
 git clone https://github.com/nagasubscribe-collab/Ekam.git
 cd Ekam
-git checkout feat/ekam-2.0
+git checkout main
 ./gradlew :ekam-core:test
 ```
 
@@ -68,7 +68,7 @@ Run the Android, showcase, and sample checks using the task groups defined by th
 
 ## Project status
 
-The first-production-release redesign is developed and validated through [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58). The PR is ready for engineering review. Implementation, consumer migration, executable documentation examples, ABI checks, stress/performance tests, dependency verification, and exact-head CI have passed. Review and release approval remain separate decisions. No stable release is implied by this branch.
+The first-production-release redesign was merged through [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58) into `main` (merge commit [`4e974ca`](https://github.com/nagasubscribe-collab/Ekam/commit/4e974ca61722dd9f82c5480f61c4e31a6c6313a4)). The PR's required CI and associated security, dependency, consumer, and platform checks passed on its final head before merge. This confirms implementation/merge status, not release publication: release validation, signing/credentials, final release approval, and tagged publication remain separate steps.
 
 ## License
 
