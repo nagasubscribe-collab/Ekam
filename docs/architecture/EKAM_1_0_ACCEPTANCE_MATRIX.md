@@ -3,7 +3,7 @@
 This matrix is the release gate for the 1.0 redesign. A capability is complete only when the implementation exists on the candidate revision and deterministic tests plus consumer builds pass on that exact commit.
 
 **Candidate branch:** `feat/ekam-2.0`  
-**Last fully verified candidate:** `64d51d0826ac1ce250f17d679b5c232eb4f63985` (historical checkpoint; later commits require a fresh full matrix)  
+**Current candidate:** validation is pending on the latest PR head; the last full green run is historical evidence only.  
 **PR:** [#58](https://github.com/nagasubscribe-collab/Ekam/pull/58) (draft; not approved for merge or release)
 
 ## Core runtime
@@ -24,7 +24,7 @@ This matrix is the release gate for the 1.0 redesign. A capability is complete o
 | Inspector, time travel and strict mode | Optional tooling module, lifecycle registration, bounded history, live-state isolation and warning tests | Implemented in `:ekam-tooling`; Core has lifecycle observer hooks only. `TimeTravelController` tracks unique store instances and scrubbing changes only the tooling projection; live `EkamStore.state` is never rewound. CI verification pending |
 | Platform-neutral core | Dependency graph, `Ekam.configure` builder, `EkamPlatform.toEkamRuntime`, and architecture boundary checks | Implemented; platform conversion includes default platform observers and optional tooling observers without a core-to-tooling dependency. Architecture-boundary job passed |
 | Handler matching and overload semantics | Exact/supertype matching, ambiguity, duplicate registration and unhandled intent tests | Exact matches take precedence; assignable fallback is deterministic and ambiguous matches fail with a diagnostic instead of silently choosing an arbitrary handler. Regression tests added; CI verification pending |
-| `send()` acknowledgement semantics | API docs and tests agree with ratified contract | Decision needs ratification: current `send()` waits for the synchronous transition commit, but never waits for effects/tasks. The original execution plan described queue acceptance. Record the stronger commit-acknowledgement choice in ADR-014 or change the implementation before release |
+| `send()` acknowledgement semantics | API docs and tests agree with ratified contract | Ratified in ADR-014: `send()` waits for the synchronous transition commit and never waits for effects/tasks; `dispatch()` reports queue acceptance only |
 
 ## Consumer migration
 
@@ -52,16 +52,16 @@ This matrix is the release gate for the 1.0 redesign. A capability is complete o
 
 | Gate | Evidence | Current assessment |
 |---|---|---|
-| Publication coverage | Every documented public artifact is represented in the BOM/catalog and release workflow | Core/platform/Android/Hilt/testing plus AI API, Flow Model and Inspector Runtime libraries are included in the BOM/catalog and tagged publication workflow; desktop Studio is distributed as native packages |
+| Publication coverage | Every documented public artifact is represented in the BOM/catalog and release workflow | Core/platform/Android/Hilt/testing plus AI API, Flow Model and `:ekam-tooling` are included in the BOM/catalog and tagged publication workflow; desktop Studio is distributed as native packages |
 | Full required CI matrix | All required jobs green on exact candidate SHA | Full required CI passed on `fb01efe`: [run #50108544340](https://github.com/nagasubscribe-collab/Ekam/actions/runs/50108544340). All six required jobs succeeded; documentation-only security/acceptance updates after that run require a final full run on the updated PR head |
 | API/binary compatibility | Kotlin API dump plus JVM/Android ABI review | Generated ABI dump is available as a CI artifact and public API compile tests pass; checked-in baseline and automated compatibility enforcement remain open |
 | Concurrency and lifecycle stress | Repeated deterministic stress tests, no leaks/deadlocks and measured performance baselines | Deterministic lifecycle race and close/join tests pass; broader soak/performance baseline and thresholds remain open |
 | Security/privacy | Redaction, diagnostics payload and dependency review | Opt-in loopback-only, outbound-only transport with bounded queues and best-effort redaction; documentation now states loopback is not authentication and prohibits remote exposure. No client authentication/TLS is provided. Appropriate for trusted local development only; dependency/security audit remains open |
 | Dependency boundaries | Core/platform/Android/Studio dependency graph reviewed | Passed on the exact candidate; Studio optional-dependency boundary check green |
-| Publication metadata | Generated POM/module metadata and version catalog match 1.0.0 | Passed on the last full CI run; Hilt, AI API, Flow Model and Inspector Runtime POMs, BOM/catalog checks all green |
-| Local publication and consumer smoke | Publish core/BOM/plugin markers to Maven Local, then compile a separate consumer | Passed on the last full CI run; independent Gradle project resolves the 1.0 BOM, core, AI API, Flow Model and Inspector Runtime artifacts, applies `ekam.kotlin.library`, and compiles the canonical DSL |
+| Publication metadata | Generated POM/module metadata and version catalog match 1.0.0 | Passed on the last full CI run; Hilt, AI API, Flow Model and `:ekam-tooling` POM, BOM/catalog checks all green |
+| Local publication and consumer smoke | Publish core/BOM/plugin markers to Maven Local, then compile a separate consumer | Passed on the last full CI run; independent Gradle project resolves the 1.0 BOM, core, AI API, Flow Model and `:ekam-tooling` artifacts, applies `ekam.kotlin.library`, and compiles the canonical DSL |
 | Remote publication and signing | Tagged GitHub Packages publication, sources/Javadoc and signing verification | Configured but intentionally not executed; no release tag or publication approval |
-| Static analysis | Detekt, immutable-state rules, Android Lint checks in CI | Open; no Detekt configuration or custom Android Lint checks are present on this branch |
+| Static analysis | Detekt, immutable-state rule, Android Lint checks in CI | Detekt and built-in Android Lint enforcement are configured; current-head CI verification is pending. Custom project-specific Android Lint rules are not implemented |
 | External release-candidate validation | Clean consumer resolves a non-stable candidate from the remote registry | Open; current independent Gradle consumer uses Maven Local, not a remotely published candidate |
 | Old package cleanup | Inventory all old package versions, download counts and dependency references; remove only superseded artifacts | Open; package-version inventory/download counts and deletion have not been completed |
 | Distribution target | Explicit decision on GitHub Packages versus Maven Central | Open; this PR configures GitHub Packages publication; Maven Central publishing is not implemented |
@@ -76,8 +76,8 @@ This matrix is the release gate for the 1.0 redesign. A capability is complete o
 - The acceptance/security documentation has since been clarified; a final full CI run on the updated PR head is required before review.
 - The release notes explicitly state the clean-break policy: no compatibility shims, adapters, aliases, or migration guide from the superseded prototype.
 - Recent API hardening adds the effect-free two-generic factory, single-reduce enforcement, persistence callback cancellation isolation, asynchronous bounded observer delivery, the `StatePersistence<S>` port, drain-before-close ordering, and the `Ekam.configure { installTooling() }` extension boundary. These changes require the current CI run to finish on the exact head.
-- The first-release package version is 1.0.0. Existing GitHub Packages 1.0.0 artifacts are superseded prototypes; deletion remains blocked on package-version/download-count inventory.
-- Detekt/custom Android Lint, checked-in ABI baseline, documentation snippet compilation, external LLM evaluation, security/dependency audit, and broader concurrency/performance soak remain release blockers.
+- The first-release package version is 1.0.0. Existing GitHub Packages 1.0.0 artifacts are superseded prototypes; deletion remains blocked on package-version/download-count inventory. The optional tooling implementation is published as `:ekam-tooling`, not a separate Inspector Runtime module.
+- Checked-in ABI baselines, documentation snippet compilation, external LLM evaluation, full dependency/security audit, broader lifecycle/performance soak, and custom project-specific Android Lint rules remain release blockers. Detekt and built-in Android Lint enforcement are configured but need current-head CI validation.
 - Vendor-isolated Firebase, LaunchDarkly and Sentry adapter modules from the original roadmap are not yet implemented; confirm whether these are required for the initial 1.0.0 release or a post-release extension set.
 - This is validation evidence, not release approval. Remote publication/signing and stable release remain intentionally unexecuted pending explicit project-owner approval.
 
