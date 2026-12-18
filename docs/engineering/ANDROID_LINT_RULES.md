@@ -17,4 +17,4 @@ The detector checks the resolved Ekam core factory, so unrelated functions with 
 ./gradlew :app:lint :feature:roastops:lint :feature:lab:lint
 ```
 
-The rule is applied to Android modules through the convention plugins; consumers do not need to add the lint artifact manually when using the repository build conventions.
+The rule is applied to Android modules in the source build through the convention plugins and is embedded into the published `:ekam-android` AAR through `lintPublish`. Consumers of that AAR receive the rule without adding a separate lint dependency.

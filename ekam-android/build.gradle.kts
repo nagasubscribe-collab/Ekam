@@ -14,6 +14,7 @@ android {
 }
 
 dependencies {
+  add("lintPublish", projects.ekamLint)
   api(projects.ekamCore)
   api(projects.ekamPlatform)
   api(libs.androidx.lifecycle.runtime.compose)

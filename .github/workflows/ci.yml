@@ -128,7 +128,7 @@ jobs:
           gradle --no-daemon --stacktrace -Pekam.publish.version=1.0.0 \
             :ekam-platform:publishToMavenLocal :ekam-android:publishToMavenLocal
       - name: Compile independent Android consumer against published artifacts
-        run: gradle --no-daemon --stacktrace -p verification/android-consumer-smoke :app:compileDebugKotlin
+        run: gradle --no-daemon --stacktrace -p verification/android-consumer-smoke :app:compileDebugKotlin :app:lint
       - name: Upload Android test reports
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
