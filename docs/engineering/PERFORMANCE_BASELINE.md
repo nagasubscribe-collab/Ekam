@@ -29,15 +29,15 @@ No numeric pass/fail threshold is configured. The five-round output is retained 
 
 ## Latest recorded CI sample
 
-The most recent five-round sample before increasing warm-up to 100,000 operations was collected on commit `451493003aff9a4d235b642cdc0debd07d22dfe6` (run `50258735469`):
+Five-round CI sample on commit `4a4a7ce668e5b3875be377a8893d764494a67570` (performance job in run `50263565927`):
 
 | Scenario | Median transitions/s | Min–max transitions/s | p50 / p95 / p99 batch latency |
 |---|---:|---:|---:|
-| Sequential | 1,351,637 | 484,440–1,724,152 | 0.718 / 2.447 / 3.387 µs |
-| Four producers | 1,968,002 | 929,866–2,040,403 | — |
-| Lightweight observer | 782,639 | 359,475–819,521 | 1.235 / 2.497 / 10.987 µs |
-| Full-trace observer | 116,830 | 94,638–132,775 | 7.131 / 12.773 / 15.623 µs |
+| Sequential | 1,503,451 | 447,574–1,541,984 | 0.648 / 2.125 / 5.667 µs |
+| Four producers | 1,719,816 | 846,068–1,852,031 | — |
+| Lightweight observer | 705,154 | 539,818–721,409 | 1.389 / 2.640 / 2.964 µs |
+| Full-trace observer | 145,940 | 142,274–175,247 | 5.823 / 13.541 / 15.247 µs |
 
-Environment: Temurin JDK 21.0.13.1, Linux amd64, 4 reported processors; 10,000 warm-up and 100,000 measured transitions per round, five rounds, batches of 100. The first round is materially slower due to JIT warm-up, which is why the harness now uses 100,000 warm-up transitions. The next candidate run will replace this pre-adjustment sample with the current warm-up setting.
+Environment: Temurin JDK 21.0.13.1, Linux amd64, 4 reported processors; 100,000 warm-up and 100,000 measured transitions per round, five rounds, batches of 100. The first round remains more affected by JIT compilation, so compare medians and ranges rather than a single round.
 
-Observer counts in that run: lightweight observer delivered 455,705 callbacks and dropped 88,561 diagnostic notifications; full-trace observer delivered 499,462 callbacks and dropped 1,618. These counts are diagnostics, not state-transition loss.
+Observer counts: lightweight observer delivered 492,895 callbacks and dropped 14,199 diagnostic notifications; full-trace observer delivered all 500,000 callbacks with no drops. These counts are diagnostics, not state-transition loss.
