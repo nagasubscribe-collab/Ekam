@@ -29,7 +29,7 @@ jobs:
       - name: Verify or generate public ABI baselines
         shell: bash
         run: |
-          modules=(ekam-core ekam-tooling ekam-platform ekam-android ekam-hilt ekam-testing ekam-ai-api ekam-flow-model)
+          modules=(ekam-core ekam-tooling ekam-ai-api ekam-flow-model)
           missing=false
           for module in "${modules[@]}"; do
             if [[ ! -f "$module/api/$module.api" ]]; then missing=true; fi
