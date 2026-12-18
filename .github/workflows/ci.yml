@@ -153,7 +153,7 @@ jobs:
           jar tf embedded-ekam-lint.jar | grep -q 'META-INF/services/com.android.tools.lint.client.api.IssueRegistry'
       - name: Publish framework artifacts to Maven Local
         run: |
-          gradle --no-daemon --stacktrace -Pekam.publish.version=1.0.0 \
+          gradle --no-daemon --no-configuration-cache --stacktrace -Pekam.publish.version=1.0.0 \
             :ekam-core:publishToMavenLocal :ekam-bom:publishToMavenLocal \
             :ekam-ai-api:publishToMavenLocal :ekam-flow-model:publishToMavenLocal \
             :ekam-tooling:publishToMavenLocal :ekam-platform:publishToMavenLocal \
@@ -294,7 +294,7 @@ jobs:
   dependency-integrity-bootstrap:
     name: Dependency locks and verification metadata
     if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feat/ekam-2.0'
-    needs: [core, platform, showcase, sample, architecture, performance]
+    needs: [core, showcase, sample, architecture, performance]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -330,11 +330,11 @@ jobs:
           for file in "${required[@]}"; do
             if [[ ! -s "$file" ]]; then complete=false; fi
           done
-          if [[ "$complete" == "true" ]]; then
-            echo "Dependency locks and checksum metadata are already checked in; normal CI resolves against them."
+          if [[ "$complete" == "true" ]] && grep -q 'dokka-core-1.4.32' gradle/verification-metadata.xml; then
+            echo "Dependency locks and publication checksums are already checked in; normal CI resolves against them."
             exit 0
           fi
-          gradle --no-daemon --stacktrace --write-locks --write-verification-metadata sha256 \
+          gradle --no-daemon --no-configuration-cache --stacktrace --write-locks --write-verification-metadata sha256 \
             :ekam-core:test :ekam-flow-model:test :ekam-ai-api:test :ekam-tooling:test \
             :ekam-lint:test :studio:desktop:test :verification:docs-snippets:compileKotlin \
             :ekam-platform:testDebugUnitTest :ekam-hilt:testDebugUnitTest \
@@ -343,9 +343,13 @@ jobs:
             :feature:adrs:lint :feature:roastops:lint :feature:lab:lint :feature:inspector:lint \
             :feature:adrs:testDebugUnitTest :feature:lab:testDebugUnitTest \
             :feature:inspector:testDebugUnitTest :feature:roastops:testDebugUnitTest \
-            :app:lint :app:testDebugUnitTest :ekam-android:assembleRelease
-          gradle --no-daemon --stacktrace -p build-logic --write-locks --write-verification-metadata sha256 :convention:build
-          gradle --no-daemon --stacktrace -p samples/todo-app --write-locks --write-verification-metadata sha256 \
+            :app:lint :app:testDebugUnitTest :ekam-android:assembleRelease \
+            :ekam-core:publishToMavenLocal :ekam-bom:publishToMavenLocal \
+            :ekam-ai-api:publishToMavenLocal :ekam-flow-model:publishToMavenLocal \
+            :ekam-tooling:publishToMavenLocal :ekam-platform:publishToMavenLocal \
+            :ekam-android:publishToMavenLocal
+          gradle --no-daemon --no-configuration-cache --stacktrace -p build-logic --write-locks --write-verification-metadata sha256 :convention:build
+          gradle --no-daemon --no-configuration-cache --stacktrace -p samples/todo-app --write-locks --write-verification-metadata sha256 \
             :app:testDebugUnitTest :app:assembleDebug
           git fetch origin "${GITHUB_HEAD_REF}"
           git checkout -B "${GITHUB_HEAD_REF}" "origin/${GITHUB_HEAD_REF}"
