@@ -1,6 +1,5 @@
 package com.ekam.mvi.core
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -22,7 +21,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -60,7 +58,7 @@ class EkamStoreHardeningTest {
   }
 
   @Test
-  fun `dispatch preserves FIFO commits and unchanged state creates no transition`() = runTest {
+  fun `dispatch preserves FIFO commits and unchanged state keeps the same snapshot`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val snapshots = mutableListOf<Int>()
     val observer = object : StoreObserver {
@@ -80,15 +78,20 @@ class EkamStoreHardeningTest {
     }
 
     var expected = 0
+    val expectedSnapshots = mutableListOf<Int>()
     for (amount in 1..40) {
       expected += amount
       store.dispatch(Intent.Add(amount))
-      if (amount % 10 == 0) store.dispatch(Intent.NoOp)
+      expectedSnapshots += expected
+      if (amount % 10 == 0) {
+        store.dispatch(Intent.NoOp)
+        expectedSnapshots += expected
+      }
     }
     advanceUntilIdle()
 
     assertEquals(expected, store.state.value.count)
-    assertEquals((1..40).runningTotals(), snapshots)
+    assertEquals(expectedSnapshots, snapshots)
     store.closeAndJoin()
   }
 
@@ -517,8 +520,4 @@ class EkamStoreHardeningTest {
     assertEquals("next=x,y", diff.single().after)
   }
 
-  private fun IntRange.runningTotals(): List<Int> {
-    var total = 0
-    return map { total += it; total }
-  }
 }
