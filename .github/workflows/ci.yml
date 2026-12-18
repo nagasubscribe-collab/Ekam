@@ -75,15 +75,7 @@ jobs:
         with: { gradle-version: '9.3.1' }
       - name: Generate ephemeral Android debug keystore
         run: |
-          keytool -genkeypair -v \\
-            -keystore debug.keystore \\
-            -storepass android \\
-            -alias androiddebugkey \\
-            -keypass android \\
-            -keyalg RSA \\
-            -keysize 2048 \\
-            -validity 10000 \\
-            -dname "CN=Android Debug,O=Android,C=US"
+          keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
       - name: Test platform, Hilt, Android, and testing modules
         run: |
           gradle --no-daemon --stacktrace \
@@ -159,15 +151,7 @@ jobs:
         with: { gradle-version: '9.3.1' }
       - name: Generate ephemeral Android debug keystore
         run: |
-          keytool -genkeypair -v \\
-            -keystore debug.keystore \\
-            -storepass android \\
-            -alias androiddebugkey \\
-            -keypass android \\
-            -keyalg RSA \\
-            -keysize 2048 \\
-            -validity 10000 \\
-            -dname "CN=Android Debug,O=Android,C=US"
+          keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
       - name: Test showcase features and app
         run: |
           gradle --no-daemon --stacktrace \
@@ -192,17 +176,6 @@ jobs:
         with: { distribution: temurin, java-version: '21', cache: gradle }
       - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947 # v4
         with: { gradle-version: '9.3.1' }
-      - name: Generate ephemeral Android debug keystore
-        run: |
-          keytool -genkeypair -v \\
-            -keystore debug.keystore \\
-            -storepass android \\
-            -alias androiddebugkey \\
-            -keypass android \\
-            -keyalg RSA \\
-            -keysize 2048 \\
-            -validity 10000 \\
-            -dname "CN=Android Debug,O=Android,C=US"
       - name: Test Todo sample against checked-out Ekam source and build APK
         run: |
           gradle --no-daemon --stacktrace -p samples/todo-app \
