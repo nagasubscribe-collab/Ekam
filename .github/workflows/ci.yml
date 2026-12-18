@@ -379,6 +379,9 @@ jobs:
           SAMPLE: ${{ needs.sample.result }}
           ARCHITECTURE: ${{ needs.architecture.result }}
           PERFORMANCE: ${{ needs.performance.result }}
+          DEPENDENCY_INTEGRITY: ${{ needs.dependency-integrity-bootstrap.result }}
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
           printf 'core=%s platform=%s showcase=%s sample=%s architecture=%s performance=%s\n' "$CORE" "$PLATFORM" "$SHOWCASE" "$SAMPLE" "$ARCHITECTURE" "$PERFORMANCE"
           for result in "$CORE" "$PLATFORM" "$SHOWCASE" "$SAMPLE" "$ARCHITECTURE" "$PERFORMANCE"; do
