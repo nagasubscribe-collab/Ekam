@@ -118,7 +118,12 @@ jobs:
       - name: Verify custom Lint checks artifact and dependency wiring
         run: |
           set -euo pipefail
-          gradle --no-daemon --stacktrace :ekam-lint:jar :ekam-android:prepareLintJarForPublish :ekam-android:assembleRelease
+          gradle --no-daemon --stacktrace :ekam-lint:jar :ekam-android:dependencies --configuration lintPublish :ekam-android:prepareLintJarForPublish :ekam-android:assembleRelease | tee ekam-lint-publish.txt
+          grep -Fq 'project :ekam-lint' ekam-lint-publish.txt
+          if grep -Fq 'kotlin-stdlib' ekam-lint-publish.txt; then
+            echo "::error::Kotlin stdlib leaked into the published lint artifact graph."
+            exit 1
+          fi
           test -f ekam-lint/build/libs/ekam-lint.jar
           jar tf ekam-lint/build/libs/ekam-lint.jar | grep -q 'META-INF/services/com.android.tools.lint.client.api.IssueRegistry'
           aar=ekam-android/build/outputs/aar/ekam-android-release.aar
