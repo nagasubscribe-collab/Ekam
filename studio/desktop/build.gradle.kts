@@ -11,7 +11,7 @@ dependencies {
   implementation(compose.material3)
   implementation(compose.foundation)
   implementation(compose.ui)
-  implementation(projects.ekamInspectorRuntime)
+  implementation(projects.ekamTooling)
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.moshi.kotlin)
   testImplementation(libs.junit)
