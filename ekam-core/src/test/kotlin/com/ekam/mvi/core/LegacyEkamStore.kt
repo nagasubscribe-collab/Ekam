@@ -184,7 +184,14 @@ internal open class LegacyEkamStore<S : EkamState, I : EkamIntent, C : EkamComma
       observer = observer,
       isTimeTraveling = isTimeTraveling,
       activeCursorIndex = timeTravelCursor,
-      timeTravelTo = ::timeTravelTo,
+      timeTravelTo = { traceIndex ->
+        if (observer.entries.value.any { it.index == traceIndex }) {
+          this@LegacyEkamStore.timeTravelTo(traceIndex)
+          true
+        } else {
+          false
+        }
+      },
       resumeLive = ::resumeLive,
     )
   }
