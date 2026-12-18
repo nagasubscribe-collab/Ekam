@@ -1282,7 +1282,7 @@ class EkamStoreTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val starts = mutableListOf<String>()
     val store: StateStore<CounterState, CounterIntent, CounterEffect> =
-      ekamStore(
+      ekamStore<CounterState, CounterIntent, CounterEffect>(
         name = "startup-hooks",
         initialState = CounterState(),
         scope = this,

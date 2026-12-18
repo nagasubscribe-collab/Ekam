@@ -130,8 +130,18 @@ data class StrictModeWarning(
  *
  * Runtime notifications are delivered in order on a bounded background queue, never on the
  * serialized transition actor. Slow observers can cause diagnostic notifications to be dropped;
- * inspect [EkamStore.droppedObserverNotificationCount] to monitor overflow. Store lifecycle
- * registration callbacks are synchronous and should remain fast.
+ * inspect [EkamStore.droppedObserverNotificationCount] to monitor overflow.
+ *
+ * This fan-out callback contract is distinct from [EkamStore.events], a per-store bounded
+ * single-consumer flow. StoreObserver is intended for cross-cutting diagnostics that must be
+ * delivered to each registered observer; events is intended for an application-owned consumer
+ * that wants to collect runtime event objects from one store. Neither is the serialized tooling
+ * protocol; tooling adapters translate runtime observations into wire envelopes.
+ *
+ * The storeId-bearing lifecycle and intent callbacks are the identity-aware entry points invoked
+ * by the runtime. Their name-only counterparts are convenience hooks for observers that do not
+ * need to distinguish two live stores with the same display name. Lifecycle callbacks run
+ * synchronously during construction/shutdown; intent and diagnostic callbacks use the async queue.
  */
 interface StoreObserver {
   /**
@@ -141,17 +151,23 @@ interface StoreObserver {
    */
   val requiresTransitionTrace: Boolean get() = false
 
-  /** Called once when a store is created, before it begins accepting intents. */
+  /** Convenience callback for store creation when the observer does not need instance identity. */
   fun onStoreCreated(storeName: String, initialState: EkamState) {}
+
+  /** Identity-aware lifecycle callback invoked by the runtime before the store accepts intents. */
   fun onStoreCreated(storeName: String, storeId: String, initialState: EkamState) =
     onStoreCreated(storeName, initialState)
 
-  /** Called once when a store has stopped accepting work and is being removed from tooling. */
+  /** Convenience callback for store shutdown when the observer does not need instance identity. */
   fun onStoreClosed(storeName: String) {}
+
+  /** Identity-aware lifecycle callback invoked when this store instance is removed. */
   fun onStoreClosed(storeName: String, storeId: String) = onStoreClosed(storeName)
 
-  /** Called immediately before an [intent] enters its matching synchronous DSL handler. */
+  /** Convenience callback for observers that intentionally aggregate same-named stores. */
   fun onIntentReceived(storeName: String, intent: EkamIntent) {}
+
+  /** Identity-aware intent notification invoked through the bounded asynchronous observer queue. */
   fun onIntentReceived(storeName: String, storeId: String, intent: EkamIntent) =
     onIntentReceived(storeName, intent)
 

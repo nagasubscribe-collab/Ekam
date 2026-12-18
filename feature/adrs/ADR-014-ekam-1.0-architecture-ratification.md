@@ -38,6 +38,16 @@ Approval establishes the architectural direction; it does not waive compile-time
 
 These are implementation contracts to be made explicit in API documentation and executable tests. Do not infer unspecified behavior from illustrative snippets.
 
+## Observability surface distinction
+
+Ekam intentionally exposes three different observation contracts:
+
+1. **`StoreObserver`:** runtime-wide, ordered, bounded asynchronous fan-out to each registered observer. It is for cross-cutting diagnostics and tooling adapters.
+2. **`EkamStore.events`:** a per-store bounded single-consumer flow. Multiple collectors compete for events; it is not broadcast.
+3. **Tooling protocol:** versioned serialized wire envelopes produced by an adapter. Runtime objects and protocol payloads are not interchangeable.
+
+The storeId-bearing lifecycle and intent callbacks are the identity-aware entry points invoked by the runtime. Name-only overloads are convenience hooks for observers that deliberately aggregate stores by display name and do not need to distinguish duplicate-named instances. Lifecycle callbacks are synchronous and exception-isolated; intent/task/transition diagnostics use the asynchronous observer queue and may be dropped under queue saturation.
+
 ## Consequences
 
 - D2–D9 are no longer approval blockers; the implementation may proceed against these decisions.
