@@ -13,7 +13,7 @@ The Ekam 1.0 production plan proposed a clean-break public API and runtime archi
 
 The following decisions are approved:
 
-1. **D2 — One progressive authoring DSL.** A single canonical DSL serves both simple and advanced stores. Advanced capabilities extend the same authoring model rather than requiring consumers to rewrite a feature into a separate reducer/command API.
+1. **D2 — One progressive authoring DSL.** A single canonical DSL serves both simple and advanced stores. Advanced capabilities extend the same authoring model rather than requiring consumers to rewrite a feature into a separate reducer/command API. The builder exposes explicit `source { ... }`, `persist(port)`, `child(...)`, and `onStart { ... }` blocks alongside typed `on<Intent>` handlers. A `StateStore<S, I, E>` typealias names the canonical store contract without introducing a second implementation.
 2. **D3 — No public command generic.** Remove the command type parameter from the public store/ViewModel contract. Preserve typed internal task descriptors, scheduler identity, concurrency policy, and diagnostics.
 3. **D4 — Synchronous pure reducers.** Reducers remain synchronous and pure. One matched intent handler produces one logical state transition; I/O, suspension, dispatchers, clocks, and coroutine launches stay outside the reducer phase.
 4. **D5 — Extensible public StoreEvent.** The public runtime event root is extensible and not a sealed hierarchy. Consumers must not be forced to exhaustively handle every event added by the framework.
@@ -66,3 +66,15 @@ The implementation resolves the operational contracts left open above as follows
 4. **Time travel:** capture, replay, and restoration controls remain in the opt-in tooling module/API. They are not added to the ordinary store authoring surface or core's default consumer dependency graph.
 
 These semantics are part of the 1.0 contract and must remain covered by focused regression tests and API documentation. Observer delivery is intentionally best-effort under configured queue saturation; applications requiring durable business events must model them as state or application-owned streams, not diagnostics.
+
+
+## Canonical DSL configuration semantics
+
+The progressive builder configuration blocks have the following lifecycle contract:
+
+- **`source(source)`:** registers a uniquely named event source. Event-source collection starts after child connections and startup hooks have been installed, then follows the source's subscription policy.
+- **`persist(port)`:** permits one platform-neutral `StatePersistence<S>` port. `restore(defaultState)` runs synchronously before the store is returned; committed snapshots are written asynchronously through the existing conflated persistence worker. An optional persistence callback runs after the port write.
+- **`child(...)`:** declares a child-store connection as part of parent construction. State/effect projections and ownership are explicit; parent shutdown closes owned children and detaches borrowed children.
+- **`onStart { ... }`:** registers synchronous startup hooks in declaration order. Hooks run after child connections are attached and before event sources start. If a hook fails, construction is aborted and the partially created store is closed.
+
+The factory retains runtime/scope/configuration inputs; feature behavior and lifecycle composition belong in the progressive DSL. These blocks are implemented and covered by canonical-engine tests rather than being illustrative-only API.

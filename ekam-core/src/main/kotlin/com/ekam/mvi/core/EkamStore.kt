@@ -197,6 +197,10 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
       }
       closeChannels()
     }
+  }
+
+  /** Starts configured event sources after DSL child and lifecycle configuration is installed. */
+  internal fun start() {
     startEventSources()
   }
 
@@ -783,10 +787,17 @@ internal fun interface TransitionHandler<S : EkamState, I : EkamIntent, E : Ekam
   fun handle(scope: TransitionScope<S, I, E>, intent: I)
 }
 
-/** Builder shared by simple and advanced Ekam 1.0 stores. */
+/** Builder for the complete Ekam 1.0 store contract. */
 class EkamStoreBuilder<S : EkamState, I : EkamIntent, E : EkamEffect> {
   @PublishedApi
   internal val handlers = linkedMapOf<Class<out I>, TransitionHandler<S, I, E>>()
+  internal val eventSources = mutableListOf<EventSource<I>>()
+  internal var persistence: StatePersistence<S>? = null
+    private set
+  internal var onStatePersisted: ((S) -> Unit)? = null
+    private set
+  internal val childBindings = mutableListOf<(EkamStore<S, I, E>) -> EkamChildConnection>()
+  internal val startCallbacks = mutableListOf<EkamStore<S, I, E>.() -> Unit>()
 
   /** Registers one synchronous handler for the specified intent subtype. */
   @Suppress("UNCHECKED_CAST")
@@ -796,6 +807,55 @@ class EkamStoreBuilder<S : EkamState, I : EkamIntent, E : EkamEffect> {
     val type = SubIntent::class.java
     require(!handlers.containsKey(type)) { "A handler for " + type.name + " is already registered." }
     handlers[type] = TransitionHandler { scope, intent -> block(scope, intent as SubIntent) }
+  }
+
+  /** Adds an external intent stream to this store's lifecycle. */
+  fun source(source: EventSource<I>) {
+    require(source.name.isNotBlank()) { "Event source name must not be blank." }
+    require(eventSources.none { it.name == source.name }) {
+      "An event source named '" + source.name + "' is already registered."
+    }
+    eventSources += source
+  }
+
+  /**
+   * Configures the platform-neutral persistence port. Restore runs before the store is exposed;
+   * committed snapshots are persisted asynchronously. At most one persistence port is allowed.
+   */
+  fun persist(
+    persistence: StatePersistence<S>,
+    onPersisted: ((S) -> Unit)? = null,
+  ) {
+    check(this.persistence == null) { "A persistence port is already configured for this store." }
+    this.persistence = persistence
+    this.onStatePersisted = onPersisted
+  }
+
+  /** Registers an ordered synchronous startup hook, invoked after child connections are attached. */
+  fun onStart(block: EkamStore<S, I, E>.() -> Unit) {
+    startCallbacks += block
+  }
+
+  /**
+   * Declares a child-store relationship as part of this store's composition.
+   * Child forwarding starts with the parent and follows the selected ownership policy on close.
+   */
+  fun <CS : EkamState, CI : EkamIntent, CE : EkamEffect> child(
+    child: EkamStore<CS, CI, CE>,
+    ownership: ChildStoreOwnership,
+    mapStateToParentIntent: (CS) -> I?,
+    mapEffectToParentIntent: (CE) -> I?,
+    onFailure: (Throwable) -> Unit = {},
+  ) {
+    childBindings += { parent ->
+      parent.connectChildStore(
+        child = child,
+        ownership = ownership,
+        mapStateToParentIntent = mapStateToParentIntent,
+        mapEffectToParentIntent = mapEffectToParentIntent,
+        onFailure = onFailure,
+      )
+    }
   }
 }
 
@@ -856,17 +916,38 @@ fun <S : EkamState, I : EkamIntent, E : EkamEffect> ekamStore(
 ): EkamStore<S, I, E> {
   require(name.isNotBlank()) { "Store name must not be blank." }
   val builder = EkamStoreBuilder<S, I, E>().apply(block)
-  val restoredState = persistence?.restore(initialState) ?: initialState
-  return EkamStore(
+  require(persistence == null || builder.persistence == null) {
+    "Configure persistence either with the factory argument or persist { ... }, not both."
+  }
+  val configuredPersistence = builder.persistence ?: persistence
+  val configuredSources = eventSources + builder.eventSources
+  require(configuredSources.map { it.name }.distinct().size == configuredSources.size) {
+    "Event source names must be unique within a store."
+  }
+  val configuredCallbacks = listOfNotNull(onStatePersisted, builder.onStatePersisted)
+  val persistedCallback: ((S) -> Unit)? = configuredCallbacks.takeIf { it.isNotEmpty() }?.let { callbacks ->
+    { state -> callbacks.forEach { callback -> callback(state) } }
+  }
+  val restoredState = configuredPersistence?.restore(initialState) ?: initialState
+  val store = EkamStore(
     name = name,
     initialState = restoredState,
     parentScope = scope,
     runtime = runtime,
     config = config,
     handlers = builder.handlers.toMap(),
-    eventSources = eventSources,
-    persistence = persistence,
-    onStatePersisted = onStatePersisted,
+    eventSources = configuredSources,
+    persistence = configuredPersistence,
+    onStatePersisted = persistedCallback,
     onClose = onClose,
   )
+  try {
+    builder.childBindings.forEach { attach -> attach(store) }
+    builder.startCallbacks.forEach { callback -> store.callback() }
+    store.start()
+  } catch (failure: Throwable) {
+    store.close()
+    throw failure
+  }
+  return store
 }

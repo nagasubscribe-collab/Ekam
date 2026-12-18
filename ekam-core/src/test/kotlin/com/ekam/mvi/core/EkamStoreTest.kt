@@ -222,18 +222,18 @@ class EkamStoreTest {
       runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
     ) {
       on<CounterIntent.Loaded> { result -> reduce { copy(value = result.value) } }
+      child(
+        child = child,
+        ownership = ChildStoreOwnership.OWNED,
+        mapStateToParentIntent = { CounterIntent.Loaded(it.value) },
+        mapEffectToParentIntent = { null },
+      )
     }
-    val connection = parent.connectChildStore(
-      child = child,
-      ownership = ChildStoreOwnership.OWNED,
-      mapStateToParentIntent = { CounterIntent.Loaded(it.value) },
-      mapEffectToParentIntent = { null },
-    )
 
     child.send(CounterIntent.Increment)
     advanceUntilIdle()
     assertEquals(5, parent.state.value.value)
-    connection.closeAndJoin()
+    parent.closeAndJoin()
     assertEquals(false, child.lifecycleJob.isActive)
     parent.closeAndJoin()
   }
@@ -242,24 +242,30 @@ class EkamStoreTest {
   fun `persistence callback runs after state commit and event sources feed intents`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val persisted = CopyOnWriteArrayList<CounterState>()
+    val persistence = object : StatePersistence<CounterState> {
+      override fun restore(defaultState: CounterState): CounterState = defaultState.copy(value = 10)
+      override suspend fun persist(state: CounterState) {
+        persisted += state
+      }
+    }
     val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
       name = "counter-persistence",
       initialState = CounterState(),
       scope = this,
       runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-      eventSources = listOf(
+    ) {
+      source(
         eventSource<CounterIntent>(name = "initial-load", mode = SubscriptionMode.AlwaysActive) {
           flowOf(CounterIntent.Increment)
         },
-      ),
-      onStatePersisted = { persisted += it },
-    ) {
+      )
+      persist(persistence)
       on<CounterIntent.Increment> { reduce { copy(value = value + 1) } }
     }
 
     advanceUntilIdle()
-    assertEquals(1, store.state.value.value)
-    assertEquals(listOf(CounterState(value = 1)), persisted)
+    assertEquals(11, store.state.value.value)
+    assertEquals(listOf(CounterState(value = 11)), persisted)
     store.closeAndJoin()
   }
 
@@ -1269,5 +1275,31 @@ class EkamStoreTest {
     assertTrue(order.indexOf("on-close") > order.indexOf("store-closed"))
   }
 
+
+
+  @Test
+  fun `onStart hooks run in registration order after the store is constructed`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val starts = mutableListOf<String>()
+    val store: StateStore<CounterState, CounterIntent, CounterEffect> =
+      ekamStore(
+        name = "startup-hooks",
+        initialState = CounterState(),
+        scope = this,
+        runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+      ) {
+        on<CounterIntent.Increment> { reduce { copy(value = value + 1) } }
+        onStart {
+          starts += "first"
+          dispatch(CounterIntent.Increment)
+        }
+        onStart { starts += "second" }
+      }
+
+    assertEquals(listOf("first", "second"), starts)
+    runCurrent()
+    assertEquals(1, store.state.value.value)
+    store.closeAndJoin()
+  }
 
 }

@@ -200,3 +200,7 @@ sealed interface EkamResult<out T> {
     is Failure -> this
   }
 }
+
+
+/** Canonical concise name for an Ekam store when the concrete implementation is not relevant. */
+typealias StateStore<S : EkamState, I : EkamIntent, E : EkamEffect> = EkamStore<S, I, E>
