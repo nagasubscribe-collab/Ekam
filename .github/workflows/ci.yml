@@ -35,7 +35,8 @@ jobs:
         run: |
           gradle --no-daemon --stacktrace \
             :ekam-core:test :ekam-flow-model:test :ekam-ai-api:test \
-            :ekam-tooling:test :ekam-lint:test :studio:desktop:test
+            :ekam-tooling:test :ekam-lint:test :studio:desktop:test \\
+            :verification:docs-snippets:compileKotlin
       - name: Generate and check Kotlin ABI baselines
         shell: bash
         run: |

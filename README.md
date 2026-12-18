@@ -45,6 +45,7 @@ val counterStore = ekamStore<CounterState, CounterIntent>(
 
 - [Ekam 1.0 getting started](docs/ekam-1.0.md)
 - [Core concepts](docs/core-concepts.md)
+- [Public API reference](docs/api-reference.md)
 - [Tutorials](docs/tutorials/01-first-feature.md)
 - [Hilt integration](docs/integrations/hilt.md)
 - [Runtime and tooling architecture](docs/tooling/DEVELOPER_TOOLING_ARCHITECTURE.md)

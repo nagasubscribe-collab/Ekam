@@ -20,54 +20,63 @@ private const val WARMUP_OPERATIONS = 10_000
 private const val MEASURED_OPERATIONS = 100_000
 private const val BATCH_SIZE = 100
 private const val CONCURRENT_PRODUCERS = 4
+private const val MEASUREMENT_ROUNDS = 5
 
 fun main() = runBlocking {
   println("Ekam actor throughput baseline")
   println("JVM=${System.getProperty("java.version")}")
   println("OS=${System.getProperty("os.name")} ${System.getProperty("os.arch")}")
   println("Processors=${Runtime.getRuntime().availableProcessors()}")
-  println("Warmup=$WARMUP_OPERATIONS, measured=$MEASURED_OPERATIONS, batch=$BATCH_SIZE")
+  println("Warmup=$WARMUP_OPERATIONS, measured=$MEASURED_OPERATIONS, rounds=$MEASUREMENT_ROUNDS, batch=$BATCH_SIZE")
 
-  val sequential = newStore()
-  repeat(WARMUP_OPERATIONS) { sequential.send(Increment) }
-  sequential.closeAndJoin()
+  val sequentialRates = mutableListOf<Double>()
+  val sequentialBatches = mutableListOf<Long>()
+  repeat(MEASUREMENT_ROUNDS) { round ->
+    val warmup = newStore()
+    repeat(WARMUP_OPERATIONS) { warmup.send(Increment) }
+    warmup.closeAndJoin()
 
-  val sequentialMeasured = newStore()
-  val batchNanos = LongArray(MEASURED_OPERATIONS / BATCH_SIZE)
-  val sequentialStart = System.nanoTime()
-  repeat(batchNanos.size) { batch ->
-    val batchStart = System.nanoTime()
-    repeat(BATCH_SIZE) { sequentialMeasured.send(Increment) }
-    batchNanos[batch] = System.nanoTime() - batchStart
+    val measured = newStore()
+    val batchNanos = LongArray(MEASURED_OPERATIONS / BATCH_SIZE)
+    val start = System.nanoTime()
+    repeat(batchNanos.size) { batch ->
+      val batchStart = System.nanoTime()
+      repeat(BATCH_SIZE) { measured.send(Increment) }
+      batchNanos[batch] = System.nanoTime() - batchStart
+    }
+    val elapsed = System.nanoTime() - start
+    check(measured.state.value.count == MEASURED_OPERATIONS.toLong()) {
+      "Sequential benchmark lost or duplicated transitions."
+    }
+    sequentialRates += printThroughput("sequential round ${round + 1}", MEASURED_OPERATIONS, elapsed)
+    sequentialBatches.addAll(batchNanos.toList())
+    measured.closeAndJoin()
   }
-  val sequentialElapsed = System.nanoTime() - sequentialStart
-  printThroughput("sequential", MEASURED_OPERATIONS, sequentialElapsed)
-  printBatchLatency("sequential", batchNanos)
-  check(sequentialMeasured.state.value.count == MEASURED_OPERATIONS.toLong()) {
-    "Sequential benchmark lost or duplicated transitions."
-  }
-  sequentialMeasured.closeAndJoin()
+  printThroughputDistribution("sequential", sequentialRates)
+  printBatchLatency("sequential", sequentialBatches.toLongArray())
 
-  val concurrent = newStore()
-  repeat(WARMUP_OPERATIONS) { concurrent.send(Increment) }
-  concurrent.closeAndJoin()
+  val concurrentRates = mutableListOf<Double>()
+  repeat(MEASUREMENT_ROUNDS) { round ->
+    val warmup = newStore()
+    repeat(WARMUP_OPERATIONS) { warmup.send(Increment) }
+    warmup.closeAndJoin()
 
-  val concurrentMeasured = newStore()
-  val perProducer = MEASURED_OPERATIONS / CONCURRENT_PRODUCERS
-  val concurrentStart = System.nanoTime()
-  coroutineScope {
-    repeat(CONCURRENT_PRODUCERS) {
-      launch {
-        repeat(perProducer) { concurrentMeasured.send(Increment) }
+    val measured = newStore()
+    val perProducer = MEASURED_OPERATIONS / CONCURRENT_PRODUCERS
+    val start = System.nanoTime()
+    coroutineScope {
+      repeat(CONCURRENT_PRODUCERS) {
+        launch { repeat(perProducer) { measured.send(Increment) } }
       }
     }
+    val elapsed = System.nanoTime() - start
+    check(measured.state.value.count == MEASURED_OPERATIONS.toLong()) {
+      "Concurrent benchmark lost or duplicated transitions."
+    }
+    concurrentRates += printThroughput("concurrent-$CONCURRENT_PRODUCERS-producers round ${round + 1}", MEASURED_OPERATIONS, elapsed)
+    measured.closeAndJoin()
   }
-  val concurrentElapsed = System.nanoTime() - concurrentStart
-  printThroughput("concurrent-$CONCURRENT_PRODUCERS-producers", MEASURED_OPERATIONS, concurrentElapsed)
-  check(concurrentMeasured.state.value.count == MEASURED_OPERATIONS.toLong()) {
-    "Concurrent benchmark lost or duplicated transitions."
-  }
-  concurrentMeasured.closeAndJoin()
+  printThroughputDistribution("concurrent-$CONCURRENT_PRODUCERS-producers", concurrentRates)
 
   runObserverScenario("lightweight-observer", ::LightweightObserver)
   runObserverScenario("full-trace-observer", ::FullTraceObserver)
@@ -77,31 +86,38 @@ private suspend fun kotlinx.coroutines.CoroutineScope.runObserverScenario(
   label: String,
   observerFactory: () -> CountingObserver,
 ) {
-  val warmupObserver = observerFactory()
-  val warmup = newStore(listOf(warmupObserver))
-  repeat(WARMUP_OPERATIONS) { warmup.send(Increment) }
-  warmup.closeAndJoin()
+  val rates = mutableListOf<Double>()
+  val batches = mutableListOf<Long>()
+  var totalCallbacks = 0L
+  var totalDropped = 0L
+  repeat(MEASUREMENT_ROUNDS) { round ->
+    val warmupObserver = observerFactory()
+    val warmup = newStore(listOf(warmupObserver))
+    repeat(WARMUP_OPERATIONS) { warmup.send(Increment) }
+    warmup.closeAndJoin()
 
-  val observer = observerFactory()
-  val measured = newStore(listOf(observer))
-  val batchNanos = LongArray(MEASURED_OPERATIONS / BATCH_SIZE)
-  val start = System.nanoTime()
-  repeat(batchNanos.size) { batch ->
-    val batchStart = System.nanoTime()
-    repeat(BATCH_SIZE) { measured.send(Increment) }
-    batchNanos[batch] = System.nanoTime() - batchStart
+    val observer = observerFactory()
+    val measured = newStore(listOf(observer))
+    val batchNanos = LongArray(MEASURED_OPERATIONS / BATCH_SIZE)
+    val start = System.nanoTime()
+    repeat(batchNanos.size) { batch ->
+      val batchStart = System.nanoTime()
+      repeat(BATCH_SIZE) { measured.send(Increment) }
+      batchNanos[batch] = System.nanoTime() - batchStart
+    }
+    val elapsed = System.nanoTime() - start
+    check(measured.state.value.count == MEASURED_OPERATIONS.toLong()) {
+      "$label benchmark lost or duplicated transitions."
+    }
+    measured.closeAndJoin()
+    rates += printThroughput("$label round ${round + 1}", MEASURED_OPERATIONS, elapsed)
+    batches.addAll(batchNanos.toList())
+    totalCallbacks += observer.callbackCount.get()
+    totalDropped += measured.droppedObserverNotificationCount.value
   }
-  val elapsed = System.nanoTime() - start
-  check(measured.state.value.count == MEASURED_OPERATIONS.toLong()) {
-    "$label benchmark lost or duplicated transitions."
-  }
-  measured.closeAndJoin()
-  printThroughput(label, MEASURED_OPERATIONS, elapsed)
-  printBatchLatency(label, batchNanos)
-  println(
-    "$label callbacks=${observer.callbackCount.get()} " +
-      "droppedObserverNotifications=${measured.droppedObserverNotificationCount.value}",
-  )
+  printThroughputDistribution(label, rates)
+  printBatchLatency(label, batches.toLongArray())
+  println("$label totalCallbacks=$totalCallbacks totalDroppedObserverNotifications=$totalDropped")
 }
 
 private fun kotlinx.coroutines.CoroutineScope.newStore(
@@ -118,12 +134,23 @@ private fun kotlinx.coroutines.CoroutineScope.newStore(
     }
   }
 
-private fun printThroughput(label: String, operations: Int, elapsedNanos: Long) {
+private fun printThroughput(label: String, operations: Int, elapsedNanos: Long): Double {
   val seconds = elapsedNanos / 1_000_000_000.0
   val operationsPerSecond = operations / seconds
   println(
     "$label: ${"%.0f".format(operationsPerSecond)} transitions/s; " +
       "elapsed=${"%.3f".format(seconds)}s",
+  )
+  return operationsPerSecond
+}
+
+private fun printThroughputDistribution(label: String, samples: List<Double>) {
+  val sorted = samples.sorted()
+  val median = sorted[sorted.lastIndex / 2]
+  println(
+    "$label distribution (${samples.size} rounds): " +
+      "median=${"%.0f".format(median)} transitions/s " +
+      "min=${"%.0f".format(sorted.first())} max=${"%.0f".format(sorted.last())}",
   )
 }
 
@@ -134,11 +161,10 @@ private fun printBatchLatency(label: String, samples: LongArray) {
     return sorted[index] / BATCH_SIZE / 1_000.0
   }
   println(
-    "$label per-transition batch latency: " +
+    "$label per-transition batch latency across $MEASUREMENT_ROUNDS rounds: " +
       "p50=${"%.3f".format(percentile(0.50))}µs " +
       "p95=${"%.3f".format(percentile(0.95))}µs " +
-      "p99=${"%.3f".format(percentile(0.99))}µs " +
-      "(derived from $BATCH_SIZE-send batches)",
+      "p99=${"%.3f".format(percentile(0.99))}µs",
   )
 }
 
