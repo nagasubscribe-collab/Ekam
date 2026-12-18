@@ -8,6 +8,8 @@ import com.ekam.mvi.core.EkamStore
 import com.ekam.mvi.core.ekamStore
 import kotlinx.coroutines.CoroutineScope
 
+private const val COUNTER_LIMIT = 10
+
 data class CounterState(val count: Int = 0) : EkamState
 
 sealed interface CounterIntent : EkamIntent {
@@ -29,7 +31,7 @@ fun createExternalConsumerStore(scope: CoroutineScope): EkamStore<CounterState, 
   ) {
     on<CounterIntent.Increment> {
       reduce { copy(count = count + 1) }
-      if (state.count == 10) effect(CounterEffect.ReachedLimit)
+      if (state.count == COUNTER_LIMIT) effect(CounterEffect.ReachedLimit)
     }
     on<CounterIntent.Refreshed> { result ->
       reduce { copy(count = result.count) }
