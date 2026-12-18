@@ -101,7 +101,14 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     } else {
       null
     }
-  private val queue = Channel<QueuedIntent<I>>(config.intentBufferCapacity)
+  private val queue = Channel<QueuedIntent<I>>(
+    capacity = config.intentBufferCapacity,
+    onUndeliveredElement = { queued ->
+      queued.acknowledgement?.completeExceptionally(
+        IllegalStateException("Ekam 1.0 store '$name' closed before processing the intent."),
+      )
+    },
+  )
   private val effectQueue = Channel<E>(config.effectBufferCapacity)
   private val eventQueue = Channel<StoreEvent>(config.eventBufferCapacity)
   private val storeId = UUID.randomUUID().toString()
@@ -176,7 +183,17 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
             queued.acknowledgement?.complete(Unit)
           } catch (cancelled: CancellationException) {
             queued.acknowledgement?.completeExceptionally(cancelled)
-            throw cancelled
+            // A handler may throw CancellationException as an application failure. Only
+            // cancellation of the actor's own job should terminate the serialized consumer.
+            if (!currentCoroutineContext().isActive) throw cancelled
+            publishEvent(
+              IntentProcessingFailedEvent(
+                storeName = name,
+                occurredAtEpochMs = runtime.clock.nowEpochMillis(),
+                intentType = queued.intent.javaClass.simpleName,
+                message = cancelled.message ?: "Intent handler cancelled",
+              ),
+            )
           } catch (failure: Exception) {
             publishEvent(
               IntentProcessingFailedEvent(
@@ -368,7 +385,9 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
 
   private suspend fun collectEventSourceSafely(source: EventSource<I>) {
     val retry = source.retryPolicy
-    flow { emitAll(source.observe()) }
+    // Keep send() inside the upstream flow so handler/result-routing failures are
+    // observed by retryWhen/catch instead of escaping the event-source supervisor.
+    flow { source.observe().collect { send(it) } }
       .retryWhen { failure, retryIndex ->
         val attempt = retryIndex.toInt() + 1
         val eligible = retry != null && attempt < retry.maxAttempts && failure !is CancellationException &&
@@ -397,7 +416,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
         )
         recovery?.let(::dispatch)
       }
-      .collect { send(it) }
+      .collect()
   }
 
   private fun schedule(task: TaskDescriptor<I>) {
@@ -749,6 +768,9 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
       }
     }
     children.forEach(EkamChildConnection::close)
+    // Close admission before cancelling the actor. This prevents a sender from enqueueing
+    // after the actor's finally-drain has completed and waiting forever for an acknowledgement.
+    queue.close()
     storeJob.cancel()
   }
 
