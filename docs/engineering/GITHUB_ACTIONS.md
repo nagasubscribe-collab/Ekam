@@ -6,7 +6,9 @@ Ekam keeps pull-request validation, on-demand developer artifacts, documentation
 
 | Workflow | Trigger | Responsibility |
 | --- | --- | --- |
-| `ci.yml` | Pull requests, pushes to `main`, manual | Parallel core/JVM, Android platform, Showcase, standalone Todo, and architecture checks. The `CI summary (required)` job is the aggregate branch-protection check. |
+| `ci.yml` | Pull requests, pushes to `main`, manual | Parallel core/JVM, Android platform, Showcase, standalone Todo, and architecture checks. Manual runs also execute the optional actor performance baseline. The `CI summary (required)` job is the aggregate branch-protection check. |
+| `codeql.yml` | Pull requests, pushes to `main`, weekly schedule | CodeQL analysis for Kotlin and Java. This is a separate security workflow, not part of the required CI summary. |
+| `dependency-review.yml` | Pull requests | Fails on high-severity dependency changes introduced by a pull request. Dependabot also checks Gradle and GitHub Actions updates weekly. |
 | `demo-artifacts.yml` | Manual | Builds unsigned/debug Showcase and Todo APKs for developer testing. |
 | `studio-build.yml` | Manual or called by release | Packages Studio for Linux, macOS Apple Silicon, macOS Intel, and Windows. Studio tests run in CI, not in this packaging workflow. |
 | `pages.yml` | Documentation changes on `main`, manual | Builds and deploys the static documentation site. Deployments are never cancelled mid-flight. |
@@ -20,6 +22,8 @@ The old independent tag-triggered package and release-artifact workflows have be
 - Core, platform, Showcase, sample, and architecture jobs run independently so failures are easier to locate.
 - Only superseded CI runs for the same pull request/ref are cancelled.
 - Studio native installers are not built for pull requests.
+- The actor performance benchmark is opt-in through a manual CI run; it does not slow ordinary PR validation or block the required summary.
+- CodeQL and dependency review run independently from the aggregate CI summary.
 - Gradle dependency refresh is not forced on every CI run; the Gradle action cache remains useful.
 
 ## Release protection setup
