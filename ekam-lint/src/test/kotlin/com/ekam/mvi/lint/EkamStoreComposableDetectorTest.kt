@@ -1,12 +1,9 @@
 package com.ekam.mvi.lint
 
-import com.android.tools.lint.checks.infrastructure.LintDetectorTest
+import com.android.tools.lint.checks.infrastructure.TestLintTask.lint
 import org.junit.Test
 
-class EkamStoreComposableDetectorTest : LintDetectorTest() {
-  override fun getDetector() = EkamStoreComposableDetector()
-
-  override fun getIssues() = listOf(EkamStoreComposableDetector.ISSUE)
+class EkamStoreComposableDetectorTest {
 
   @Test
   fun storeCreationInsideComposableIsReported() {
@@ -61,6 +58,7 @@ class EkamStoreComposableDetectorTest : LintDetectorTest() {
           """.trimIndent(),
         ),
       )
+      .issues(EkamStoreComposableDetector.ISSUE)
       .run()
       .expectErrorCount(1)
       .expectContains("Create Ekam stores in a ViewModel or lifecycle owner")

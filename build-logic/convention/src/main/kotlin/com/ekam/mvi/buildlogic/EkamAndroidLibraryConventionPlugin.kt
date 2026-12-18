@@ -17,7 +17,7 @@ class EkamAndroidLibraryConventionPlugin : Plugin<Project> {
         dependencies { add("lintChecks", lintProject) }
       }
       extensions.configure<DetektExtension> {
-        buildUponDefaultConfig.set(true)
+        buildUponDefaultConfig.set(false)
         config.setFrom(rootProject.file("config/detekt/detekt.yml"))
       }
       extensions.configure<LibraryExtension> {

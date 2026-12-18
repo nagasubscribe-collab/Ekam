@@ -15,7 +15,7 @@ class EkamKotlinLibraryConventionPlugin : Plugin<Project> {
       pluginManager.apply("org.jetbrains.kotlin.jvm")
       pluginManager.apply("dev.detekt")
       extensions.configure<DetektExtension> {
-        buildUponDefaultConfig.set(true)
+        buildUponDefaultConfig.set(false)
         config.setFrom(rootProject.file("config/detekt/detekt.yml"))
       }
       extensions.configure<JavaPluginExtension> {
