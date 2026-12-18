@@ -41,10 +41,10 @@ class EkamConcurrentDispatchSoakTest {
       runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
       config = EkamStoreConfig(intentBufferCapacity = 1),
     ) {
-      on<Intent.Increment> {
+      on<Intent.Increment> { increment ->
         reduce {
-          val previous = received[intent.producer].orEmpty()
-          copy(received = received + (intent.producer to (previous + intent.sequence)))
+          val previous = received[increment.producer].orEmpty()
+          copy(received = received + (increment.producer to (previous + increment.sequence)))
         }
       }
     }

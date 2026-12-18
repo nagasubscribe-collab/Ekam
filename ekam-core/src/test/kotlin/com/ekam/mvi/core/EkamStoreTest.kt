@@ -581,7 +581,7 @@ class EkamStoreTest {
       runtime = EkamRuntime(observers = listOf(observer)),
     ) {
       on<CounterIntent.Increment> {
-        reduce { copy(count = count + 1) }
+        reduce { copy(value = value + 1) }
       }
     }
 
@@ -597,6 +597,7 @@ class EkamStoreTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val received = mutableListOf<String>()
     val observer = object : StoreObserver {
+      override val requiresTransitionTrace: Boolean = true
       override fun onIntentReceived(storeName: String, intent: EkamIntent) {
         received += "intent:${intent::class.simpleName}"
       }
@@ -657,6 +658,7 @@ class EkamStoreTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val failures = mutableListOf<String>()
     val observer = object : StoreObserver {
+      override val requiresTransitionTrace: Boolean = true
       override fun onTaskFailure(storeName: String, taskId: String, taskType: String, throwable: Throwable) {
         failures += "$storeName:$taskType:${throwable.message}"
       }
@@ -795,6 +797,7 @@ class EkamStoreTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     var transitionsObserved = 0
     val observer = object : StoreObserver {
+      override val requiresTransitionTrace: Boolean = true
       override fun onIntentReceived(storeName: String, intent: EkamIntent) {
         throw CancellationException("observer must not cancel the actor")
       }
@@ -1117,6 +1120,7 @@ class EkamStoreTest {
     val entered = CountDownLatch(1)
     val release = CountDownLatch(1)
     val observer = object : StoreObserver {
+      override val requiresTransitionTrace: Boolean = true
       override fun onTransition(entry: TraceEntry) {
         if (entered.count == 1L) {
           entered.countDown()
@@ -1229,6 +1233,7 @@ class EkamStoreTest {
   fun `close drains observer and persistence workers before lifecycle hooks`() = runTest {
     val order = CopyOnWriteArrayList<String>()
     val observer = object : StoreObserver {
+      override val requiresTransitionTrace: Boolean = true
       override fun onTransition(entry: TraceEntry) {
         order += "transition"
       }

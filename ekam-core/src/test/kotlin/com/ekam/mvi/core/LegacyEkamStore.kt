@@ -1,6 +1,7 @@
 package com.ekam.mvi.core
 
 import com.ekam.mvi.inspector.EkamInspectorRegistry
+import com.ekam.mvi.inspector.InspectableStoreHandle
 import com.ekam.mvi.inspector.StrictModeValidator
 import com.ekam.mvi.inspector.TimeTravelObserver
 import kotlinx.coroutines.CancellationException
