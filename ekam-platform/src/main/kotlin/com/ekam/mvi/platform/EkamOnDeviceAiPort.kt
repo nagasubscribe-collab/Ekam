@@ -222,15 +222,17 @@ class MlKitGeminiNanoOnDeviceAi : EkamOnDeviceAi {
     val client = getOrCreateModel()
       ?: return OnDeviceAiStatus.Unavailable(engineName, "AICore client unavailable on this device")
 
-    return runCatching {
+    return try {
       when (client.checkStatus()) {
         FeatureStatus.AVAILABLE -> OnDeviceAiStatus.Available(engineName)
         FeatureStatus.DOWNLOADABLE -> OnDeviceAiStatus.Downloadable(engineName)
         FeatureStatus.DOWNLOADING -> OnDeviceAiStatus.Downloading(engineName)
         else -> OnDeviceAiStatus.Unavailable(engineName, "Gemini Nano not provisioned on this device/emulator")
       }
-    }.getOrElse { err ->
-      OnDeviceAiStatus.Unavailable(engineName, err.message ?: "AICore status check failed")
+    } catch (cancelled: CancellationException) {
+      throw cancelled
+    } catch (failure: Exception) {
+      OnDeviceAiStatus.Unavailable(engineName, failure.message ?: "AICore status check failed")
     }
   }
 
@@ -240,7 +242,7 @@ class MlKitGeminiNanoOnDeviceAi : EkamOnDeviceAi {
       emit(ModelDownloadProgress.Failed("AICore not available on this device"))
       return@flow
     }
-    runCatching {
+    try {
       client.download().collect { status ->
         when (status) {
           is DownloadStatus.DownloadStarted -> emit(ModelDownloadProgress.Started)
@@ -249,20 +251,28 @@ class MlKitGeminiNanoOnDeviceAi : EkamOnDeviceAi {
           is DownloadStatus.DownloadFailed -> emit(ModelDownloadProgress.Failed(status.e.message ?: "Download failed"))
         }
       }
-    }.onFailure { err ->
-      emit(ModelDownloadProgress.Failed(err.message ?: "Model download failed"))
+    } catch (cancelled: CancellationException) {
+      throw cancelled
+    } catch (failure: Exception) {
+      emit(ModelDownloadProgress.Failed(failure.message ?: "Model download failed"))
     }
   }
 
   override suspend fun warmup() {
-    runCatching { getOrCreateModel()?.warmup() }
+    try {
+      getOrCreateModel()?.warmup()
+    } catch (cancelled: CancellationException) {
+      throw cancelled
+    } catch (_: Exception) {
+      // Warmup is best-effort; inference reports availability/failure to the caller.
+    }
   }
 
   override suspend fun generateText(request: OnDevicePromptRequest): EkamResult<OnDevicePromptResponse> {
     val client = getOrCreateModel()
       ?: return EkamResult.Failure(EkamError("AI_UNAVAILABLE", "Gemini Nano unavailable"))
     val start = System.currentTimeMillis()
-    return runCatching {
+    return try {
       val response = client.generateContent(
         generateContentRequest(TextPart(request.prompt)) {
           temperature = request.temperature
@@ -273,8 +283,10 @@ class MlKitGeminiNanoOnDeviceAi : EkamOnDeviceAi {
       )
       val text = response.candidates.firstOrNull()?.text.orEmpty()
       EkamResult.Success(OnDevicePromptResponse(text, engineName, System.currentTimeMillis() - start))
-    }.getOrElse { err ->
-      EkamResult.Failure(EkamError("AI_INFERENCE_FAILED", err.message ?: "Gemini Nano inference error", cause = err))
+    } catch (cancelled: CancellationException) {
+      throw cancelled
+    } catch (failure: Exception) {
+      EkamResult.Failure(EkamError("AI_INFERENCE_FAILED", failure.message ?: "Gemini Nano inference error", cause = failure))
     }
   }
 
