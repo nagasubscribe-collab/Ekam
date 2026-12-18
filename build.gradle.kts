@@ -30,8 +30,12 @@ tasks.register("verifyStudioOptionalDependencies") {
     fun collectProjectDependencies(path: String, visited: MutableSet<String>) {
       if (!visited.add(path)) return
       project(path).configurations.forEach { configuration ->
-        configuration.dependencies.withType(ProjectDependency::class.java).forEach { dependency ->
-          collectProjectDependencies(dependency.path, visited)
+        // Test fixtures may depend on optional tooling to exercise integration contracts;
+        // only production configurations define the consumer dependency boundary.
+        if (!configuration.name.contains("test", ignoreCase = true)) {
+          configuration.dependencies.withType(ProjectDependency::class.java).forEach { dependency ->
+            collectProjectDependencies(dependency.path, visited)
+          }
         }
       }
     }
