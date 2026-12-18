@@ -764,6 +764,10 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     connections.forEach { it.closeAndJoin() }
     persistenceWorkerJob?.join()
     observerWorkerJob?.join()
+    // closeChannels() schedules lifecycle teardown from the worker completion callback.
+    // Complete it explicitly here as well so closeAndJoin() guarantees that inspector
+    // registries and other lifecycle observers have been notified before it returns.
+    finalizeClose()
     synchronized(childConnectionsLock) {
       closingChildConnections.removeAll(connections.toSet())
     }
