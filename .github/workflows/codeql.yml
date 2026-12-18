@@ -36,18 +36,25 @@ jobs:
       - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947 # v4
         with:
           gradle-version: "9.3.1"
-      # The app's debug signing config points at this checked-in CI-only keystore.
-      # Prepare it before CodeQL's autobuild invokes Gradle assemble.
-      - name: Prepare debug keystore
-        shell: bash
+      # The app's debug signing config expects this standard local keystore.
+      # Generate it in CI; never depend on a checked-in key or repository secret.
+      - name: Generate ephemeral Android debug keystore
         run: |
-          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
-          fi
-      - uses: github/codeql-action/init@107d1bed955603d0450c957e04541fd3660ec063 # v3
+          keytool -genkeypair -v \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: java-kotlin
-          build-mode: autobuild
-      - uses: github/codeql-action/analyze@107d1bed955603d0450c957e04541fd3660ec063 # v3
+          build-mode: manual
+      - name: Build Kotlin and Java sources for CodeQL
+        run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: "/language:java-kotlin"
