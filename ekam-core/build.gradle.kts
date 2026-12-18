@@ -9,6 +9,7 @@ kotlin {
 }
 
 dependencies {
+  testImplementation(projects.ekamTooling)
   api(libs.kotlinx.coroutines.core)
   testImplementation(libs.junit)
   testImplementation(libs.moshi.kotlin)
