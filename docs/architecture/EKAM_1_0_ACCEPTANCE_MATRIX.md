@@ -2,9 +2,10 @@
 
 This matrix separates PR engineering-readiness gates from owner-controlled release gates for the 1.0 redesign. A capability is complete only when the implementation exists on the candidate revision and deterministic tests plus consumer builds pass on that exact commit.
 
-**Candidate branch:** `feat/ekam-2.0`  
-**Latest review candidate:** `eb0243cbada9358031660de1a16396307b757879`. No workflow runs are currently attached to this exact head. The earlier validation run [#50340453502](https://github.com/nagasubscribe-collab/Ekam/actions/runs/50340453502) and CodeQL [#50340453526](https://github.com/nagasubscribe-collab/Ekam/actions/runs/50340453526) were cancelled when subsequent review commits landed. Re-run the full CI, CodeQL, dependency review, and dependency graph checks on the exact current head before merge. The last fully validated candidate remains `5f4bab7c15505126d749a78a0040094e4235f19e`.  
-**PR:** [#58](https://github.com/nagasubscribe-collab/Ekam/pull/58) (open and ready for review; not approved for merge or release)
+**Implementation status:** Merged into `main` through [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58).  
+**Merge commit:** [`4e974ca61722dd9f82c5480f61c4e31a6c6313a4`](https://github.com/nagasubscribe-collab/Ekam/commit/4e974ca61722dd9f82c5480f61c4e31a6c6313a4).  
+**Validated PR head:** `8d234ada8a61c7e73dbc9b44ee8936da15502455`; all required CI and associated security, dependency, consumer, platform, and performance checks were successful on that exact head before merge. The merge commit is the current `main` HEAD.  
+**Release status:** Unreleased. No stable tag or remote package publication has been created. This matrix now tracks remaining release/owner gates rather than PR merge readiness.
 
 ## Core runtime
 
@@ -67,20 +68,16 @@ This matrix separates PR engineering-readiness gates from owner-controlled relea
 | Distribution target | First-release distribution target is explicit | GitHub Packages is the 1.0.0 distribution target. Maven Central support is explicitly out of scope for the 1.0.0 release |
 | Android consumer validation | Standalone Android sample builds against candidate source | Independent Android consumer smoke project compiles against Maven Local core/platform/Android publications and exercises `SavedStateHandle.persist` plus Compose `collectState`; passed on the exact candidate SHA. |
 
-## Current validation snapshot
+## Post-merge status and remaining release gates
 
-- Latest full implementation validation: [run #50265766003](https://github.com/nagasubscribe-collab/Ekam/actions/runs/50265766003) passed on exact candidate `5f4bab7c15505126d749a78a0040094e4235f19e`.
-- All eight CI jobs passed: core/JVM (including AI API, Flow Model, `:ekam-tooling`, `:ekam-lint`, Studio and docs snippets), Android platform/Hilt, Showcase, standalone Todo, architecture boundaries, runtime performance/soak, dependency locks/verification metadata, and required CI summary.
-- The Android job passed publication POM generation for Hilt and all three optional libraries, local Maven publication, and an independent JVM consumer compile against the 1.0 BOM/core/AI/Flow/Tooling artifacts.
-- Robolectric is pinned to 4.17. Test JVMs receive narrowly scoped Java 21 module-access flags. The GCS-hosted Maven Central mirror is tried before Maven Central, which remains the Gradle fallback; Robolectric's runtime artifact fetch uses the mirror to avoid observed Central HTTP 429 throttling.
-- The acceptance/security documentation and generated dependency metadata were validated by the exact-head full CI run #50265766003.
-- The release notes explicitly state the clean-break policy: no compatibility shims, adapters, aliases, or migration guide from the superseded prototype.
-- Recent API hardening adds the effect-free two-generic factory, single-reduce enforcement, persistence callback cancellation isolation, asynchronous bounded observer delivery, the `StatePersistence<S>` port, drain-before-close ordering, and the `Ekam.configure { installTooling() }` extension boundary. All are covered by the exact-head Core/JVM, Android, consumer, and architecture checks.
-- The first-release package version is 1.0.0. GitHub Packages is the only planned distribution target for this release; Maven Central is out of scope. Existing GitHub Packages 1.0.0 artifacts are superseded prototypes; deletion remains blocked on package-version/download-count inventory. The optional tooling implementation is published as `:ekam-tooling`, not a separate Inspector Runtime module.
-- The pre-review engineering CI gates are complete on the exact candidate SHA. Remaining items are intentionally release/owner gates, not PR-readiness blockers: remote GitHub Packages publication/signing, final release-note/product approval, external registry consumer validation, old prototype package inventory before any cleanup (no deletion is proposed), and external LLM evaluation. Firebase/LaunchDarkly/Sentry adapters are post-release optional integrations. Maven Central is out of scope for 1.0.0.
-- Vendor-isolated Firebase, LaunchDarkly and Sentry adapters are explicitly post-release optional integrations; they are not part of the Ekam 1.0.0 core release scope.
-- This is validation evidence, not release approval. Remote publication/signing and stable release remain intentionally unexecuted pending explicit project-owner approval.
+- The implementation is merged into `main` at [`4e974ca61722dd9f82c5480f61c4e31a6c6313a4`](https://github.com/nagasubscribe-collab/Ekam/commit/4e974ca61722dd9f82c5480f61c4e31a6c6313a4), via [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58).
+- The final PR head was `8d234ada8a61c7e73dbc9b44ee8936da15502455`. All required checks were completed successfully on that exact SHA before merge, including CI summary, CodeQL, dependency locks/verification metadata, standalone Todo, Gradle dependency graph submission, Android/platform integrations, performance baseline, architecture boundaries, Showcase, Core/JVM, static analysis, and dependency vulnerability review.
+- The merge did not create a release tag, publish Maven packages, or create a GitHub Release. GitHub Packages publication and release asset generation are tag-triggered and remain unexecuted.
+- GitHub Packages is the intended 1.0.0 distribution target. Maven Central is out of scope for 1.0.0.
+- Remaining owner/release gates include confirming GitHub Packages environment access and signing configuration, reviewing the final release notes, performing a clean external consumer validation against the intended release artifacts, and inventorying superseded prototype package versions/downloads before deciding whether any cleanup is appropriate. Do not delete old package versions automatically.
+- Vendor-isolated Firebase, LaunchDarkly, and Sentry adapters remain post-release optional integrations, not part of the 1.0.0 release scope.
+- This is post-merge engineering evidence, not release approval. Remote publication/signing and stable release remain intentionally unexecuted pending explicit project-owner approval.
 
 ## Release rule
 
-Do not merge the redesign, create a stable tag, or publish stable 1.0.0 until every required gate is complete, the full CI matrix is green on the exact release candidate SHA, the public API and binary surface have been reviewed, security/privacy review is complete, and the project owner explicitly approves the release.
+The redesign is already merged. Do not create a stable tag or publish stable 1.0.0 until every remaining release gate is complete, the release candidate has passed the required checks, the public API and binary surface have been reviewed, security/privacy review is complete, and the project owner explicitly approves the release.
