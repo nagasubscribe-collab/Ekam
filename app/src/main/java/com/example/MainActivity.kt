@@ -261,7 +261,11 @@ class MainActivity : ComponentActivity() {
  */
 @OptIn(ExperimentalMaterial3Api::class, EkamExperimentalApi::class)
 @Composable
-@Suppress("FunctionNaming", "CyclomaticComplexMethod", "LongMethod") // Compose naming and cohesive adaptive shell layout.
+@Suppress(
+  "FunctionNaming",
+  "CyclomaticComplexMethod",
+  "LongMethod",
+) // Compose naming and cohesive adaptive shell layout.
 fun ekamShowcaseAppShell(
   hostViewModel: EkamHostViewModel,
   roastOpsAssets: RoastOpsAssets,
