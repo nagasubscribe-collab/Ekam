@@ -8,5 +8,5 @@ android {
 
 dependencies {
   implementation(projects.ekamCore)
-  implementation(projects.ekamInspectorRuntime)
+  implementation(projects.ekamTooling)
 }
