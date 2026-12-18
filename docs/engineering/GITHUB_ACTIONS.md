@@ -19,7 +19,9 @@ The old independent tag-triggered package and release-artifact workflows have be
 
 ## Pull-request policy
 
-- Keep `CI summary (required)` as the required status check in branch protection.
+- Keep `CI summary (required)` as the required build/test status check in branch protection.
+- Also require `CodeQL / Analyze Kotlin and Java` and `Dependency review / Review dependency vulnerabilities` after their first successful runs; these are separate workflows and are not included in the CI summary.
+- The dependency-submission workflow must complete before the dependency-review action can evaluate the current trusted PR snapshot.
 - Core, platform, Showcase, sample, and architecture jobs run independently so failures are easier to locate.
 - Only superseded CI runs for the same pull request/ref are cancelled.
 - Studio native installers are not built for pull requests.
