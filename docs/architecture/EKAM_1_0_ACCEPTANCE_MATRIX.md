@@ -3,8 +3,8 @@
 This matrix separates PR engineering-readiness gates from owner-controlled release gates for the 1.0 redesign. A capability is complete only when the implementation exists on the candidate revision and deterministic tests plus consumer builds pass on that exact commit.
 
 **Candidate branch:** `feat/ekam-2.0`  
-**Last fully validated candidate:** `5f4bab7c15505126d749a78a0040094e4235f19e`. Full required CI run [#50265766003](https://github.com/nagasubscribe-collab/Ekam/actions/runs/50265766003) passed on that SHA; the documentation-only acceptance-matrix follow-up is being revalidated before marking this PR ready.  
-**PR:** [#58](https://github.com/nagasubscribe-collab/Ekam/pull/58) (draft; not approved for merge or release)
+**Latest review candidate:** `a708ff29d89f7c2de51ef743c84cdb39e261fd65`. Required CI run [#50340453502](https://github.com/nagasubscribe-collab/Ekam/actions/runs/50340453502), CodeQL [#50340453526](https://github.com/nagasubscribe-collab/Ekam/actions/runs/50340453526), dependency review [#50340453396](https://github.com/nagasubscribe-collab/Ekam/actions/runs/50340453396), and dependency graph submission [#50340453586](https://github.com/nagasubscribe-collab/Ekam/actions/runs/50340453586) were queued/pending at the time of this update. The last fully validated candidate remains `5f4bab7c15505126d749a78a0040094e4235f19e`; do not treat that earlier pass as validation of the current review fixes.  
+**PR:** [#58](https://github.com/nagasubscribe-collab/Ekam/pull/58) (open and ready for review; not approved for merge or release)
 
 ## Core runtime
 
