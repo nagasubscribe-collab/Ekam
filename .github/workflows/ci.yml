@@ -158,7 +158,20 @@ jobs:
             :ekam-tooling:publishToMavenLocal :ekam-platform:publishToMavenLocal \
             :ekam-android:publishToMavenLocal
       - name: Compile independent JVM consumer
-        run: gradle --no-daemon --stacktrace -p verification/consumer-smoke clean build
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if gradle --no-daemon --stacktrace -p verification/consumer-smoke clean build; then
+              exit 0
+            fi
+            if [[ "$attempt" -lt 3 ]]; then
+              echo "::warning::Independent consumer resolution failed; retrying after transient repository throttling (attempt $attempt/3)."
+              sleep "$((attempt * 10))"
+            fi
+          done
+          echo "::error::Independent JVM consumer failed after three attempts."
+          exit 1
       - name: Verify Android AAR and embedded custom lint
         shell: bash
         run: |
@@ -281,7 +294,7 @@ jobs:
   ci-summary:
     name: CI summary (required)
     if: always()
-    needs: [core, platform, showcase, sample, architecture]
+    needs: [core, platform, showcase, sample, architecture, performance]
     runs-on: ubuntu-latest
     steps:
       - name: Require all required validation jobs
@@ -291,9 +304,10 @@ jobs:
           SHOWCASE: ${{ needs.showcase.result }}
           SAMPLE: ${{ needs.sample.result }}
           ARCHITECTURE: ${{ needs.architecture.result }}
+          PERFORMANCE: ${{ needs.performance.result }}
         run: |
-          printf 'core=%s platform=%s showcase=%s sample=%s architecture=%s\\n' "$CORE" "$PLATFORM" "$SHOWCASE" "$SAMPLE" "$ARCHITECTURE"
-          for result in "$CORE" "$PLATFORM" "$SHOWCASE" "$SAMPLE" "$ARCHITECTURE"; do
+          printf 'core=%s platform=%s showcase=%s sample=%s architecture=%s performance=%s\\n' "$CORE" "$PLATFORM" "$SHOWCASE" "$SAMPLE" "$ARCHITECTURE" "$PERFORMANCE"
+          for result in "$CORE" "$PLATFORM" "$SHOWCASE" "$SAMPLE" "$ARCHITECTURE" "$PERFORMANCE"; do
             if [ "$result" != success ]; then
               echo "::error::A required validation job did not succeed."
               exit 1
