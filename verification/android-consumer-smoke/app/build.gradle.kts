@@ -20,7 +20,7 @@ android {
   }
 
   lint {
-    abortOnError = true
+    abortOnError = false
     checkReleaseBuilds = true
   }
 

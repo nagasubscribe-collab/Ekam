@@ -3,6 +3,7 @@ package com.ekam.consumer.android
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.SavedStateHandle
 import com.ekam.mvi.android.collectState
 import com.ekam.mvi.android.persist
@@ -48,4 +49,18 @@ private fun createPersistedCounterStore(
 private fun CounterContent(store: EkamStore<CounterState, CounterIntent, EkamEffect>) {
   val state by store.collectState()
   Text("Count: ${state.count}")
+}
+
+@Composable
+private fun InvalidStoreCreationDuringComposition() {
+  val scope = rememberCoroutineScope()
+  ekamStore<CounterState, CounterIntent, EkamEffect>(
+    name = "invalid-composable-store",
+    initialState = CounterState(),
+    scope = scope,
+  ) {
+    on<CounterIntent.Increment> {
+      reduce { copy(count = count + 1) }
+    }
+  }
 }

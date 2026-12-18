@@ -139,10 +139,14 @@ jobs:
           test -f "$aar"
           unzip -Z1 "$aar" | tee ekam-android-aar-entries.txt
           grep -q 'lint.jar' ekam-android-aar-entries.txt
-      - name: Compile independent Android consumer
+      - name: Compile independent Android consumer and verify published Lint rule
         run: |
+          set -euo pipefail
           gradle --no-daemon --stacktrace -p verification/android-consumer-smoke \
-            :app:compileDebugKotlin :app:lint
+            :app:compileDebugKotlin :app:lintDebug
+          report=verification/android-consumer-smoke/app/build/reports/lint-results-debug.xml
+          test -f "$report"
+          grep -q 'EkamStoreCreatedInComposable' "$report"
       - name: Upload Android AAR diagnostics
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
