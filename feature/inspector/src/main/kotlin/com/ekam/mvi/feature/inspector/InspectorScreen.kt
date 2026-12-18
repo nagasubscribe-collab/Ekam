@@ -180,7 +180,7 @@ fun InspectorFeatureRoot(
 
         InspectorTab.Flow -> {
           item {
-            val graph = remember(selectedStoreName, toolingEvents) {
+            val graph = remember(selectedStoreName, activeHandle?.storeId, toolingEvents) {
               RuntimeFlowGraphRecorder(selectedStoreName.ifBlank { "no-store" }).apply {
                 val selectedStoreId = activeHandle?.storeId
                 toolingEvents.filter { selectedStoreId != null && it.storeId == selectedStoreId }
