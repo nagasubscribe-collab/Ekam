@@ -334,18 +334,12 @@ jobs:
           SAMPLE: ${{ needs.sample.result }}
           ARCHITECTURE: ${{ needs.architecture.result }}
           PERFORMANCE: ${{ needs.performance.result }}
-          DEPENDENCY_INTEGRITY: ${{ needs.dependency-integrity-bootstrap.result }}
-          EVENT_NAME: ${{ github.event_name }}
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          DEPENDENCY_INTEGRITY: ${{ needs.dependency-integrity.result }}
         run: |
-          printf 'core=%s platform=%s showcase=%s sample=%s architecture=%s performance=%s\n' "$CORE" "$PLATFORM" "$SHOWCASE" "$SAMPLE" "$ARCHITECTURE" "$PERFORMANCE"
-          for result in "$CORE" "$PLATFORM" "$SHOWCASE" "$SAMPLE" "$ARCHITECTURE" "$PERFORMANCE"; do
+          printf 'core=%s platform=%s showcase=%s sample=%s architecture=%s performance=%s dependency-integrity=%s\n' "$CORE" "$PLATFORM" "$SHOWCASE" "$SAMPLE" "$ARCHITECTURE" "$PERFORMANCE" "$DEPENDENCY_INTEGRITY"
+          for result in "$CORE" "$PLATFORM" "$SHOWCASE" "$SAMPLE" "$ARCHITECTURE" "$PERFORMANCE" "$DEPENDENCY_INTEGRITY"; do
             if [ "$result" != success ]; then
               echo "::error::A required validation job did not succeed."
               exit 1
             fi
           done
-          if [[ "$EVENT_NAME" == "pull_request" && "$HEAD_REF" == "feat/ekam-2.0" && "$DEPENDENCY_INTEGRITY" != "success" ]]; then
-            echo "::error::Dependency lock and verification metadata bootstrap did not succeed."
-            exit 1
-          fi
