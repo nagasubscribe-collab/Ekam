@@ -38,7 +38,7 @@ If sources conflict, surface the conflict. Do not invent a missing API or copy s
 
 - Keep `:ekam-core` platform-neutral; Android/Compose/DI/tooling adapters belong in their respective modules.
 - Prefer immutable state and typed APIs. Avoid reflection, global mutable state, stringly typed routing, and speculative public extension points.
-- Propagate CancellationException from suspending tasks and event-source collection. StoreObserver callbacks are synchronous diagnostics; isolate callback exceptions (including a thrown CancellationException) so they cannot cancel the store actor. Do not catch fatal JVM Error in ordinary recovery paths.
+- Propagate CancellationException from suspending tasks and event-source collection. StoreObserver notifications are delivered asynchronously on a bounded background queue; lifecycle registration callbacks remain synchronous. Isolate observer callback exceptions so they cannot cancel the store actor. Do not catch fatal JVM Error in ordinary recovery paths.
 - Bound queues and buffers; document overflow and delivery semantics.
 - Treat persistence schema evolution, process death, lifecycle ownership, and close races as first-class behavior.
 - Add deterministic tests for success, failure, cancellation, concurrency, retry, lifecycle, and resource cleanup.
