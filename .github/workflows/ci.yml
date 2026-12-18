@@ -246,7 +246,7 @@ jobs:
 
   performance-baseline:
     name: Optional runtime performance baseline
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

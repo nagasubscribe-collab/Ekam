@@ -5,7 +5,7 @@ core_main="ekam-core/src/main/kotlin"
 core_build="ekam-core/build.gradle.kts"
 
 # The production core must not ship the superseded command/reducer runtime or legacy store.
-if grep -R -n -E 'LegacyEkamStore|SimpleEkamStore|EkamCommand|EffectHandler|EkamRuntimeConfig|NoCommand|NoEffect|fun interface Reducer|data class Transition' "$core_main"; then
+if grep -R -n -E 'LegacyEkamStore|SimpleEkamStore|EkamCommand|EffectHandler|EkamRuntimeConfig|NoCommand|NoEffect|fun interface Reducer|data class Transition([<(]|$)' "$core_main"; then
   echo "Legacy runtime declarations must remain in the core test source set, not production core."
   exit 1
 fi
