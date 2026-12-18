@@ -10,6 +10,7 @@ import org.gradle.api.publish.maven.MavenPublication
 import org.gradle.api.publish.maven.tasks.PublishToMavenRepository
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.create
+import org.gradle.kotlin.dsl.withType
 import org.gradle.plugins.signing.SigningExtension
 import java.net.URI
 
@@ -261,8 +262,8 @@ class EkamMavenPublishConventionPlugin : Plugin<Project> {
     val hasKey = !signingKey.isNullOrBlank()
     // Keep Maven Local usable without secrets, but block every remote Maven publish
     // task before it can upload unsigned artifacts.
-    tasks.withType(PublishToMavenRepository::class.java).all { task ->
-      task.doFirst {
+    tasks.withType<PublishToMavenRepository>().configureEach {
+      doFirst {
         if (!hasKey) {
           throw GradleException(
             "A GPG signing key is required for remote Ekam publication. Configure SIGNING_KEY " +
