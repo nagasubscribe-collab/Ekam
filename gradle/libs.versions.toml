@@ -47,6 +47,7 @@ workRuntimeKtx = "2.10.0"
 mlkitGenaiPrompt = "1.0.0-beta4"
 composeMultiplatform = "1.13.0"
 detekt = "2.0.0-alpha.7"
+androidLint = "32.1.1"
 
 [libraries]
 # Build-logic convention plugin dependencies
@@ -54,6 +55,8 @@ android-gradlePlugin = { group = "com.android.tools.build", name = "gradle", ver
 kotlin-gradlePlugin = { group = "org.jetbrains.kotlin", name = "kotlin-gradle-plugin", version.ref = "kotlin" }
 compose-gradlePlugin = { group = "org.jetbrains.kotlin", name = "compose-compiler-gradle-plugin", version.ref = "kotlin" }
 detekt-gradlePlugin = { group = "dev.detekt", name = "detekt-gradle-plugin", version.ref = "detekt" }
+android-lint-api = { group = "com.android.tools.lint", name = "lint-api", version.ref = "androidLint" }
+android-lint-tests = { group = "com.android.tools.lint", name = "lint-tests", version.ref = "androidLint" }
 
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }

@@ -1,0 +1,44 @@
+package com.ekam.mvi.lint
+
+import com.android.tools.lint.checks.infrastructure.LintDetectorTest
+import org.junit.Test
+
+class EkamStoreComposableDetectorTest : LintDetectorTest() {
+  override fun getDetector() = EkamStoreComposableDetector()
+
+  override fun getIssues() = listOf(EkamStoreComposableDetector.ISSUE)
+
+  @Test
+  fun storeCreationInsideComposableIsReported() {
+    lint()
+      .files(
+        kotlin(
+          """
+          package androidx.compose.runtime
+
+          @Target(AnnotationTarget.FUNCTION)
+          annotation class Composable
+          """.trimIndent(),
+        ),
+        kotlin(
+          """
+          package sample
+
+          import androidx.compose.runtime.Composable
+
+          fun createOutsideComposition() {
+            ekamStore()
+          }
+
+          @Composable
+          fun createDuringComposition() {
+            ekamStore()
+          }
+          """.trimIndent(),
+        ),
+      )
+      .run()
+      .expectErrorCount(1)
+      .expectContains("Create Ekam stores in a ViewModel or lifecycle owner")
+  }
+}
