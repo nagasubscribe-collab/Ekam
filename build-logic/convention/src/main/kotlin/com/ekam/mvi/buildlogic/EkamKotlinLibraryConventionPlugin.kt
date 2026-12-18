@@ -16,7 +16,11 @@ class EkamKotlinLibraryConventionPlugin : Plugin<Project> {
       pluginManager.apply("dev.detekt")
       extensions.configure<DetektExtension> {
         buildUponDefaultConfig.set(false)
-        config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+        // Standalone consumer builds apply this convention plugin without the Ekam
+        // repository's root config. Use the project rules when present; otherwise
+        // let Detekt use its built-in defaults for the external-consumer smoke test.
+        val projectConfig = rootProject.file("config/detekt/detekt.yml")
+        if (projectConfig.isFile) config.setFrom(projectConfig)
       }
       extensions.configure<JavaPluginExtension> {
         sourceCompatibility = JavaVersion.VERSION_11

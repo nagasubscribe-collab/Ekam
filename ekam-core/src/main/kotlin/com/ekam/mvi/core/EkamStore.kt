@@ -335,25 +335,31 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
         SubscriptionMode.AlwaysActive -> scope.launch { collectEventSourceSafely(source) }
         is SubscriptionMode.WhileSubscribed -> scope.launch {
           var sourceJob: Job? = null
+          var stopJob: Job? = null
           stateSubscriptionCount
             .map { it > 0 }
             .distinctUntilChanged()
             .collect { hasSubscribers ->
               if (hasSubscribers) {
+                // The stop timer must not run inside this collector: doing so blocks
+                // subscription updates while a new collector is arriving.
+                stopJob?.cancel()
+                stopJob = null
                 if (sourceJob?.isActive != true) {
                   sourceJob = launch { collectEventSourceSafely(source) }
                 }
-              } else {
-                // Keep the upstream alive across brief collector gaps (for example, a
-                // configuration change). StateFlow subscriptionCount is rechecked after
-                // the grace period so a returning subscriber does not restart the source.
-                delay(mode.stopTimeoutMs)
-                if (stateSubscriptionCount.value == 0) {
-                  sourceJob?.cancelAndJoin()
-                  sourceJob = null
+              } else if (sourceJob?.isActive == true && stopJob == null) {
+                stopJob = launch {
+                  delay(mode.stopTimeoutMs)
+                  if (stateSubscriptionCount.value == 0) {
+                    sourceJob?.cancelAndJoin()
+                    sourceJob = null
+                  }
+                  stopJob = null
                 }
               }
             }
+          stopJob?.cancelAndJoin()
           sourceJob?.cancelAndJoin()
         }
       }
