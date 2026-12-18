@@ -23,9 +23,11 @@ tasks.register("verifyStudioOptionalDependencies") {
       ":ekam-core",
       ":ekam-platform",
       ":ekam-android",
+      ":ekam-hilt",
       ":ekam-testing",
       ":feature:lab",
       ":feature:adrs",
+      ":feature:roastops",
     )
     fun collectProjectDependencies(path: String, visited: MutableSet<String>) {
       if (!visited.add(path)) return
