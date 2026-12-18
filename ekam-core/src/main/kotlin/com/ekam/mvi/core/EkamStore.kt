@@ -387,7 +387,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     val retry = source.retryPolicy
     // Keep send() inside the upstream flow so handler/result-routing failures are
     // observed by retryWhen/catch instead of escaping the event-source supervisor.
-    flow { source.observe().collect { send(it) } }
+    flow<I> { source.observe().collect { send(it) } }
       .retryWhen { failure, retryIndex ->
         val attempt = retryIndex.toInt() + 1
         val eligible = retry != null && attempt < retry.maxAttempts && failure !is CancellationException &&
@@ -712,6 +712,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     mapEffectToParentIntent: (CE) -> I?,
     onFailure: (Throwable) -> Unit = {},
   ): EkamChildConnection {
+    var childCompletionHandle: DisposableHandle? = null
     val attachment = synchronized(childConnectionsLock) {
       check(!closed.get()) { "Parent store '" + name + "' is closed." }
       check(child.lifecycleJob.isActive) { "Child store '" + child.name + "' is closed." }
@@ -719,7 +720,6 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
         "Child store '" + child.name + "' already has an active parent connection."
       }
       lateinit var connection: EkamChildConnection
-      var childCompletionHandle: DisposableHandle? = null
       fun report(failure: Throwable) {
         try {
           onFailure(failure)
