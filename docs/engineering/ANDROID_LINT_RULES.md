@@ -1,6 +1,6 @@
 # Ekam Android Lint rules
 
-Ekam's internal `:ekam-lint` module provides project-specific checks and is wired into every Android application/library convention plugin through `lintChecks`.
+Ekam's internal `:ekam-lint` module provides project-specific checks. The Android application/library convention plugins attach it with `lintChecks` when the current root build includes `:ekam-lint`; independent composite consumers without that project are not given a broken project dependency.
 
 ## Current rule
 
