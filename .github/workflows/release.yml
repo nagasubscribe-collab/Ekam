@@ -66,9 +66,10 @@ jobs:
             :ekam-tooling:publishToMavenLocal
           gradle --no-daemon --stacktrace -p verification/consumer-smoke clean build
           gradle --no-daemon --stacktrace -Pekam.publish.version=1.0.0 \
-            :ekam-platform:publishToMavenLocal :ekam-android:publishToMavenLocal
+            :ekam-platform:publishToMavenLocal :ekam-android:publishToMavenLocal \
+            :ekam-hilt:publishToMavenLocal :ekam-testing:publishToMavenLocal
           unzip -l ekam-android/build/outputs/aar/ekam-android-release.aar | grep -q 'lint.jar'
-          gradle --no-daemon --stacktrace -p verification/android-consumer-smoke :app:compileDebugKotlin :app:lint
+          gradle --no-daemon --stacktrace -p verification/android-consumer-smoke :app:compileDebugKotlin :app:lint :app:assembleRelease :app:testDebugUnitTest
       - name: Upload verification reports
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
