@@ -31,7 +31,7 @@ class EkamStoreComposableDetector : Detector(), SourceCodeScanner {
         val resolvedMethod = node.resolve() ?: return
         // Resolve the declaration name rather than the source identifier so Kotlin import aliases
         // cannot bypass the rule.
-        if (resolvedMethod.name != "ekamStore") return
+        if (resolvedMethod.name !in setOf("ekamStore", "ekamStoreWithoutEffects")) return
         val ownerName = resolvedMethod.containingClass?.qualifiedName.orEmpty()
         if (!ownerName.startsWith("com.ekam.mvi.core.")) return
 
