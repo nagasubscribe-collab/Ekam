@@ -13,6 +13,7 @@ class EkamStoreComposableDetectorTest : LintDetectorTest() {
     lint()
       .files(
         kotlin(
+          "src/main/androidx/compose/runtime/Composable.kt",
           """
           package androidx.compose.runtime
 
@@ -21,6 +22,7 @@ class EkamStoreComposableDetectorTest : LintDetectorTest() {
           """.trimIndent(),
         ),
         kotlin(
+          "src/main/com/ekam/mvi/core/EkamStoreStub.kt",
           """
           package com.ekam.mvi.core
 
@@ -28,6 +30,7 @@ class EkamStoreComposableDetectorTest : LintDetectorTest() {
           """.trimIndent(),
         ),
         kotlin(
+          "src/main/sample/other/UnrelatedStore.kt",
           """
           package sample.other
 
@@ -35,6 +38,7 @@ class EkamStoreComposableDetectorTest : LintDetectorTest() {
           """.trimIndent(),
         ),
         kotlin(
+          "src/main/sample/ComposableUsage.kt",
           """
           package sample
 
