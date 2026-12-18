@@ -53,6 +53,8 @@ class ToolingSnapshotObserver(
   private val maxFieldNameCharacters: Int = 128,
   private val redactor: ToolingTextRedactor = ToolingTextRedactor { it },
 ) : StoreObserver {
+  override val requiresTransitionTrace: Boolean = true
+
   private val allowlist = includedFields.toSet()
   private val masked = redactedFields.toSet()
   private val sequence = AtomicLong()
@@ -88,7 +90,7 @@ class ToolingSnapshotObserver(
       protocolVersion = 1,
       sessionId = sessionId,
       snapshotId = "$sessionId:snapshot:$id",
-      storeId = entry.storeName,
+      storeId = entry.storeId,
       schemaVersion = schemaVersion,
       capturedAtEpochMs = entry.timestampMs,
       transitionIndex = entry.index.takeIf { it >= 0 }?.toLong(),
