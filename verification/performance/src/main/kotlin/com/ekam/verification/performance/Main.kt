@@ -7,11 +7,11 @@ import com.ekam.mvi.core.StoreObserver
 import com.ekam.mvi.core.TraceEntry
 import com.ekam.mvi.core.TransitionCommittedEvent
 import com.ekam.mvi.core.ekamStore
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.ceil
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlin.math.ceil
-import java.util.concurrent.atomic.AtomicLong
 
 private data class CounterState(val count: Long = 0L) : EkamState
 private data object Increment : EkamIntent
@@ -98,10 +98,15 @@ private suspend fun kotlinx.coroutines.CoroutineScope.runObserverScenario(
   measured.closeAndJoin()
   printThroughput(label, MEASURED_OPERATIONS, elapsed)
   printBatchLatency(label, batchNanos)
-  println("$label callbacks=${observer.callbackCount.get()} droppedObserverNotifications=${measured.droppedObserverNotificationCount.value}")
+  println(
+    "$label callbacks=${observer.callbackCount.get()} " +
+      "droppedObserverNotifications=${measured.droppedObserverNotificationCount.value}",
+  )
 }
 
-private fun kotlinx.coroutines.CoroutineScope.newStore(observers: List<StoreObserver> = emptyList()) =
+private fun kotlinx.coroutines.CoroutineScope.newStore(
+  observers: List<StoreObserver> = emptyList(),
+) =
   ekamStore<CounterState, Increment>(
     name = "ekam-throughput-baseline",
     initialState = CounterState(),
@@ -116,7 +121,10 @@ private fun kotlinx.coroutines.CoroutineScope.newStore(observers: List<StoreObse
 private fun printThroughput(label: String, operations: Int, elapsedNanos: Long) {
   val seconds = elapsedNanos / 1_000_000_000.0
   val operationsPerSecond = operations / seconds
-  println("$label: ${"%.0f".format(operationsPerSecond)} transitions/s; elapsed=${"%.3f".format(seconds)}s")
+  println(
+    "$label: ${"%.0f".format(operationsPerSecond)} transitions/s; " +
+      "elapsed=${"%.3f".format(seconds)}s",
+  )
 }
 
 private fun printBatchLatency(label: String, samples: LongArray) {
@@ -133,7 +141,6 @@ private fun printBatchLatency(label: String, samples: LongArray) {
       "(derived from $BATCH_SIZE-send batches)",
   )
 }
-
 
 private interface CountingObserver : StoreObserver {
   val callbackCount: AtomicLong
