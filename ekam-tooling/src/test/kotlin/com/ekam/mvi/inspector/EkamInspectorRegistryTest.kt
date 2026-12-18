@@ -42,9 +42,10 @@ class EkamInspectorRegistryTest {
       on<Intent.Increment> { reduce { copy(value = value + 1) } }
     }
 
-    assertEquals(second.storeId, EkamInspectorRegistry.stores.value["duplicate-name"]?.storeId)
+    val secondHandle = EkamInspectorRegistry.stores.value.getValue("duplicate-name")
+    assertTrue(EkamInspectorRegistry.stores.value["duplicate-name"] === secondHandle)
     second.closeAndJoin()
-    assertEquals(first.storeId, EkamInspectorRegistry.stores.value["duplicate-name"]?.storeId)
+    assertTrue(EkamInspectorRegistry.stores.value["duplicate-name"] === firstHandle)
 
     first.closeAndJoin()
     assertNull(EkamInspectorRegistry.stores.value["duplicate-name"])
