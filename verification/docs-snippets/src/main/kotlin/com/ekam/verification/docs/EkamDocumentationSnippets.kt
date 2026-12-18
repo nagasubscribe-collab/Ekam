@@ -46,7 +46,7 @@ fun createEffectfulCounterStore(
   scope: CoroutineScope,
   repository: CounterRepository,
 ): EkamStore<CounterState, CounterIntent, CounterEffect> =
-  ekamStore(
+  ekamStore<CounterState, CounterIntent, CounterEffect>(
     name = "CounterStore",
     initialState = CounterState(),
     scope = scope,
