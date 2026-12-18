@@ -137,6 +137,7 @@ interface StoreObserver {
   /**
    * Set to `true` only when this observer needs the full state snapshot/diff [TraceEntry].
    * The default avoids allocating trace snapshots and structural diffs for ordinary observers.
+   * This value must remain stable for the lifetime of a store using this observer.
    */
   val requiresTransitionTrace: Boolean get() = false
 
@@ -187,7 +188,7 @@ interface StoreObserver {
  * Reads backing fields directly instead of parsing `toString()`, so commas, equals signs, and
  * nested delimiters inside property values cannot be mistaken for property boundaries.
  */
-object StateDiffCalculator {
+internal object StateDiffCalculator {
   /**
    * Reads top-level state properties as string values in deterministic alphabetical field order.
    *
