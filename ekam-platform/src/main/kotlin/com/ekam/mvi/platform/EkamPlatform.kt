@@ -107,8 +107,10 @@ data class EkamPlatform(
       val resolvedConnectivity = connectivity ?: AndroidConnectivityMonitor(context)
       val authInterceptor = AuthHeaderNetworkInterceptor(resolvedSession)
       val resolvedInterceptors = listOf(authInterceptor) + networkInterceptors
+      // LocalDemoEkamHttpClient is the outer middleware chain for both demo and real URLs.
+      // Keep the delegated OkHttp client interceptor-free so real requests are not intercepted twice.
       val realOkHttp = OkHttpEkamClient(
-        interceptors = resolvedInterceptors,
+        interceptors = emptyList(),
         performanceTracer = resolvedPerf,
       )
       val demoClient = LocalDemoEkamHttpClient(
