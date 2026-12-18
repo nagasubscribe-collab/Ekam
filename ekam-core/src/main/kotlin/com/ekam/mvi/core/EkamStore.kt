@@ -3,6 +3,7 @@ package com.ekam.mvi.core
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -702,6 +703,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
         "Child store '" + child.name + "' already has an active parent connection."
       }
       lateinit var connection: EkamChildConnection
+      var childCompletionHandle: DisposableHandle? = null
       fun report(failure: Throwable) {
         try {
           onFailure(failure)
@@ -734,12 +736,19 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
           awaitChildShutdown = ownership == ChildStoreOwnership.OWNED,
           closeOwnedChild = { if (ownership == ChildStoreOwnership.OWNED) child.close() },
           onClosed = {
+            // Do not let a borrowed child's completion callback retain this parent after detach.
+            childCompletionHandle?.dispose()
             synchronized(childConnectionsLock) {
               childConnections.remove(connection)
               closingChildConnections.add(connection)
             }
           },
-          onForwardingComplete = { child.childConnectionAttached.set(false) },
+          onForwardingComplete = {
+            child.childConnectionAttached.set(false)
+            if (ownership == ChildStoreOwnership.BORROWED || child.lifecycleJob.isCompleted) {
+              synchronized(childConnectionsLock) { closingChildConnections.remove(connection) }
+            }
+          },
         )
         childConnections.add(connection)
         Triple(connection, stateJob, effectJob)
@@ -752,7 +761,11 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     val connection = attachment.first
     val stateJob = attachment.second
     val effectJob = attachment.third
-    child.lifecycleJob.invokeOnCompletion { connection.close() }
+    childCompletionHandle = child.lifecycleJob.invokeOnCompletion {
+      connection.close()
+      synchronized(childConnectionsLock) { closingChildConnections.remove(connection) }
+    }
+    if (connection.isClosed) childCompletionHandle?.dispose()
     stateJob.start()
     effectJob.start()
     return connection
