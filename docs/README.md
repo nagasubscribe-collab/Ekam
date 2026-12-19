@@ -1,6 +1,6 @@
 # Ekam MVI Documentation
 
-> **1.0 branch documentation:** Start with the [Ekam 1.0 guide](ekam-1.0.md), [1.0 tutorials](tutorials/01-first-feature.md), and [production acceptance matrix](architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md). The legacy Getting Started and FAQ pages describe the superseded prototype API and must not be used as 1.0 API guidance.
+> **Current documentation:** Start with the [Ekam 1.0 guide](ekam-1.0.md), [1.0 tutorials](tutorials/01-first-feature.md), and [production acceptance matrix](architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md). The legacy Getting Started page redirects here to the canonical 1.0 guide; the FAQ covers the current 1.0 architecture and release status.
 
 This documentation site contains both the historical prototype documentation and the redesigned **Ekam MVI 1.0** implementation, now merged into `main` through [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58). The stable 1.0.0 release has not yet been published; old package instructions are historical and refer to superseded prototype artifacts.
 
@@ -9,7 +9,7 @@ This documentation site contains both the historical prototype documentation and
 1. [Public API Reference](api-reference.md) — canonical public contracts and ABI snapshots.
 2. [Core Concepts](core-concepts.md) — Understand Store, State, Intent, Task, Effect, and MVI vs MVVM.
 3. [Ekam 1.0 Getting Started](ekam-1.0.md) — Build a canonical three-generic store with the progressive DSL.
-4. [Ekam 1.0 release notes (draft)](releases/1.0.0.md) — Review the 1.0 API changes and clean-break policy.
+4. [Ekam 1.0 release notes (unreleased)](releases/1.0.0.md) — Review the 1.0 API changes and clean-break policy.
 5. [Tutorial 1: Build Your First Feature](tutorials/01-first-feature.md).
 6. [Tutorial 2: Flows, Concurrency & Child Stores](tutorials/02-concurrency-and-flows.md).
 7. [Tutorial 3: Process Death & Time-Travel](tutorials/03-process-death-and-debugging.md).
@@ -21,7 +21,7 @@ This documentation site contains both the historical prototype documentation and
 
 ## Historical prototype documentation
 
-The [prototype Getting Started](getting-started.md) and [prototype FAQ](faq.md) describe the published superseded prototype artifacts. Do not use their command/reducer examples for the new Ekam 1.0 API.
+The [Getting Started](getting-started.md) page is a compatibility landing page that directs readers to the canonical 1.0 guide. The [FAQ](faq.md) covers the current 1.0 API and release status. Historical prototype package instructions are explicitly marked as superseded.
 
 ## Ekam Studio and Runtime Tooling
 
