@@ -28,6 +28,28 @@ flowchart TB
 
 Keep the app module as the composition root: navigation, dependency injection setup, root platform instance, and feature entry points. Feature modules own their state contract, store factory/holder, and UI. Repositories own data access and map remote/database models to domain models. The Ekam core is not a repository, network client, navigation framework, or DI container.
 
+## Where business logic belongs
+
+A useful rule is: **the store coordinates a feature; the domain decides what the business means; the repository obtains and persists data; the UI presents the result.** Do not put every decision in the store merely because it was triggered by an intent.
+
+| Responsibility | Put it here | Examples |
+|---|---|---|
+| Business policy and decisions | `domain/` (often a use case or domain service) | Eligibility, pricing and discounts, order limits, business authorization, workflow rules, calculations that must be consistent across entry points |
+| Data access and persistence | `data/` / repository implementation | HTTP, database queries, cache policy, vendor SDK calls, DTO/entity mapping |
+| Feature orchestration and presentation state | Feature store | Handle intents, set loading/error state, call a use case or repository through `runAsync`, map results to state, emit transient effects |
+| Screen-specific interaction | UI / presentation | Text-field focus, animation, formatting, local visual selection, rendering |
+| App-wide wiring and navigation | `app/` composition root | Construct dependencies, choose implementations, connect feature entry points and navigation |
+
+### A practical decision rule
+
+Put a rule in the domain layer when it answers a business question and must remain correct regardless of which screen, API, background job, or feature invokes it. Keep a small interaction rule in the store when it exists only to shape the current feature's UI—for example, rejecting a blank search query before starting a request. Keep formatting and purely visual decisions in the UI.
+
+A use case should express a meaningful application action or business policy, not wrap every repository method in a class. Small applications can keep domain code in a package rather than creating a separate Gradle module. The boundary matters more than the folder or module name.
+
+For example, a checkout store should not calculate the authoritative discount itself. It should call a domain operation such as `CalculateCheckoutTotal` (or `PlaceOrder`) and render the returned total/result. The use case can depend on domain contracts; repository implementations remain behind those contracts. The store remains responsible for loading/error state and translating the result into feature state.
+
+**Avoid both extremes:** do not turn the store into a god object containing business policy, networking, and persistence; do not create a use-case class for every trivial line of code. Extract domain behavior when it is meaningful, reusable, independently testable, or correctness-critical.
+
 ## Suggested source layout
 
 For a medium-to-large Android app:
