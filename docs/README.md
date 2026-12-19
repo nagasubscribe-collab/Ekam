@@ -39,4 +39,4 @@ Start the desktop client with `./gradlew :studio:desktop:run`. The host must exp
 
 ## GitHub Pages
 
-The static documentation site is deployed by `.github/workflows/pages.yml`. Configure **Settings → Pages → Build and deployment → GitHub Actions**. After documentation changes are merged to the configured deployment branch, the workflow publishes the contents of `docs/`.
+The static documentation site is deployed by `.github/workflows/pages.yml`. Deployment is intentionally manual (`workflow_dispatch`) until the public documentation cutover is approved. Configure **Settings → Pages → Build and deployment → GitHub Actions**, then run the workflow to publish the current contents of `docs/`. Updating files on `main` does not automatically redeploy the site.
