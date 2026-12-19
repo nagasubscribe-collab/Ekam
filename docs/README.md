@@ -2,7 +2,7 @@
 
 > **Current documentation:** Start with the [Ekam 1.0 guide](ekam-1.0.md), [1.0 tutorials](tutorials/01-first-feature.md), and [production acceptance matrix](architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md). The legacy Getting Started page redirects here to the canonical 1.0 guide; the FAQ covers the current 1.0 architecture and release status.
 
-This documentation site contains both the historical prototype documentation and the redesigned **Ekam MVI 1.0** implementation, now merged into `main` through [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58). The stable 1.0.0 release has not yet been published; old package instructions are historical and refer to superseded prototype artifacts.
+This documentation site contains both the historical prototype documentation and the redesigned **Ekam MVI 1.0** implementation, now available on `main`. The stable 1.0.0 release has not yet been published; old package instructions are historical and refer to superseded prototype artifacts.
 
 ## Recommended Learning Path
 
