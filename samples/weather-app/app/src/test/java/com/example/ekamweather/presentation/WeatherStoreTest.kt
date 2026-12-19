@@ -86,6 +86,42 @@ class WeatherStoreTest {
   }
 
   @Test
+  fun `short search query clear search and search failure are handled cleanly`() = runTest {
+    var searchCalls = 0
+    val repository = object : WeatherRepository {
+      override suspend fun searchCities(query: String): List<WeatherCity> {
+        searchCalls++
+        throw IllegalStateException("Geocoding offline")
+      }
+
+      override suspend fun fetchWeather(city: WeatherCity): WeatherReport = sampleReport(city)
+    }
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val store = createWeatherStore(
+      parentScope = this,
+      repository = repository,
+      dispatchers = TestEkamDispatchers(dispatcher),
+      searchDebounceMs = 0L,
+    )
+
+    store.test(this) {
+      send(WeatherIntent.SearchQueryChanged("s"))
+      advanceUntilIdle()
+      assertEquals(0, searchCalls)
+      assertState { it.searchQuery == "s" && !it.isSearching && it.searchResults.isEmpty() }
+
+      send(WeatherIntent.SearchQueryChanged("seattle"))
+      advanceUntilIdle()
+      assertEquals(1, searchCalls)
+      assertState { !it.isSearching && it.searchResults.isEmpty() }
+      assertEffects(WeatherEffect.ShowMessage("Geocoding offline"))
+
+      send(WeatherIntent.ClearSearch)
+      assertState { it.searchQuery.isEmpty() && it.searchResults.isEmpty() && !it.isSearching }
+    }
+  }
+
+  @Test
   fun `recoverable fetch failure retries automatically and succeeds on second attempt`() = runTest {
     var attempts = 0
     val repository = object : WeatherRepository {
@@ -118,14 +154,18 @@ class WeatherStoreTest {
   }
 
   @Test
-  fun `non-recoverable failure surfaces error state and snackbar effect`() = runTest {
+  fun `non-recoverable failure surfaces error state and snackbar effect then refresh recovers`() = runTest {
+    var shouldFail = true
     val repository = object : WeatherRepository {
       override suspend fun searchCities(query: String): List<WeatherCity> = emptyList()
 
       override suspend fun fetchWeather(city: WeatherCity): WeatherReport {
-        throw EkamErrorException(
-          EkamError(code = "HTTP_400", message = "Invalid coordinates", recoverable = false),
-        )
+        if (shouldFail) {
+          throw EkamErrorException(
+            EkamError(code = "HTTP_400", message = "Invalid coordinates", recoverable = false),
+          )
+        }
+        return sampleReport(city, tempC = 23.0)
       }
     }
     val dispatcher = StandardTestDispatcher(testScheduler)
@@ -140,6 +180,11 @@ class WeatherStoreTest {
       advanceUntilIdle()
       assertState { !it.isLoading && it.errorMessage == "Invalid coordinates" }
       assertEffects(WeatherEffect.ShowMessage("Invalid coordinates"))
+
+      shouldFail = false
+      send(WeatherIntent.Refresh)
+      advanceUntilIdle()
+      assertState { !it.isLoading && it.errorMessage == null && it.report?.temperatureC == 23.0 }
     }
   }
 
@@ -178,6 +223,41 @@ class WeatherStoreTest {
       advanceUntilIdle()
       assertTrue(firstCancelled.isCompleted)
       assertState { it.selectedCity == tokyo && it.report?.city == tokyo && !it.isLoading }
+    }
+  }
+
+  @Test
+  fun `closing the store cancels an in-flight weather request`() = runTest {
+    val started = CompletableDeferred<Unit>()
+    val cancelled = CompletableDeferred<Unit>()
+    val repository = object : WeatherRepository {
+      override suspend fun searchCities(query: String): List<WeatherCity> = emptyList()
+
+      override suspend fun fetchWeather(city: WeatherCity): WeatherReport {
+        started.complete(Unit)
+        try {
+          awaitCancellation()
+        } finally {
+          cancelled.complete(Unit)
+        }
+      }
+    }
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val store = createWeatherStore(
+      parentScope = this,
+      repository = repository,
+      dispatchers = TestEkamDispatchers(dispatcher),
+    )
+
+    store.test(this) {
+      send(WeatherIntent.LoadCurrent)
+      runCurrent()
+      assertTrue(started.isCompleted)
+
+      store.close()
+      runCurrent()
+      assertTrue(cancelled.isCompleted)
+      assertNoEffects()
     }
   }
 

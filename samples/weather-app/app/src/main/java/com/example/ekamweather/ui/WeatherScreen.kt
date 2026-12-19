@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ekam.mvi.android.CollectEffects
@@ -73,10 +74,16 @@ fun WeatherScreen(
       TopAppBar(
         title = { Text("Ekam Weather") },
         actions = {
-          TextButton(onClick = { store.dispatch(WeatherIntent.ToggleUnit) }) {
+          TextButton(
+            onClick = { store.dispatch(WeatherIntent.ToggleUnit) },
+            modifier = Modifier.testTag("weather_unit_toggle"),
+          ) {
             Text(state.unit.symbol, fontWeight = FontWeight.Bold)
           }
-          IconButton(onClick = { store.dispatch(WeatherIntent.Refresh) }) {
+          IconButton(
+            onClick = { store.dispatch(WeatherIntent.Refresh) },
+            modifier = Modifier.testTag("weather_refresh_button"),
+          ) {
             Icon(Icons.Default.Refresh, contentDescription = "Refresh weather")
           }
         },
@@ -95,7 +102,9 @@ fun WeatherScreen(
         OutlinedTextField(
           value = state.searchQuery,
           onValueChange = { store.dispatch(WeatherIntent.SearchQueryChanged(it)) },
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("weather_search_input"),
           singleLine = true,
           label = { Text("Search city (Open-Meteo)") },
           leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
@@ -121,6 +130,7 @@ fun WeatherScreen(
                 Column(
                   modifier = Modifier
                     .fillMaxWidth()
+                    .testTag("weather_search_result_${city.name}")
                     .clickable { store.dispatch(WeatherIntent.SelectCity(city)) }
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 ) {
@@ -143,6 +153,7 @@ fun WeatherScreen(
               selected = state.selectedCity.name == city.name,
               onClick = { store.dispatch(WeatherIntent.SelectCity(city)) },
               label = { Text(city.name) },
+              modifier = Modifier.testTag("weather_city_chip_${city.name}"),
             )
           }
         }
@@ -156,7 +167,9 @@ fun WeatherScreen(
         item {
           Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("weather_error_card"),
           ) {
             Row(
               modifier = Modifier
@@ -170,7 +183,10 @@ fun WeatherScreen(
                 color = MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier.weight(1f),
               )
-              TextButton(onClick = { store.dispatch(WeatherIntent.Refresh) }) {
+              TextButton(
+                onClick = { store.dispatch(WeatherIntent.Refresh) },
+                modifier = Modifier.testTag("weather_retry_button"),
+              ) {
                 Text("Retry")
               }
             }
@@ -205,7 +221,9 @@ private fun CurrentWeatherCard(
 ) {
   Card(
     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-    modifier = Modifier.fillMaxWidth(),
+    modifier = Modifier
+      .fillMaxWidth()
+      .testTag("weather_current_card"),
   ) {
     Column(modifier = Modifier.padding(20.dp)) {
       Text(

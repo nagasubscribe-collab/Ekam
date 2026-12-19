@@ -34,6 +34,10 @@ android {
     compose = true
     buildConfig = true
   }
+
+  testOptions {
+    unitTests.isIncludeAndroidResources = true
+  }
 }
 
 dependencies {
@@ -52,8 +56,11 @@ dependencies {
   implementation(ekam.androidx.lifecycle.viewmodel.compose)
   implementation(ekam.kotlinx.coroutines.android)
 
-  // Layer 1 JVM store & parser unit testing
+  // Layer 1 JVM store/parser tests + Layer 2 Robolectric EkamComposeRobot UI tests
   testImplementation(ekam.ekam.testing)
   testImplementation(ekam.junit)
   testImplementation(ekam.kotlinx.coroutines.test)
+  testImplementation(ekam.robolectric)
+  testImplementation(ekam.androidx.compose.ui.test.junit4)
+  debugImplementation(ekam.androidx.compose.ui.test.manifest)
 }

@@ -4,6 +4,7 @@ import com.example.ekamweather.domain.WeatherCity
 import com.example.ekamweather.domain.describeWmoWeatherCode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OpenMeteoParserTest {
@@ -34,9 +35,9 @@ class OpenMeteoParserTest {
       {
         "current": {
           "time": "2026-12-18T18:00",
-          "temperature_2m": 8.4,
+          "temperature_2m": -4.5,
           "relative_humidity_2m": 81,
-          "apparent_temperature": 6.1,
+          "apparent_temperature": -8.1,
           "weather_code": 61,
           "wind_speed_10m": 12.6
         },
@@ -44,18 +45,37 @@ class OpenMeteoParserTest {
           "time": ["2026-12-18", "2026-12-19"],
           "weather_code": [61, 3],
           "temperature_2m_max": [10.2, 9.5],
-          "temperature_2m_min": [4.1, 3.2]
+          "temperature_2m_min": [-6.1, -3.2]
         }
       }
     """.trimIndent()
     val report = OpenMeteoParser.parseForecast(seattle, forecastJson)
     assertNotNull(report)
-    assertEquals(8.4, report.temperatureC, 0.001)
-    assertEquals(6.1, report.feelsLikeC, 0.001)
+    assertEquals(-4.5, report.temperatureC, 0.001)
+    assertEquals(-8.1, report.feelsLikeC, 0.001)
     assertEquals(81, report.humidityPercent)
     assertEquals(12.6, report.windSpeedKmh, 0.001)
     assertEquals("Rain", describeWmoWeatherCode(report.weatherCode))
     assertEquals(2, report.dailyForecast.size)
     assertEquals("2026-12-19", report.dailyForecast[1].dateIso)
+  }
+
+  @Test
+  fun `geocoding returns empty list when results key is absent`() {
+    val cities = OpenMeteoParser.parseGeocodingResults("""{"generationtime_ms": 0.42}""")
+    assertTrue(cities.isEmpty())
+  }
+
+  @Test
+  fun `forecast parser rejects missing current block and malformed json`() {
+    val missingCurrent = runCatching {
+      OpenMeteoParser.parseForecast(seattle, """{"daily": {}}""")
+    }.exceptionOrNull()
+    assertTrue(missingCurrent is IllegalArgumentException)
+
+    val malformed = runCatching {
+      OpenMeteoParser.parseForecast(seattle, """{"current": {"temperature_2m": """)
+    }.exceptionOrNull()
+    assertTrue(malformed is IllegalArgumentException)
   }
 }
