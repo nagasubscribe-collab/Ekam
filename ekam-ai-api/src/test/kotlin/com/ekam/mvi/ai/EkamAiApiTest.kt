@@ -143,6 +143,7 @@ class EkamAiApiTest {
       EkamAiPromptCatalog.templateFor(EkamAiTask.CONCURRENCY_ANALYSIS, "1.0.0"),
     )
     assertTrue(template.templateId.contains("1.0.0"))
+    assertTrue(template.templateId.contains("-r2-"))
     assertTrue(template.systemInstructions.contains("Do not invent"))
     assertTrue(template.systemInstructions.contains("ConcurrencyPolicy"))
     assertTrue(template.systemInstructions.contains("ekamStore"))
