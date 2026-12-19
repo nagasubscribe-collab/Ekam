@@ -1,6 +1,6 @@
 # Ekam MVI 1.0 — Complete LLM Context Pack
 
-> **Version boundary:** This context pack describes the redesigned Ekam 1.0 implementation merged into `main`. Stable 1.0.0 publication has not yet occurred. Previously published 1.0.0 prototype artifacts are superseded and must not be used as evidence for the current API. Compiled declarations at the checked-out commit are authoritative.
+> **Version boundary:** This context pack describes Ekam MVI 1.0 on `main`. Stable package publication is a separate release decision. Previously published 1.0.0 prototype artifacts are superseded and are not authoritative. Reviewed AI guidance baseline: `2bbd33cfa07ca3eca2a6fa5b9171d2c71dfc6fb2` (prompt catalog revision 2). Compiled declarations at the checked-out commit are authoritative.
 
 ## 1. Architecture at a glance
 
@@ -140,15 +140,24 @@ The canonical consumer examples are the standalone Todo sample and the 1.0 core 
 - [Testing cookbook](https://nagasubscribe-collab.github.io/Ekam/#/testing/cookbook) — runnable reducer and async test examples plus retry, cancellation, child, persistence, effect, and observer test strategies.
 - [Troubleshooting](https://nagasubscribe-collab.github.io/Ekam/#/troubleshooting) — symptom-led fixes for dropped intents, single-consumer flows, stale tasks, lifecycle leaks, and persistence.
 
-## 10. AI-agent rules
-1. Read AGENTS.md, the current ADRs, the acceptance matrix, and exact source declarations.
-2. Do not invent symbols or infer APIs from 1.0 docs.
-3. Use the three-generic store and progressive DSL.
-4. Keep handlers synchronous; use runAsync for I/O and suspension.
-5. Include deterministic tests for behavior changes.
-6. Keep core independent of Android, Compose, DI, Studio, and LLM providers.
-7. Never send source or runtime traces externally without explicit approval and redaction.
-8. Generated artifacts are proposals. Compile, test, review, and obtain explicit approval before applying them.
+## 10. AI-agent rules and AI API boundary
+
+1. Read `AGENTS.md`, the relevant skill under `.agents/skills/`, accepted ADRs, module build files, and exact source declarations at the checked-out SHA.
+2. Use the canonical `EkamStore<S, I, E>` / `StateStore<S, I, E>` DSL. Do not generate the superseded public command generic, `EkamCommand`, `Reducer`, or `EffectHandler` API.
+3. Keep handlers synchronous/pure and compose one logical transition. Use tracked `runAsync` tasks for suspension/I/O and typed result intents.
+4. Distinguish `dispatch` queue acceptance from `send` transition acknowledgement; neither waits for effects/tasks.
+5. Distinguish bounded asynchronous `StoreObserver` fan-out, synchronous lifecycle callbacks, and the single-consumer `EkamStore.events` flow.
+6. Keep core independent of Android, Compose, DI, Studio, tooling, vendor SDKs, and LLM providers.
+7. Include deterministic tests for behavior changes and report CI only for the exact candidate SHA.
+8. Treat generated artifacts as proposals; review and validate with host compilation/tests before applying.
+
+### Provider-neutral AI contract
+
+The standalone `:ekam-ai-api` module defines task categories, bounded context, sensitivity labels, provider descriptors, external-upload consent policy, safe relative-path artifacts, validation reports, orchestration, and a version-gated prompt catalog (framework `1.0.0`, template revision 2).
+
+It does not implement provider SDKs/network clients, automatic source crawling, secret scanning/redaction, compiler/test-runner adapters, IDE chat UI, or filesystem writes. The host must select context and redact secrets/sensitive fields before request construction. External project source requires explicit source consent. Both raw and redacted runtime traces require explicit trace consent for external providers. Consent is not redaction. Applying artifacts requires separate host approval; validation requires both compilation and tests to have been attempted with no error diagnostics.
+
+Manual fixtures in `verification/llm-regression/README.md` are prepared evaluation inputs, not a completed model evaluation.
 
 ## Primary references
 - [Ekam 1.0 guide](ekam-1.0.md)
