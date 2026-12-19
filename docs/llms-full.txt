@@ -1,8 +1,11 @@
 # Ekam MVI 1.0 — Complete LLM Context Pack
 
-> **Version boundary:** This context pack describes Ekam MVI 1.0 on `main`. Stable package publication is a separate release decision. Previously published 1.0.0 prototype artifacts are superseded and are not authoritative. Reviewed source baseline: `a499eff3ab110890cb4201876d977761d3defecf` (AI prompt catalog revision 2). Compiled declarations at the checked-out commit are authoritative.
+> **Version boundary:** This context pack describes Ekam MVI 1.0 on `main`. Stable package publication is a separate release decision. Previously published 1.0.0 prototype artifacts are superseded and are not authoritative. Reviewed source baseline: `e0e3e0b3d99885b0fbfda48ce2b37845dd33755b` (parent of the current documentation-only audit series). Compiled declarations at the checked-out commit are authoritative.
 
 ## 1. Architecture at a glance
+
+**Application responsibility split:** domain/use cases own business rules and decisions; repositories own data access and persistence; Ekam stores coordinate feature intents, tracked work, and state/effects; UI owns presentation. Keep simple screen-local guards in stores, but extract meaningful, reusable, independently testable, or correctness-critical business policies into domain code. Do not create a use case for every trivial operation.
+
 
 Ekam 1.0 uses one progressive authoring model:
 - Public store type: EkamStore<S, I, E> — state, intent, effect; exactly three generic parameters.
