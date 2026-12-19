@@ -37,8 +37,8 @@ These use the portable Agent Skills `SKILL.md` convention. They are repository g
 
 ## Remaining AI-readiness milestones
 
-1. Migrate all tutorials, beginner docs, and API examples to the canonical DSL and compile-check them.
-2. Complete a versioned API/context pack generated from public declarations and ADR metadata.
+1. Complete a full human review of tutorial prose and examples against the merged `main` source; representative executable snippets already compile in CI.
+2. Automate generation of the versioned API/context pack from public declarations and ADR metadata, with a source-revision marker.
 3. Maintain and run the prompt regression fixtures in [verification/llm-regression](../../verification/llm-regression/README.md) for hallucinated APIs, invalid DSL inference, wrong concurrency policy, acknowledgement semantics, ownership, persistence, and optional tooling. These fixtures are not an external evaluation result until recorded runs exist.
 4. Add structured, privacy-redacted diagnostics with stable event IDs and causal links.
 5. Provide host-side compile/test validation and human approval before generated changes are applied.
