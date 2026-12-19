@@ -11,11 +11,16 @@ Follow [`AGENTS.md`](AGENTS.md) and read the relevant skill under `.agents/skill
 3. **Tracked async work:** use `runAsync(key, policy, retryPolicy, onFailure) { ... }`; send typed result intents with `send(...)`. Choose `Latest`, `Sequential`, `Drop`, or `Concurrent` by business semantics and stable key.
 4. **Progressive DSL:** use `source(...)`, platform-neutral `persist(port)`, `child(...)`, and synchronous `onStart { ... }`; verify exact overloads/lifecycle in source.
 5. **Immutable state:** use immutable data classes/read-only snapshots. Verify declarations before using helpers such as `Loadable<T>` and `PagedState<T>`.
-6. **Business logic placement:** - **Domain/use cases own business meaning:** authoritative policies, calculations, eligibility, and workflows that must remain correct across screens or entry points.
-   - **Repositories/data own data access:** network, database, persistence, caching, SDK integration, and external-model mapping.
-   - **Ekam feature stores own orchestration:** handle intents, coordinate tracked work, and map outcomes into feature state/effects; do not make stores the default home for reusable business policy.
-   - **UI owns presentation:** rendering, formatting, focus, animation, and screen-local interaction.
-   - A simple screen-local guard (for example, rejecting a blank search field) may stay in a store. Extract meaningful business rules when they are reusable, independently testable, or correctness-critical; do not create a use case for every trivial operation.
+## Application architecture placement
+
+- **Domain/use cases:** authoritative business policies, calculations, eligibility, and workflows that must remain correct across screens or entry points.
+- **Repositories/data:** network, database, persistence, caching, SDK integration, and external-model mapping.
+- **Ekam feature stores:** handle intents, coordinate tracked work, and map outcomes into feature state/effects; do not make stores the default home for reusable business policy.
+- **UI:** rendering, formatting, focus, animation, and screen-local interaction.
+- A simple screen-local guard (for example, rejecting a blank search field) may stay in a store. Extract meaningful business rules when reusable, independently testable, or correctness-critical; do not create a use case for every trivial operation.
+
+## Mandatory rules (continued)
+
 6. **Platform ports:** feature modules must not import vendor SDKs; consume platform contracts and keep vendor adapters in the host application.
 7. **Observability:** `StoreObserver` notifications are bounded asynchronous fan-out; `EkamStore.events` is bounded single-consumer. Lifecycle callbacks are synchronous. Tooling wire protocol is separate.
 8. **AI safety:** `:ekam-ai-api` is provider-neutral. It enforces explicit external source/trace consent, bounds context, and returns proposal artifacts. It does not redact secrets, collect context, provide SDK adapters, run compiler/tests, or write files. Host owns these operations and requires review plus validation.
