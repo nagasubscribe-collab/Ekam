@@ -57,6 +57,6 @@ Before release, inspect the generated POM/module metadata and confirm:
 - Signing and repository credentials are configured through CI secrets.
 - A clean consumer build can resolve the staged version.
 
-The previous 1.0.0 package artifacts are superseded. The new 1.0.0 release must not be published until all release gates pass and the old package inventory/deletion decision is complete.
+The previously published 1.0.0 package artifacts are superseded prototypes. Inventory their versions and download counts before release and record an explicit owner decision about cleanup. Deletion is a separate maintenance action and must never be automatic or be implied by publishing the redesigned release.
 
 See the [production acceptance matrix](../architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md) for the authoritative status.
