@@ -1,6 +1,6 @@
 # AGENTS.md — Ekam repository engineering rules
 
-This branch prepares Ekam MVI **1.0.0 as the first production release**. The `main` branch and previously published GitHub Packages 1.0.0 artifacts represent a superseded prototype API. **Never treat those prototype artifacts or examples as the new 1.0.0 public API.**
+This repository contains Ekam MVI **1.0**, the first production architecture, merged into `main` by PR #58. The stable 1.0.0 release has not yet been published. Previously published GitHub Packages 1.0.0 artifacts are superseded prototype packages; never treat them as the current API. Use the source on `main` for development and validation until the stable release is explicitly approved and published.
 
 ## Required skills
 
@@ -42,7 +42,7 @@ If sources conflict, surface the conflict. Do not invent a missing API or copy s
 - Bound queues and buffers; document overflow and delivery semantics.
 - Treat persistence schema evolution, process death, lifecycle ownership, and close races as first-class behavior.
 - Add deterministic tests for success, failure, cancellation, concurrency, retry, lifecycle, and resource cleanup.
-- Add consumer examples that compile against the actual 1.0 API. Todo must compile and run against the new 1.0.0 API through its repository boundary.
+- Add consumer examples that compile against the actual 1.0 API. Todo must compile and run against the canonical API through its repository boundary.
 - Keep AI tooling provider-neutral and optional. Never send project source or runtime traces externally without explicit consent; generated changes must be validated and reviewed before application.
 
 ## Verification
@@ -54,4 +54,4 @@ If sources conflict, surface the conflict. Do not invent a missing API or copy s
 
 ## Release discipline
 
-PR #58 is the consolidated 1.0 implementation PR and must remain a draft until the acceptance matrix is complete. Do not merge it or publish stable 1.0 without separate explicit project-owner approval.
+PR #58 has been merged. Do not create a stable release tag or publish packages until the remaining release gates are complete and the project owner explicitly approves publication. Treat merge approval and release approval as separate decisions.
