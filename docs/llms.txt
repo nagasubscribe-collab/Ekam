@@ -1,11 +1,12 @@
 # Ekam MVI 1.0 — LLM context index
 
-> **Status:** Ekam MVI 1.0 is implemented on `main`; stable package publication remains a separate release decision. Previously published 1.0.0 prototype packages are superseded. Reviewed AI guidance baseline: `2bbd33cfa07ca3eca2a6fa5b9171d2c71dfc6fb2` (prompt catalog revision 2). Always verify APIs against the exact checked-out source.
+> **Status:** Ekam MVI 1.0 is implemented on `main`; stable package publication remains a separate release decision. Previously published 1.0.0 prototype packages are superseded. Reviewed source baseline: `a499eff3ab110890cb4201876d977761d3defecf` (AI prompt catalog revision 2). Always verify APIs against the exact checked-out source.
 
 ## Canonical 1.0 references
 - [Ekam 1.0 Getting Started](https://nagasubscribe-collab.github.io/Ekam/ekam-1.0.md) — canonical public API and end-to-end store example.
 - [Core Concepts](https://nagasubscribe-collab.github.io/Ekam/core-concepts.md) — Store, State, Intent, Effect, tasks, and MVI fundamentals.
 - [Production Acceptance Matrix](https://nagasubscribe-collab.github.io/Ekam/architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md) — release gates and current evidence.
+- [Production Android Structure](https://nagasubscribe-collab.github.io/Ekam/guides/production-android-structure.md) — business-logic ownership, domain/use-case boundaries, repositories, stores, and UI.
 - [Complete LLM Context Pack](https://nagasubscribe-collab.github.io/Ekam/llms-full.txt) — one-file 1.0 coding reference.
 
 ## Tutorials
