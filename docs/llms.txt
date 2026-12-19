@@ -36,3 +36,9 @@
 
 ## AI/privacy and version boundary
 The public store is `EkamStore<S, I, E>`, created with `ekamStore { on<Intent> { ... } }`. Do not generate the superseded public command generic, `EkamCommand`, `Reducer`, or `EffectHandler` API. The standalone `:ekam-ai-api` provides provider-neutral contracts, bounded context, explicit external source/trace consent, safe proposal artifacts, validation models, and version-gated prompts. It does not provide provider SDKs, context crawling, secret redaction, compiler/test execution, or file writes. Redact secrets before request construction; raw and redacted traces both require explicit external trace consent. Treat model output as a proposal and validate with the host compiler/tests.
+## Architecture placement rules
+- Domain/use cases own authoritative business rules, calculations, eligibility, and workflows shared across entry points.
+- Repositories own data access, persistence, caching, SDK integration, and external-model mapping.
+- Ekam stores coordinate intents, tracked work, and feature state/effects; keep reusable business policy out of stores.
+- UI owns rendering and presentation-only behavior. A simple screen-local guard (such as rejecting a blank search query) may remain in a store.
+- Do not create a use-case class for every trivial operation; extract meaningful, reusable, independently testable, or correctness-critical domain behavior.
