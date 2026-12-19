@@ -18,7 +18,9 @@ The primary API is `EkamStore<S, I, E>`, created with the progressive `ekamStore
 
 See [the full API and lifecycle guide](ekam-1.0.md) for exact usage and behavioral contracts.
 
-## Published modules
+## Ekam 1.0 modules
+
+These are source modules in the repository, **not a statement that stable 1.0.0 artifacts are currently published**. See [release status](releases/1.0.0.md) before using dependency coordinates.
 
 | Artifact | Public responsibility |
 |---|---|
@@ -47,3 +49,5 @@ A public API change must update the relevant snapshot intentionally and include 
 ## Consumer compile examples
 
 The source examples in `verification/docs-snippets` compile the effect-free quick start, effect/task DSL, persistence port, child ownership mapping, and optional tooling installation. CI compiles this module as part of the core/JVM gate.
+
+For learning, start with [Core Concepts](core-concepts.md), continue to [Getting Started](ekam-1.0.md), and build a feature with [Tutorial 1](tutorials/01-first-feature.md). Use this page as a lookup index after learning the basic store model.
