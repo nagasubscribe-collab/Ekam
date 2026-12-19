@@ -1,6 +1,6 @@
 # CLAUDE.md — Ekam MVI 1.0 Workspace Guide
 
-This repository contains Ekam MVI **1.0**, the first production architecture for `com.ekam.mvi`, merged into `main` through PR #58. The stable 1.0.0 release is not yet published. Previously published prototype artifacts and examples are superseded and are not the current API.
+This repository contains Ekam MVI **1.0**, the first production architecture for `com.ekam.mvi`. The stable 1.0.0 release is not yet published. Previously published prototype artifacts and examples are superseded and are not the current API.
 
 ## Mandatory rules
 
