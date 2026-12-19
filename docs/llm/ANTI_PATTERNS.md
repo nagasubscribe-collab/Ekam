@@ -24,3 +24,5 @@ Verify each recommendation against current source and accepted ADRs.
 | 18 | Treating model output as applied/validated | Can contain invalid APIs or unsafe paths | Review safe relative-path artifacts; require host compile and tests before applying/claiming validation |
 | 19 | Reusing prompts for unknown Ekam version | Stale prompt can hallucinate removed APIs | Check `EkamAiPromptCatalog.SUPPORTED_FRAMEWORK_VERSION`; no silent fallback |
 | 20 | Claiming evaluation passed because fixtures exist | Inputs are not model performance evidence | Record model/version, date, candidate SHA, raw output, reviewer, rationale |
+| 21 | Putting reusable business policy in a feature store | Rules drift across screens/entry points and become hard to test independently | Move authoritative policy/calculation/workflow to domain code; let the store orchestrate and map outcomes |
+| 22 | Creating a use case for every trivial operation | Adds indirection without a meaningful domain boundary | Extract only meaningful, reusable, independently testable, or correctness-critical business behavior |
