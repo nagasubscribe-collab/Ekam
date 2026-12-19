@@ -41,7 +41,7 @@ If sources conflict, surface the conflict. Do not invent a missing API or copy s
 - Propagate CancellationException from suspending tasks and event-source collection. StoreObserver notifications are delivered asynchronously on a bounded background queue; lifecycle registration callbacks remain synchronous. Isolate observer callback exceptions so they cannot cancel the store actor. Do not catch fatal JVM Error in ordinary recovery paths.
 - Bound queues and buffers; document overflow and delivery semantics.
 - Treat persistence schema evolution, process death, lifecycle ownership, and close races as first-class behavior.
-- Add deterministic tests for success, failure, cancellation, concurrency, retry, lifecycle, and resource cleanup using `:ekam-testing` (`store.test(this)` / `StoreTestScope`, `TestEkamDispatchers`, `TestClock` for Layer 1 JVM store tests, and `EkamComposeRobot` with `given` / `whenUser` / `thenVerify` on Robolectric for Layer 2 Compose UI journeys).
+- Add deterministic tests for success, failure, cancellation, concurrency, retry, lifecycle, and resource cleanup using `:ekam-testing` (`store.test(this)` / `StoreTestScope`, `TestEkamDispatchers`, `TestClock`, `FakeEkamPlatform.create(...)`, and `RecordingNavigator` for Layer 1 JVM store tests, and `EkamComposeRobot` with `given` / `whenUser` / `thenVerify` on Robolectric for Layer 2 Compose UI journeys).
 - Add consumer examples that compile against the actual 1.0 API. Todo and Weather samples must compile and run against the canonical API through their repository boundaries.
 - Keep AI tooling provider-neutral and optional. Never send project source or runtime traces externally without explicit consent; generated changes must be validated and reviewed before application.
 

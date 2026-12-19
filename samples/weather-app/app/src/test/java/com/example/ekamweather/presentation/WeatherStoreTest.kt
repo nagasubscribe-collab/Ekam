@@ -3,6 +3,7 @@ package com.example.ekamweather.presentation
 import com.ekam.mvi.core.EkamError
 import com.ekam.mvi.core.EkamErrorException
 import com.ekam.mvi.platform.EkamWorkState
+import com.ekam.mvi.testing.FakeEkamPlatform
 import com.ekam.mvi.testing.TestEkamDispatchers
 import com.ekam.mvi.testing.test
 import com.example.ekamweather.domain.DailyForecast
@@ -32,6 +33,15 @@ class WeatherStoreTest {
 
   private val seattle = WeatherCity("Seattle", "Washington, United States", 47.6062, -122.3321)
   private val tokyo = WeatherCity("Tokyo", "Japan", 35.6762, 139.6503)
+
+  private fun testWeatherPorts(dispatchers: TestEkamDispatchers): WeatherPlatformPorts =
+    FakeEkamPlatform.create(
+      dispatchers = dispatchers,
+      initialFlags = mapOf(
+        WeatherFlags.AiBriefing.key to true,
+        WeatherFlags.FiveDayForecast.key to true,
+      ),
+    ).toWeatherPorts()
 
   private fun sampleReport(city: WeatherCity, tempC: Double = 18.5): WeatherReport = WeatherReport(
     city = city,
@@ -132,7 +142,7 @@ class WeatherStoreTest {
       send(WeatherIntent.ToggleBackgroundSync)
       advanceUntilIdle()
       assertState { it.backgroundSyncEnabled }
-      assertEquals(EkamWorkState.Enqueued, ports.workScheduler.jobs.value.single().state)
+      assertEquals(EkamWorkState.Succeeded, ports.workScheduler.jobs.value.single().state)
 
       // Port 10: Connectivity EventSource offline -> online triggers auto-refresh
       send(WeatherIntent.ToggleSimulatedOffline)

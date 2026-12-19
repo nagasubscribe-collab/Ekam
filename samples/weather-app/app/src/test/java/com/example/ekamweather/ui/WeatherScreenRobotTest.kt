@@ -6,11 +6,12 @@ import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
+import com.ekam.mvi.core.DefaultEkamDispatchers
 import com.ekam.mvi.core.EkamError
 import com.ekam.mvi.core.EkamErrorException
-import com.ekam.mvi.platform.EkamNavigator
-import com.ekam.mvi.platform.EkamRoute
 import com.ekam.mvi.testing.EkamComposeRobot
+import com.ekam.mvi.testing.FakeEkamPlatform
+import com.ekam.mvi.testing.RecordingNavigator
 import com.ekam.mvi.testing.given
 import com.ekam.mvi.testing.thenVerify
 import com.ekam.mvi.testing.whenUser
@@ -18,10 +19,12 @@ import com.example.ekamweather.domain.DailyForecast
 import com.example.ekamweather.domain.WeatherCity
 import com.example.ekamweather.domain.WeatherReport
 import com.example.ekamweather.domain.WeatherRepository
+import com.example.ekamweather.presentation.WeatherFlags
 import com.example.ekamweather.presentation.WeatherIntent
+import com.example.ekamweather.presentation.WeatherPlatformPorts
 import com.example.ekamweather.presentation.WeatherRoute
 import com.example.ekamweather.presentation.createWeatherStore
-import com.example.ekamweather.presentation.testWeatherPorts
+import com.example.ekamweather.presentation.toWeatherPorts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -103,6 +106,15 @@ class WeatherScreenRobotTest {
 
   private val seattle = WeatherCity("Seattle", "Washington, United States", 47.6062, -122.3321)
 
+  private fun testWeatherPorts(): WeatherPlatformPorts =
+    FakeEkamPlatform.create(
+      dispatchers = DefaultEkamDispatchers,
+      initialFlags = mapOf(
+        WeatherFlags.AiBriefing.key to true,
+        WeatherFlags.FiveDayForecast.key to true,
+      ),
+    ).toWeatherPorts()
+
   @After
   fun tearDown() {
     scope.cancel()
@@ -124,14 +136,7 @@ class WeatherScreenRobotTest {
 
   @Test
   fun userSeesWeatherTogglesUnitSearchesCityRequestsAiTipAndNavigatesToDayDetail() {
-    val navigatedRoutes = mutableListOf<EkamRoute>()
-    val navigator = object : EkamNavigator {
-      override fun navigate(route: EkamRoute, popUpToRoute: String?, inclusive: Boolean) {
-        navigatedRoutes += route
-      }
-      override fun popBackStack(): Boolean = false
-      override fun openDeepLink(uri: String): Boolean = false
-    }
+    val navigator = RecordingNavigator()
     val repository = object : WeatherRepository {
       override suspend fun searchCities(query: String): List<WeatherCity> =
         if (query.contains("sea", ignoreCase = true)) listOf(seattle) else emptyList()
@@ -175,7 +180,7 @@ class WeatherScreenRobotTest {
         openDayDetail("2026-12-18")
       }
       .thenVerify("navigator received DayDetail route for 2026-12-18") {
-        assertEquals(listOf(WeatherRoute.DayDetail("2026-12-18")), navigatedRoutes)
+        assertEquals(listOf(WeatherRoute.DayDetail("2026-12-18").route), navigator.navigatedRoutes)
       }
   }
 

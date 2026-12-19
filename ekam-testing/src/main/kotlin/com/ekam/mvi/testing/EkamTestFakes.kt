@@ -161,6 +161,10 @@ object FakeEkamPlatform {
   fun create(
     clock: TestClock = TestClock(),
     dispatchers: EkamDispatchers = TestEkamDispatchers(StandardTestDispatcher()),
+    initialFlags: Map<String, Boolean> = mapOf(
+      "roastops_ai_barista_notes" to true,
+      "roastops_express_roast_badge" to true,
+    ),
     httpHandler: suspend (EkamHttpRequest) -> EkamResult<EkamHttpResponse> = {
       EkamResult.Success(EkamHttpResponse(200, """{"ok":true}""", latencyMs = 10L))
     },
@@ -170,12 +174,7 @@ object FakeEkamPlatform {
     val logger = DefaultEkamLogger(clock, crash)
     val perf = FakePerformanceTracer(clock)
     val kv = InMemoryKeyValueStore()
-    val flags = DefaultFeatureFlags(
-      mapOf(
-        "roastops_ai_barista_notes" to true,
-        "roastops_express_roast_badge" to true,
-      ),
-    )
+    val flags = DefaultFeatureFlags(initialFlags)
     val session = DefaultSessionProvider()
     val experiments = DefaultEkamExperiments(session, analytics)
     val connectivity = FakeConnectivity()
