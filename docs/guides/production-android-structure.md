@@ -130,7 +130,13 @@ fun createCatalogStore(
   ) {
     on<CatalogIntent.QueryChanged> { intent ->
       reduce { copy(query = intent.value, isLoading = true, errorMessage = null) }
-      runAsync(key = "catalog-search", policy = ConcurrencyPolicy.Latest) {
+      runAsync(
+        key = "catalog-search",
+        policy = ConcurrencyPolicy.Latest,
+        onFailure = { failure ->
+          CatalogIntent.Failed(failure.message ?: "Catalog search failed")
+        },
+      ) {
         send(CatalogIntent.Loaded(repository.search(intent.value)))
       }
     }
@@ -138,7 +144,13 @@ fun createCatalogStore(
     on<CatalogIntent.Refresh> {
       val currentQuery = state.query
       reduce { copy(isLoading = true, errorMessage = null) }
-      runAsync(key = "catalog-search", policy = ConcurrencyPolicy.Latest) {
+      runAsync(
+        key = "catalog-search",
+        policy = ConcurrencyPolicy.Latest,
+        onFailure = { failure ->
+          CatalogIntent.Failed(failure.message ?: "Catalog refresh failed")
+        },
+      ) {
         send(CatalogIntent.Loaded(repository.search(currentQuery)))
       }
     }
