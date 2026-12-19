@@ -65,7 +65,10 @@ class TimeTravelControllerTest {
     assertEquals(2, (handle.observer.displayedState.value as CounterState).value)
 
     store.closeAndJoin()
-    assertFalse(EkamInspectorRegistry.stores.value.containsKey("tooling-counter"))
+    withTimeout(2_000) {
+      while (EkamInspectorRegistry.stores.value.containsKey("tooling-counter")) delay(1)
+    }
+    assertEquals(null, controller.observerFor(handle.storeId))
   }
 
   @Test
