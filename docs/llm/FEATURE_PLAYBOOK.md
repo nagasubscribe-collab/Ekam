@@ -24,6 +24,8 @@ sealed interface NotesEffect : EkamEffect {
 
 Keep state immutable. Intents represent user actions and asynchronous results. Effects are transient UI actions; durable visual information belongs in state.
 
+Do not annotate `EkamState` or `domain` models with `@Serializable` or `@Parcelize`: `StateSaver<S>` persists primitive key-value maps to `SavedStateHandle`, and any JSON/wire serialization annotations belong strictly on `data`-layer DTOs mapped into pure `domain` models (see `samples/weather-app` for a reference `domain` / `data` / `presentation` / `ui` layout).
+
 ## 3. Implement the store with the canonical DSL
 ~~~kotlin
 fun createNotesStore(scope: CoroutineScope, repository: NotesRepository, runtime: EkamRuntime): EkamStore<NotesState, NotesIntent, NotesEffect> =

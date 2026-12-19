@@ -53,6 +53,10 @@ Configure retry for a task only when repeating the operation is safe. Task retry
 
 Core defines the platform-neutral `StatePersistence<State>` contract. Android SavedStateHandle integration is provided by `:ekam-android`. Persist compact, durable user input and restore it before normal work begins; do not treat saved state as a database for large result sets.
 
+### Do my state or domain models need `@Serializable` or `@Parcelize`?
+
+No. Ekam's `StateSaver<State>` persists compact primitive key-value maps into `SavedStateHandle` (ADR-004), so `EkamState` and `domain` models stay pure Kotlin and R8-safe without `@Serializable` or `@Parcelize`. If you use `kotlinx.serialization`, Moshi, or another JSON library for REST APIs, annotate only **`data`-layer DTOs** and map them into pure `domain` models (see `samples/weather-app` for a 4-layer `domain` / `data` / `presentation` / `ui` example).
+
 ### How do child stores work?
 
 Child-store composition explicitly defines state projection, intent routing, effect mapping, ownership, cancellation, failure isolation, and close semantics. Choose owned or borrowed lifecycle behavior deliberately and test attach/detach and parent-close races.
