@@ -31,6 +31,7 @@ jobs:
             docs/assets/ekam-docs.css
             docs/assets/ekam-logo.svg
             docs/_sidebar.md
+            docs/_coverpage.md
             docs/README.md
             docs/llms.txt
             docs/llms-full.txt
