@@ -131,7 +131,7 @@ class DocumentationLifecycleCookbookTest {
     assertEquals(1, parent.state.value.count)
 
     parent.closeAndJoin()
-    assertFalse(child.lifecycleJob.isActive)
+    assertFalse(child.dispatch(Intent.Increment))
   }
 
   @Test
