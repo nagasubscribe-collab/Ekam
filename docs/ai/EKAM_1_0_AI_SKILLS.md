@@ -2,7 +2,7 @@
 
 This compact, source-aware skill pack supplements—not replaces—accepted ADRs, compiled public API, executable tests, and consumer examples.
 
-**Reviewed source baseline:** `dd4d1cc2fcf1d42bf262d2cfb2f362ad61b612ee` (main, 2026-12-19). Documentation was reconciled against this source revision. If public declarations, ADRs, module boundaries, runtime semantics, or AI contracts change afterward, re-check the pack. The documentation commit can have a newer SHA without changing this API baseline.
+**Reviewed source baseline:** `2bbd33cfa07ca3eca2a6fa5b9171d2c71dfc6fb2` (main, 2026-12-19). Documentation was reconciled against this source revision. If public declarations, ADRs, module boundaries, runtime semantics, or AI contracts change afterward, re-check the pack. The documentation commit can have a newer SHA without changing this API baseline.
 
 ## Included skills
 
@@ -31,7 +31,7 @@ The `SKILL.md` files follow the portable Agent Skills convention and are reposit
 
 ## AI API implementation boundary
 
-Current `:ekam-ai-api` provides task categories (feature contract, store implementation, async task, unit tests, concurrency analysis, trace diagnosis, refactor), bounded context with sensitivity labels, provider descriptors, explicit external source/trace consent, safe relative-path proposal artifacts, validation report models, orchestration, and a version-gated prompt catalog. The catalog currently supports framework version `1.0.0`, template revision 1 in source baseline; see current catalog after this documentation refresh for its revision.
+Current `:ekam-ai-api` provides task categories (feature contract, store implementation, async task, unit tests, concurrency analysis, trace diagnosis, refactor), bounded context with sensitivity labels, provider descriptors, explicit external source/trace consent, safe relative-path proposal artifacts, validation report models, orchestration, and a version-gated prompt catalog. The catalog currently supports framework version `1.0.0`, template revision 2. The prompt catalog change is included in the reviewed source baseline.
 
 It does **not** provide provider SDK adapters, network clients, project crawling/context collection, secret scanning/redaction, compiler/test-runner integration, Studio chat UI, or artifact application. Those are host/adapter responsibilities.
 
