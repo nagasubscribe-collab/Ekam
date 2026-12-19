@@ -1,6 +1,6 @@
 # Ekam MVI 1.0 — Complete LLM Context Pack
 
-> **Version boundary:** This context pack describes Ekam MVI 1.0 on `main`. Stable package publication is a separate release decision. Previously published 1.0.0 prototype artifacts are superseded and are not authoritative. Reviewed AI guidance baseline: `2bbd33cfa07ca3eca2a6fa5b9171d2c71dfc6fb2` (prompt catalog revision 2). Compiled declarations at the checked-out commit are authoritative.
+> **Version boundary:** This context pack describes Ekam MVI 1.0 on `main`. Stable package publication is a separate release decision. Previously published 1.0.0 prototype artifacts are superseded and are not authoritative. Reviewed source baseline: `a499eff3ab110890cb4201876d977761d3defecf` (AI prompt catalog revision 2). Compiled declarations at the checked-out commit are authoritative.
 
 ## 1. Architecture at a glance
 
@@ -140,7 +140,17 @@ The canonical consumer examples are the standalone Todo sample and the 1.0 core 
 - [Testing cookbook](https://nagasubscribe-collab.github.io/Ekam/#/testing/cookbook) — runnable reducer and async test examples plus retry, cancellation, child, persistence, effect, and observer test strategies.
 - [Troubleshooting](https://nagasubscribe-collab.github.io/Ekam/#/troubleshooting) — symptom-led fixes for dropped intents, single-consumer flows, stale tasks, lifecycle leaks, and persistence.
 
-## 10. AI-agent rules and AI API boundary
+## 10. Application business-logic boundaries
+
+Use this responsibility split when designing or generating a feature:
+- **Domain/use cases:** authoritative business decisions, calculations, eligibility, policies, and workflows that must be consistent across screens or entry points.
+- **Repositories/data:** remote/local access, persistence, caching, SDK integration, and external-model mapping.
+- **Ekam feature store:** intent handling, feature orchestration, tracked async calls, loading/error state, and mapping outcomes into state/effects.
+- **UI:** rendering, formatting, focus, animation, and other presentation-only behavior.
+
+A simple screen-local guard (for example, not submitting an empty search field) may live in the store. Extract meaningful business rules into domain code. Do not create a use-case class for every trivial operation; extract behavior when it is meaningful, reused, independently testable, or correctness-critical. See the [production Android structure guide](guides/production-android-structure.md).
+
+## 11. AI-agent rules and AI API boundary
 
 1. Read `AGENTS.md`, the relevant skill under `.agents/skills/`, accepted ADRs, module build files, and exact source declarations at the checked-out SHA.
 2. Use the canonical `EkamStore<S, I, E>` / `StateStore<S, I, E>` DSL. Do not generate the superseded public command generic, `EkamCommand`, `Reducer`, or `EffectHandler` API.
