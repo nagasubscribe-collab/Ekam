@@ -2,7 +2,7 @@
 
 This compact, source-aware skill pack supplements—not replaces—accepted ADRs, compiled public API, executable tests, and consumer examples.
 
-**Reviewed source baseline:** `2bbd33cfa07ca3eca2a6fa5b9171d2c71dfc6fb2` (main, 2026-12-19). Documentation was reconciled against this source revision. If public declarations, ADRs, module boundaries, runtime semantics, or AI contracts change afterward, re-check the pack. The documentation commit can have a newer SHA without changing this API baseline.
+**Reviewed source baseline:** `e0e3e0b3d99885b0fbfda48ce2b37845dd33755b` (main, 2026-12-19; parent of the current documentation-only audit series). This is the source revision against which this pack was reconciled. The current branch may contain newer documentation-only commits; always verify declarations and tests at the checked-out SHA.
 
 ## Included skills
 
@@ -13,6 +13,13 @@ This compact, source-aware skill pack supplements—not replaces—accepted ADRs
 | [Architecture review](../../.agents/skills/ekam-architecture-review/SKILL.md) | Reviewing APIs, modules, AI integration, release readiness | Correctness, optional boundaries, privacy, production quality |
 
 The `SKILL.md` files follow the portable Agent Skills convention and are repository guidance, not runtime dependencies.
+
+## Application architecture placement
+- Domain/use cases own authoritative business policies, calculations, eligibility, and workflows that must remain consistent across entry points.
+- Repositories own data access, persistence, caching, SDK integration, and external-model mapping.
+- Feature stores orchestrate intents and tracked work, then map outcomes into feature state/effects; they are not the default home for reusable business policy.
+- UI owns rendering and presentation-only behavior. Simple screen-local guards may remain in a store.
+- Extract domain behavior when it is meaningful, reused, independently testable, or correctness-critical; do not create trivial use-case wrappers.
 
 ## Current framework contract
 
