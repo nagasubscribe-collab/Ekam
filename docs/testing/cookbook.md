@@ -2,7 +2,7 @@
 
 This cookbook turns the testing pyramid into practical recipes. It uses the actual **:ekam-testing** helpers: **StoreTestScope**, **TestClock**, **TestEkamDispatchers**, and the **store.test(testScope) { ... }** harness. The examples are backed by [DocumentationCookbookTest.kt](https://github.com/nagasubscribe-collab/Ekam/blob/main/ekam-testing/src/test/kotlin/com/ekam/mvi/testing/DocumentationCookbookTest.kt) and [DocumentationLifecycleCookbookTest.kt](https://github.com/nagasubscribe-collab/Ekam/blob/main/ekam-testing/src/test/kotlin/com/ekam/mvi/testing/DocumentationLifecycleCookbookTest.kt), which run in the **:ekam-testing:testDebugUnitTest** CI job.
 
-> **Test the contract, not the implementation.** Assert committed state, emitted effects, repository calls, and lifecycle outcomes. Avoid asserting private coroutine/job structure.
+> **Test the contract, not the implementation.** Assert committed state, emitted effects, repository calls, and lifecycle outcomes. Avoid asserting private coroutine/job structure. Imports and fixture declarations are abbreviated in the guide; the linked test sources are the complete compile-tested examples.
 
 ## Test setup
 
