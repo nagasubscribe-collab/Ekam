@@ -27,6 +27,11 @@ Report conflicts. Do not invent APIs or reuse superseded prototype examples.
 - Runtime configuration is immutable/injectable; no mandatory mutable global configuration.
 - Task retry and event-source retry are separate policies.
 - Core persistence is platform-neutral; SavedStateHandle integration belongs in `:ekam-android`.
+- **Domain/use cases own business meaning:** authoritative policies, calculations, eligibility, and workflows that must remain correct across screens or entry points.
+- **Repositories/data own data access:** network, database, persistence, caching, SDK integration, and external-model mapping.
+- **Ekam feature stores own orchestration:** handle intents, coordinate tracked work, and map outcomes into feature state/effects; do not make stores the default home for reusable business policy.
+- **UI owns presentation:** rendering, formatting, focus, animation, and screen-local interaction.
+- A simple screen-local guard (for example, rejecting a blank search field) may stay in a store. Extract meaningful business rules when they are reusable, independently testable, or correctness-critical; do not create a use case for every trivial operation.
 - Child composition defines state/effect mapping, ownership, cancellation, failure isolation, and close semantics.
 
 ## Module and engineering rules
