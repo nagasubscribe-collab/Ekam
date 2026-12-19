@@ -67,7 +67,7 @@ Core exposes `StatePersistence<State>` without depending on Android. SavedStateH
 
 ## 7. Distribution and release
 
-Public artifacts use the `com.ekam.mvi` group and are aligned by the Ekam BOM and version catalog. The first production release candidate is version `1.0.0`. Stable publication, tagging, merge, and deletion of superseded prototype packages require explicit project-owner approval and a green exact-head acceptance matrix.
+Public artifacts use the `com.ekam.mvi` group and are aligned by the Ekam BOM and version catalog. The first stable production release is intended to be version `1.0.0`. The redesigned implementation is already merged into `main` through PR #58 (merge commit [`4e974ca`](https://github.com/nagasubscribe-collab/Ekam/commit/4e974ca61722dd9f82c5480f61c4e31a6c6313a4)). Stable publication and tagging remain pending: complete the release gates, verify the exact release candidate, and obtain explicit project-owner approval. The superseded prototype packages are not the redesigned release; their deletion is a separate package-maintenance decision.
 
 ## 8. Source of truth
 
