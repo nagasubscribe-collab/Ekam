@@ -28,7 +28,9 @@ The diagram below reflects the project dependencies declared in the Gradle modul
 flowchart TB
   subgraph Consumers["Application and feature consumers"]
     App["app / Showcase"]
-    Features["feature modules"]
+    RoastOps["feature:roastops"]
+    InspectorFeature["feature:inspector"]
+    OtherFeatures["feature:lab / feature:adrs"]
     Todo["Standalone Todo sample"]
   end
 
@@ -50,14 +52,18 @@ flowchart TB
   Studio[":studio:desktop"]
   Metadata[":ekam-bom / :ekam-catalog"]
 
-  App --> Features
+  App --> RoastOps
+  App --> InspectorFeature
+  App --> OtherFeatures
+  App --> Core
   App --> Android
   App --> Platform
   App -. opt-in .-> Tooling
-  Features --> Android
-  Features --> Core
+  RoastOps --> Core
+  InspectorFeature --> Core
+  InspectorFeature --> Flow
+  InspectorFeature --> Tooling
   Todo --> Android
-  Todo --> Core
   Platform --> Core
   Android --> Platform
   Android --> Core
