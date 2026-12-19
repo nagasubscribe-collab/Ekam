@@ -49,6 +49,8 @@ Tool behavior and auto-loading conventions can vary by version; confirm the tool
 
 ## Canonical architecture constraints
 
+- Put authoritative business rules, calculations, eligibility, and cross-entry-point workflows in domain code/use cases. Repositories own data access; stores orchestrate; UI presents. Keep simple screen-local guards in the store and avoid trivial use-case wrappers.
+
 - Use `EkamStore<S, I, E>` / `StateStore<S, I, E>` and the progressive `ekamStore` DSL. Do not recreate the superseded public command generic, `EkamCommand`, `Reducer`, or `EffectHandler` model.
 - Handlers are synchronous and pure; one matched handler produces one logical transition.
 - Put suspension and I/O in tracked `runAsync` tasks, choose an explicit stable key/policy, and send typed result intents.
