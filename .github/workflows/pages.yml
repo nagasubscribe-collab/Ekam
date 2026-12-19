@@ -1,13 +1,20 @@
 name: Deploy Ekam MVI Docs to GitHub Pages
-# Documentation deployment is manual until the 1.0.0 package inventory and public
-# documentation cutover are explicitly approved.
+
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
+
 permissions:
   contents: read
+
 concurrency:
   group: github-pages
   cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -16,25 +23,39 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Verify docs site
+      - name: Verify documentation site inputs
         run: |
-          test -f ./docs/index.html
-          test -f ./docs/robots.txt
-          test -f ./docs/sitemap.xml
-          test -f ./docs/faq.md
-          test -f ./docs/architecture/overview.md
-          test -f ./docs/troubleshooting.md
-          test -f ./docs/llms.txt
-          test -f ./docs/llms-full.txt
-          test -f ./docs/tooling/EKAM_STUDIO.md
-          test -f ./docs/tooling/EKAM_STUDIO_DESKTOP_MVP.md
-          test -f ./docs/tooling/STATE_SNAPSHOT_BRIDGE.md
-          test -f ./docs/tooling/READ_ONLY_TIME_TRAVEL.md
-          touch ./docs/.nojekyll
+          set -euo pipefail
+          required=(
+            docs/index.html
+            docs/assets/ekam-docs.css
+            docs/assets/ekam-logo.svg
+            docs/_sidebar.md
+            docs/README.md
+            docs/llms.txt
+            docs/llms-full.txt
+            docs/architecture/overview.md
+            docs/architecture/lifecycle-and-concurrency.md
+            docs/guides/production-android-structure.md
+            docs/testing/cookbook.md
+            docs/troubleshooting.md
+            docs/tooling/EKAM_STUDIO.md
+            docs/tooling/EKAM_STUDIO_DESKTOP_MVP.md
+            docs/tooling/STATE_SNAPSHOT_BRIDGE.md
+            docs/tooling/READ_ONLY_TIME_TRAVEL.md
+          )
+          for file in "${required[@]}"; do
+            test -s "$file" || { echo "::error::Missing required documentation asset: $file"; exit 1; }
+          done
+          grep -q 'data-theme="dark"' docs/assets/ekam-docs.css
+          grep -q 'prefers-color-scheme' docs/index.html
+          grep -q 'Testing Cookbook' docs/_sidebar.md
+          grep -q 'Lifecycle & Concurrency' docs/_sidebar.md
+          touch docs/.nojekyll
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
-          path: ./docs
+          path: docs
   deploy:
     needs: build
     runs-on: ubuntu-latest
