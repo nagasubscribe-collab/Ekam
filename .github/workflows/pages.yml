@@ -22,6 +22,8 @@ jobs:
           test -f ./docs/robots.txt
           test -f ./docs/sitemap.xml
           test -f ./docs/faq.md
+          test -f ./docs/architecture/overview.md
+          test -f ./docs/troubleshooting.md
           test -f ./docs/llms.txt
           test -f ./docs/llms-full.txt
           test -f ./docs/tooling/EKAM_STUDIO.md
