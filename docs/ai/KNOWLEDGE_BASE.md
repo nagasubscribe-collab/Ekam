@@ -3,7 +3,7 @@
 Curated index for an Ekam-version-aware coding assistant. Retrieve only relevant sources and include exact framework version and repository commit in generated guidance.
 
 ## Source baseline and version
-- **Reviewed source baseline:** `2bbd33cfa07ca3eca2a6fa5b9171d2c71dfc6fb2` (main, 2026-12-19).
+- **Reviewed source baseline:** `a499eff3ab110890cb4201876d977761d3defecf` (main).
 - **Framework API:** Ekam MVI 1.0 as implemented on that revision.
 - **Publication:** stable package publication is a separate owner-approved decision. Previously published prototype 1.0.0 artifacts are superseded.
 - **AI prompt catalog:** supports framework `1.0.0`; template revision is 2.
@@ -43,6 +43,13 @@ Report conflicts; do not invent signatures.
 | AI prompt catalog | `ekam-ai-api/src/main/kotlin/com/ekam/mvi/ai/EkamAiPromptCatalog.kt` | Version gate and task prompts |
 | AI overview | `docs/ai/EKAM_AI.md` | Scope, privacy, host responsibilities |
 | Evaluation fixtures | `verification/llm-regression/README.md` | Manual fixtures, not completed evaluation |
+
+## Application business-logic boundary
+- Domain/use cases own business policies, calculations, eligibility, and workflows that must remain consistent across entry points.
+- Repositories own external data access, persistence, caching, SDK integration, and mapping.
+- Stores coordinate intents, tracked work, feature state, and effects; they are not the default home for reusable business policy.
+- UI owns rendering and presentation-only behavior.
+- A local interaction guard (such as rejecting a blank search field) may remain in a store. Do not over-extract trivial operations into use-case classes.
 
 ## API rules for generated code
 1. Use `EkamStore<S, I, E>` / `StateStore<S, I, E>` and canonical `ekamStore` DSL. Do not generate superseded command generic, `EkamCommand`, `Reducer`, `EffectHandler`, or four-generic store.
