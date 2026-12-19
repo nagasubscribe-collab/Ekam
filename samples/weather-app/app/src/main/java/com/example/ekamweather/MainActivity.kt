@@ -10,9 +10,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.ekamweather.weather.WeatherRepository
-import com.example.ekamweather.weather.WeatherScreen
-import com.example.ekamweather.weather.WeatherViewModel
+import com.example.ekamweather.domain.WeatherRepository
+import com.example.ekamweather.presentation.WeatherViewModel
+import com.example.ekamweather.ui.WeatherScreen
 
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {

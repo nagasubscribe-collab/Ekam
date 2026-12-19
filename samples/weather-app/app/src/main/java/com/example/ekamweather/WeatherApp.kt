@@ -2,8 +2,8 @@ package com.example.ekamweather
 
 import android.app.Application
 import com.ekam.mvi.platform.OkHttpEkamClient
-import com.example.ekamweather.weather.OpenMeteoWeatherRepository
-import com.example.ekamweather.weather.WeatherRepository
+import com.example.ekamweather.data.OpenMeteoWeatherRepository
+import com.example.ekamweather.domain.WeatherRepository
 
 /** Application composition root wiring Open-Meteo over Ekam's OkHttpEkamClient. */
 class WeatherApp : Application() {

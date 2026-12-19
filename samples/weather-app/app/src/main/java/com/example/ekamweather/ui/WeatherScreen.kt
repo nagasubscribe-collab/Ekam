@@ -1,4 +1,4 @@
-package com.example.ekamweather.weather
+package com.example.ekamweather.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +43,16 @@ import androidx.compose.ui.unit.dp
 import com.ekam.mvi.android.CollectEffects
 import com.ekam.mvi.android.collectState
 import com.ekam.mvi.core.EkamStore
+import com.example.ekamweather.domain.DailyForecast
+import com.example.ekamweather.domain.PresetCities
+import com.example.ekamweather.domain.TemperatureUnit
+import com.example.ekamweather.domain.WeatherReport
+import com.example.ekamweather.domain.describeWmoWeatherCode
+import com.example.ekamweather.domain.formatTemperature
+import com.example.ekamweather.presentation.WeatherEffect
+import com.example.ekamweather.presentation.WeatherIntent
+import com.example.ekamweather.presentation.WeatherState
+import kotlin.math.round
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -231,7 +241,7 @@ private fun CurrentWeatherCard(
           color = MaterialTheme.colorScheme.onPrimaryContainer,
         )
         Text(
-          text = "Wind ${kotlin.math.round(report.windSpeedKmh).toInt()} km/h",
+          text = "Wind ${round(report.windSpeedKmh).toInt()} km/h",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onPrimaryContainer,
         )

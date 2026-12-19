@@ -1,4 +1,4 @@
-package com.example.ekamweather.weather
+package com.example.ekamweather.presentation
 
 import androidx.lifecycle.SavedStateHandle
 import com.ekam.mvi.android.EkamViewModel
@@ -10,7 +10,11 @@ import com.ekam.mvi.core.EkamStore
 import com.ekam.mvi.core.EkamStoreBuilder
 import com.ekam.mvi.core.RetryPolicy
 import com.ekam.mvi.core.SystemEkamClock
+import com.ekam.mvi.core.TransitionScope
 import com.ekam.mvi.core.ekamStore
+import com.example.ekamweather.domain.TemperatureUnit
+import com.example.ekamweather.domain.WeatherCity
+import com.example.ekamweather.domain.WeatherRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -25,7 +29,7 @@ private fun EkamStoreBuilder<WeatherState, WeatherIntent, WeatherEffect>.weather
   repository: WeatherRepository,
   searchDebounceMs: Long = 250L,
 ) {
-  fun com.ekam.mvi.core.TransitionScope<WeatherState, WeatherIntent, WeatherEffect>.scheduleWeatherFetch(
+  fun TransitionScope<WeatherState, WeatherIntent, WeatherEffect>.scheduleWeatherFetch(
     city: WeatherCity,
   ) {
     runAsync(

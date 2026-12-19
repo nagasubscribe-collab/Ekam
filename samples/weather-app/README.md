@@ -2,14 +2,13 @@
 
 Standalone Android + Jetpack Compose sample demonstrating **Ekam MVI 1.0** against the free, no-API-key [Open-Meteo](https://open-meteo.com/) geocoding and forecast APIs.
 
-## What it demonstrates
+## Package Structure
 
-- Canonical progressive `ekamStore<WeatherState, WeatherIntent, WeatherEffect>` DSL (`WeatherStore.kt`).
-- Real network I/O over `:ekam-platform`'s `EkamHttpClient` / `OkHttpEkamClient` (`OpenMeteoWeatherRepository`).
-- `ConcurrencyPolicy.Latest` for debounced city search and city-switching forecast cancellation.
-- `RetryPolicy` automatic retry for recoverable network failures (`EkamErrorException`).
-- Process-death persistence of the selected city and °C/°F unit via `EkamViewModel` + `WeatherStateSaver`.
-- Deterministic Layer 1 JVM tests (`WeatherStoreTest.kt`) using `:ekam-testing` and a zero-reflection `OpenMeteoParser`.
+- `com.example.ekamweather.domain` — Pure Kotlin models (`WeatherModels.kt`) and the `WeatherRepository` interface (zero Android, Compose, or HTTP imports).
+- `com.example.ekamweather.data` — `OpenMeteoWeatherRepository` (over `:ekam-platform`'s `EkamHttpClient` / `OkHttpEkamClient`) and zero-reflection `OpenMeteoParser`.
+- `com.example.ekamweather.presentation` — Ekam MVI `WeatherContract` (`WeatherState`, `WeatherIntent`, `WeatherEffect`, `WeatherStateSaver`), `createWeatherStore` DSL, and `WeatherViewModel`.
+- `com.example.ekamweather.ui` — Jetpack Compose `WeatherScreen` consuming `collectState()` and `CollectEffects`.
+- `com.example.ekamweather` — App composition root (`WeatherApp`, `MainActivity`).
 
 ## Run tests and build
 

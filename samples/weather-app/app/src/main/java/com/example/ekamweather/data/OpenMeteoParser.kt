@@ -1,4 +1,8 @@
-package com.example.ekamweather.weather
+package com.example.ekamweather.data
+
+import com.example.ekamweather.domain.DailyForecast
+import com.example.ekamweather.domain.WeatherCity
+import com.example.ekamweather.domain.WeatherReport
 
 /**
  * Minimal, zero-reflection, R8-safe JSON parser for Open-Meteo geocoding and forecast payloads.

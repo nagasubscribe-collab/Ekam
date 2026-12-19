@@ -1,16 +1,14 @@
-package com.example.ekamweather.weather
+package com.example.ekamweather.data
 
 import com.ekam.mvi.core.EkamErrorException
 import com.ekam.mvi.core.EkamResult
 import com.ekam.mvi.platform.EkamHttpClient
 import com.ekam.mvi.platform.EkamHttpRequest
+import com.example.ekamweather.domain.WeatherCity
+import com.example.ekamweather.domain.WeatherReport
+import com.example.ekamweather.domain.WeatherRepository
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
-
-interface WeatherRepository {
-  suspend fun searchCities(query: String): List<WeatherCity>
-  suspend fun fetchWeather(city: WeatherCity): WeatherReport
-}
 
 /**
  * Production repository backed by the free, no-API-key Open-Meteo APIs:
