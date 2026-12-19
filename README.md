@@ -25,7 +25,7 @@
 
 Ekam 1.0 uses one progressive store API: simple features start with a small typed DSL, and advanced features use the same model with task scheduling, persistence, observability, and child-store composition.
 
-> **Release status:** The redesigned Ekam 1.0 implementation has been merged into [`main`](https://github.com/nagasubscribe-collab/Ekam/commit/4e974ca61722dd9f82c5480f61c4e31a6c6313a4) via [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58). The stable 1.0.0 release has **not** been published. Previously published 1.0.0 artifacts are superseded prototype packages and are not the redesigned release. Publication to GitHub Packages will occur only after the remaining release gates pass and explicit release approval is given. See the [1.0 release notes](docs/releases/1.0.0.md) and [production acceptance matrix](docs/architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md).
+> **Release status:** Ekam 1.0 is merged into `main`. The stable 1.0.0 release has **not** been published. See the [1.0 release notes](docs/releases/1.0.0.md) for publication updates.
 
 ## Core principles
 
@@ -89,7 +89,7 @@ Run the Android, showcase, and sample checks using the task groups defined by th
 
 ## Project status
 
-The first-production-release redesign was merged through [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58) into `main` (merge commit [`4e974ca`](https://github.com/nagasubscribe-collab/Ekam/commit/4e974ca61722dd9f82c5480f61c4e31a6c6313a4)). The PR's required CI and associated security, dependency, consumer, and platform checks passed on its final head before merge. This confirms implementation/merge status, not release publication: release validation, signing/credentials, final release approval, and tagged publication remain separate steps.
+The first production-release implementation is merged into `main`. Required integration and validation checks passed before merge. This confirms implementation status, not release publication: release validation, signing and credentials, final release approval, and tagged publication remain separate steps.
 
 ## License
 
