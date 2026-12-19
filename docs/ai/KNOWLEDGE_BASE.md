@@ -4,7 +4,7 @@ This is the curated index for an Ekam-version-aware assistant. Retrieve only the
 
 ## Framework version
 
-- Current source API: Ekam MVI 1.0 (first production architecture), merged into `main` through PR #58.
+- Current source API: Ekam MVI 1.0 (first production architecture), available on `main`.
 - Stable 1.0.0 publication is pending; use the repository source on `main` for development and validation.
 - Previously published prototype 1.0.0 artifacts are superseded and are not authoritative for the current API.
 - Prompt catalog revision: 1. Unknown framework versions must not silently reuse this 1.0 guidance.
