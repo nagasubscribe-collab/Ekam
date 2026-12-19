@@ -39,7 +39,7 @@ class DocumentationCookbookTest {
     val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
       name = "docs-counter-test",
       initialState = CounterState(),
-      scope = backgroundScope,
+      scope = this,
     ) {
       on<CounterIntent.Increment> {
         reduce { copy(count = count + 1) }
@@ -76,11 +76,11 @@ class DocumentationCookbookTest {
       }
     }
 
-    store.test(this) {
-      send(CounterIntent.Refresh)
-      advanceUntilIdle()
-      assertStateEquals(CounterState(count = 42))
-    }
+    store.send(CounterIntent.Refresh)
+    advanceUntilIdle()
+
+    assertEquals(CounterState(count = 42), store.state.value)
     assertEquals(1, repository.calls)
+    store.closeAndJoin()
   }
 }
