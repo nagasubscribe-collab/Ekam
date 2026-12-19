@@ -10,6 +10,7 @@ Follow [`AGENTS.md`](../AGENTS.md), the relevant skill in `.agents/skills/`, [th
 - Distinguish `dispatch` (bounded queue acceptance) from `send` (synchronous transition commit/failure). Neither waits for effects or async tasks.
 - `StoreObserver` transition/task/persistence notifications are bounded asynchronous fan-out; lifecycle callbacks are synchronous. `EkamStore.events` is single-consumer, not broadcast.
 - Keep `:ekam-core` independent of Android, Compose, Hilt, tooling, Studio, vendor SDKs, and LLM providers. Platform ports/adapters live in their dedicated modules.
+- Business rules/policies shared across screens or entry points belong in domain code/use cases. Stores orchestrate and map outcomes to state; repositories own data access; UI owns presentation. Keep simple screen-local guards in the store and avoid trivial use-case wrappers.
 - Child connections require explicit state/effect mappings and `OWNED` / `BORROWED` ownership.
 - Persistence core contract is platform-neutral; Android SavedStateHandle integration belongs in `:ekam-android`.
 - Do not construct stores inside composables or launch untracked business work from composables.
