@@ -1,6 +1,6 @@
 # Ekam MVI 1.0 — LLM context index
 
-> **Status:** Ekam MVI 1.0 is implemented on `main`; stable package publication remains a separate release decision. Previously published 1.0.0 prototype packages are superseded. Reviewed source baseline: `a499eff3ab110890cb4201876d977761d3defecf` (AI prompt catalog revision 2). Always verify APIs against the exact checked-out source.
+> **Status:** Ekam MVI 1.0 is implemented on `main`; stable package publication remains a separate release decision. Previously published 1.0.0 prototype packages are superseded. Reviewed source baseline: `e0e3e0b3d99885b0fbfda48ce2b37845dd33755b` (parent of the current documentation-only audit series). Always verify APIs against the exact checked-out source.
 
 ## Canonical 1.0 references
 - [Ekam 1.0 Getting Started](https://nagasubscribe-collab.github.io/Ekam/ekam-1.0.md) — canonical public API and end-to-end store example.
