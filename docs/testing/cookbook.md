@@ -1,6 +1,6 @@
 # Ekam 1.0 testing cookbook
 
-This cookbook turns the testing pyramid into practical recipes. It uses the actual **:ekam-testing** helpers: **StoreTestScope**, **TestClock**, **TestEkamDispatchers**, and the **store.test(testScope) { ... }** harness.
+This cookbook turns the testing pyramid into practical recipes. It uses the actual **:ekam-testing** helpers: **StoreTestScope**, **TestClock**, **TestEkamDispatchers**, and the **store.test(testScope) { ... }** harness. The examples are backed by [DocumentationCookbookTest.kt](https://github.com/nagasubscribe-collab/Ekam/blob/main/ekam-testing/src/test/kotlin/com/ekam/mvi/testing/DocumentationCookbookTest.kt) and [DocumentationLifecycleCookbookTest.kt](https://github.com/nagasubscribe-collab/Ekam/blob/main/ekam-testing/src/test/kotlin/com/ekam/mvi/testing/DocumentationLifecycleCookbookTest.kt), which run in the **:ekam-testing:testDebugUnitTest** CI job.
 
 > **Test the contract, not the implementation.** Assert committed state, emitted effects, repository calls, and lifecycle outcomes. Avoid asserting private coroutine/job structure.
 
@@ -119,13 +119,13 @@ Retry is a policy around a task failure, not a blanket retry for every exception
 4. Delay/backoff uses the test scheduler rather than real sleeping.
 5. A side effect is idempotent or protected by a server-side idempotency key before it is retried.
 
-The public retry example and predicate are shown in [Tutorial 2](../tutorials/02-concurrency-and-flows.md). Keep retry assertions focused on attempt count, final state/effect, and terminal failure callback. Avoid coupling tests to internal retry coroutine names.
+The executable retry test uses a virtual dispatcher, a zero-delay retry policy, and a fake that fails once before succeeding. See **retryPolicyRetriesRecoverableTaskWithinAttemptLimit** in [DocumentationLifecycleCookbookTest.kt](https://github.com/nagasubscribe-collab/Ekam/blob/main/ekam-testing/src/test/kotlin/com/ekam/mvi/testing/DocumentationLifecycleCookbookTest.kt). The public retry example and predicate are also shown in [Tutorial 2](../tutorials/02-concurrency-and-flows.md). Keep retry assertions focused on attempt count, final state/effect, and terminal failure callback. Avoid coupling tests to internal retry coroutine names.
 
 ## 5. Test cancellation
 
 Use a task that suspends on a test-controlled gate. Start it, trigger the relevant cancellation condition (a newer same-key **Latest** task or store shutdown), and assert that the task's cancellation cleanup ran. Also assert that cancellation was not converted into a success intent or retried.
 
-Cancellation is cooperative. A blocking call that ignores coroutine cancellation can delay shutdown; wrap blocking APIs with the appropriate cancellable integration or isolate them behind a dedicated adapter.
+See **latestPolicyCancelsSupersededTaskAndKeepsNewestResult** in [DocumentationLifecycleCookbookTest.kt](https://github.com/nagasubscribe-collab/Ekam/blob/main/ekam-testing/src/test/kotlin/com/ekam/mvi/testing/DocumentationLifecycleCookbookTest.kt) for a barrier-controlled cancellation test. Cancellation is cooperative. A blocking call that ignores coroutine cancellation can delay shutdown; wrap blocking APIs with the appropriate cancellable integration or isolate them behind a dedicated adapter.
 
 ## 6. Test child-store ownership
 
@@ -138,7 +138,7 @@ Test both ownership modes and the parent/child shutdown race:
 - A child effect mapping explicitly maps or ignores each child effect.
 - **closeAndJoin()** waits for forwarding and owned-child cleanup.
 
-Use barriers/channels to control attach/close ordering. Do not start multiple parents against the same child and then infer ownership from whichever closes first.
+See **ownedChildProjectsStateAndClosesWithParent** in [DocumentationLifecycleCookbookTest.kt](https://github.com/nagasubscribe-collab/Ekam/blob/main/ekam-testing/src/test/kotlin/com/ekam/mvi/testing/DocumentationLifecycleCookbookTest.kt) for an executable owned-child test. Use barriers/channels to control attach/close ordering. Do not start multiple parents against the same child and then infer ownership from whichever closes first.
 
 ## 7. Test persistence
 
@@ -150,7 +150,7 @@ Provide a fake **StatePersistence<S>** that records restored defaults and persis
 - Multiple rapid snapshots may be conflated; assert the final persisted snapshot rather than requiring every intermediate state.
 - Persistence failure is observable and does not roll back committed state.
 
-For Android-specific behavior, add Robolectric or instrumentation coverage for **SavedStateHandle.persist(...)** in **:ekam-android**. Test schema migration, invalid-payload fallback, and the configured size limit there.
+See **persistenceRestoresBeforeExposureAndWritesCommittedSnapshot** in [DocumentationLifecycleCookbookTest.kt](https://github.com/nagasubscribe-collab/Ekam/blob/main/ekam-testing/src/test/kotlin/com/ekam/mvi/testing/DocumentationLifecycleCookbookTest.kt) for the core persistence contract. For Android-specific behavior, add Robolectric or instrumentation coverage for **SavedStateHandle.persist(...)** in **:ekam-android**. Test schema migration, invalid-payload fallback, and the configured size limit there.
 
 ## 8. Test effects and observers
 
