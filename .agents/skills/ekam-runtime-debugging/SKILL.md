@@ -1,43 +1,61 @@
 ---
 name: ekam-runtime-debugging
-description: Diagnose Ekam state, task, event-source, child-store, persistence, and lifecycle failures using source and correlated runtime evidence.
+description: Diagnose Ekam state, task, event-source, child-store, persistence, observer, and lifecycle failures using source and correlated runtime evidence.
 ---
 
 # Ekam runtime debugging
 
-Use this skill for concurrency bugs, missing or duplicated state changes, stale results, cancellation problems, crashes, event-source reconnects, child-store lifecycle issues, and persistence restoration.
+Use for concurrency bugs, missing/duplicated transitions, stale results, cancellation, retry, event-source reconnects, child lifecycle, persistence, observer delivery, and shutdown failures.
 
 ## Evidence-first diagnosis
+1. Record exact repository SHA and Ekam API version.
+2. Reproduce with a focused deterministic test before changing production code.
+3. Read implementation, accepted ADR, tests, and module configuration; do not infer semantics from trace labels or snippets.
+4. Separate observed facts, hypotheses, and unknowns, with source/test evidence.
+5. Locate the failing layer: core, Android adapter, app repository, tooling projection, test harness, or external infrastructure.
 
-1. Identify the exact Ekam version and source revision.
-2. Reproduce the issue with a focused test before changing production code.
-3. Read the relevant runtime implementation and ADR. Do not infer semantics from a trace label or documentation snippet alone.
-4. Separate confirmed facts from hypotheses. Include the evidence for each claim.
-
-## Reconstruct the execution
-
+## Reconstruct execution
 - Prefer monotonic sequence numbers and causal identifiers over wall-clock timestamps.
-- Correlate intent, transition, task scheduling, task attempt, emitted result intent, effect, child forwarding, and close events where available.
-- Check task identity and concurrency key, not just task class names.
-- Distinguish a task being scheduled, started, superseded, cancelled, retried, failed, and completed.
-- Check whether cancellation is propagated rather than swallowed or converted into an ordinary failure.
-- Check whether a result emitted by an old task can still be accepted by the reducer.
-- For child stores, inspect ownership, parent close, child close, detach, collector completion, and attach races.
-- For event sources, distinguish upstream collection failures from downstream intent-processing failures.
-- For persistence, inspect restore-before-first-transition ordering, schema version, corruption fallback, and write ordering.
+- Correlate intent acceptance, handler, transition, task scheduling/attempt, result intent, effect, child forwarding, persistence, observer notification, and close events.
+- Check task identity and concurrency key. Distinguish scheduled, started, superseded, cancelled, retried, failed, and completed.
+- Verify superseded task results cannot overwrite newer state; inspect cancellation and reducer guards.
+- `dispatch` reports bounded queue acceptance; `send` waits for synchronous transition commit/failure. Neither waits for effects/tasks.
+- Inspect queue capacity, overflow, rejection/drop counters, and caller handling of dispatch results.
+- `StoreObserver` uses a bounded FIFO asynchronous worker and fans out in registration order. Saturation can drop and account for diagnostics; callbacks do not run on the serialized actor.
+- Store lifecycle callbacks are synchronous and exception-isolated; do not conflate them with async transition/task diagnostics.
+- `EkamStore.events` is bounded single-consumer; multiple collectors compete. It is not broadcast.
+- Runtime event objects are distinct from serialized tooling protocol envelopes.
+
+## Failure-specific checks
+### Tasks and event sources
+- Verify key and `Latest`, `Sequential`, `Drop`, or `Concurrent` policy.
+- Cancellation from suspending task/source work must propagate.
+- Check retry limits, backoff, predicates, idempotency; task and event-source retry are separate.
+- Inspect `onFailure` without hiding original failure or swallowing cancellation.
+
+### Child stores and shutdown
+- A child has one active parent connection. Verify mappings and `OWNED` / `BORROWED` ownership.
+- Inspect attach/detach, parent/child close, collector completion, and idempotent cleanup.
+- Parent shutdown closes owned children and detaches borrowed children.
+
+### Persistence
+- Verify synchronous restore before exposure.
+- Inspect schema/version, corrupt-data fallback, write ordering, conflation, and process-death expectations.
+- Core uses platform-neutral `StatePersistence<S>`; inspect Android SavedStateHandle adapter separately.
+
+### Tooling
+- Confirm tooling is opt-in and outside core dependency graph.
+- Time travel changes inspector historical projection, not live state or application side effects.
+- Distinguish missing runtime evidence from a runtime defect.
 
 ## Fix safely
-
-1. Create a deterministic regression test that reproduces the failing sequence.
-2. Fix the smallest underlying cause; do not mask it with delays, broad catches, or global locks without proof.
-3. Preserve reducer purity and one-transition semantics.
-4. Ensure synchronous observer/diagnostic callback exceptions cannot corrupt core state or cancel the actor; preserve cancellation propagation from suspending tasks/event-source collection and do not swallow fatal JVM errors.
-5. Verify resource cleanup and idempotent close behavior.
-6. Run the focused test repeatedly if scheduling or races are involved, then run the relevant module and consumer suites.
+1. Add deterministic regression test for the failing sequence.
+2. Fix the smallest underlying cause; avoid arbitrary delays, broad catches, or global locks without evidence.
+3. Preserve synchronous pure handlers and one logical transition per matched handler.
+4. Isolate ordinary observer callback exceptions; do not swallow fatal JVM errors or cancellation from suspending work.
+5. Verify bounded resources, cleanup, and idempotent close.
+6. Run focused tests, repeat race-sensitive tests when useful, then relevant module/consumer suites.
+7. Inspect CI for the exact candidate SHA.
 
 ## Privacy and reporting
-
-- Treat project source and runtime traces as private.
-- Redact tokens, credentials, personal data, and sensitive payload fields before any external AI provider sees them.
-- Do not reproduce raw secrets in a diagnosis.
-- State what the trace proves, what it cannot prove, the regression test added, and the exact verification results.
+Treat source and traces as private. Redact credentials, personal data, and sensitive fields before external processing. Raw and redacted traces both require explicit external trace consent. `:ekam-ai-api` enforces consent but does not redact or collect context. Report proven facts, unknowns, regression tests, exact verification, and remaining hypotheses.
