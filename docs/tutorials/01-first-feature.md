@@ -74,6 +74,8 @@ fun createTasksStore(
 
 The handler is synchronous. It may read the current immutable state and compose one transition with `reduce` and `effect`. All repository I/O happens in `runAsync`. The task returns a typed result intent with `send`, which re-enters the serialized store actor.
 
+The `title.isBlank()` check above is deliberately a small, screen-specific form guard: it prevents an empty draft from starting a request. It is not an example of a general business rule. If task creation later has rules such as workspace quotas, duplicate-title policy, authorization, or cross-feature validation, put those rules in a domain use case/service and test them independently. The store should call that operation and translate its outcome into state/effects; it should not own the policy.
+
 In a real feature, model repository failures as explicit result intents and decide which failures are retryable. Do not retry non-idempotent writes without an idempotency strategy.
 
 ## 3. Collect state and effects
