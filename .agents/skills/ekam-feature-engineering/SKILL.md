@@ -43,10 +43,11 @@ These are architecture constraints, not permission to guess missing signatures. 
 
 1. Write or update the smallest executable test that proves the intended API and behavior.
 2. Test compile-time properties: generic inference, overload/JVM erasure, visibility, and DSL receiver ergonomics.
-3. Test runtime behavior: ordering, atomicity, cancellation, exceptions, retry bounds, lifecycle, ownership, and observer isolation where applicable.
-4. Add a realistic consumer example; avoid tests that merely assert a mock call occurred.
-5. Run the narrow module test, then the full relevant Gradle/Android/sample checks.
-6. Inspect actual CI status and logs. Never report a build as green based on a submitted workflow or an older SHA.
+3. Test runtime behavior using `:ekam-testing` Layer 1 utilities (`store.test(this)` / `StoreTestScope`, `TestEkamDispatchers`, `TestClock`): cover ordering, atomicity, cancellation, exceptions, retry bounds, lifecycle, ownership, observer isolation, persistence round-trips, and data/repository boundaries against fake ports (e.g., `EkamHttpClient`).
+4. For features with Compose UI, add Layer 2 Robolectric BDD robot tests using `:ekam-testing`'s `EkamComposeRobot` (`given` / `whenUser` / `thenVerify`) and semantic `Modifier.testTag(...)` selectors (see `samples/weather-app/.../WeatherScreenRobotTest.kt` and `app/.../RoastOpsRobotTest.kt`).
+5. Add a realistic consumer example; avoid tests that merely assert a mock call occurred.
+6. Run the narrow module test, then the full relevant Gradle/Android/sample checks.
+7. Inspect actual CI status and logs. Never report a build as green based on a submitted workflow or an older SHA.
 
 ## 5. Completion report
 
