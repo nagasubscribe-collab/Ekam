@@ -96,7 +96,9 @@ Gradle files and the CI architecture-boundary checks are the authority if this d
 ## Correctness and ownership boundaries
 
 - **Core owns runtime correctness:** serialization, state transitions, task tracking, cancellation, bounded queue semantics, child ownership, and persistence contracts.
-- **The application owns data access:** repositories, remote/local data sources, vendor SDK adapters, credentials, and business transactions.
+- **The domain owns business meaning:** business policies, calculations, validation that must be consistent across entry points, and application workflows. These are ordinary application code, not Ekam runtime responsibilities.
+- **Feature stores own orchestration:** translate intents into domain/repository calls, coordinate tracked work, and map outcomes into immutable UI state and transient effects. They should not become the authoritative home for cross-feature business rules.
+- **Repositories own data access:** remote/local data sources, persistence, vendor SDK adapters, credentials, and mapping between external models and domain models.
 - **Android integration owns platform lifecycle:** ViewModel, Compose collection, SavedStateHandle, and Android navigation adapters stay outside core.
 - **DI is optional:** Hilt is an integration module; manual construction and other DI containers are valid.
 - **Testing is a consumer:** test fixtures depend on the public modules they exercise; production core does not depend on test support.
