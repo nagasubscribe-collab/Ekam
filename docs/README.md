@@ -7,7 +7,7 @@
 1. [Core Concepts](core-concepts.md) — Store, State, Intent, Task, Effect, and the MVI mental model.
 2. [Ekam 1.0 Getting Started](ekam-1.0.md) — build a canonical store with the progressive DSL.
 3. [Build Your First Feature](tutorials/01-first-feature.md) — implement a complete feature.
-4. [Production Android Application Structure](guides/production-android-structure.md) — feature modules, repositories, DI, persistence, and navigation.
+4. [Production Android Application Structure](guides/production-android-structure.md) — business-logic ownership, domain/use cases, repositories, stores, DI, persistence, and navigation.
 5. [Lifecycle and Concurrency](architecture/lifecycle-and-concurrency.md) — dispatch, tasks, cancellation, shutdown, and child ownership.
 6. [Testing Cookbook](testing/cookbook.md) — reducers, tasks, retries, cancellation, persistence, effects, and children.
 7. [Troubleshooting](troubleshooting.md) — symptom-led diagnosis and fixes.
@@ -38,6 +38,18 @@ The repository includes an opt-in runtime-to-desktop tooling path. The standalon
 - [Read-only snapshot time travel](tooling/READ_ONLY_TIME_TRAVEL.md)
 
 Start the desktop client with `./gradlew :studio:desktop:run`. The host must explicitly start the loopback server and attach an observer; Studio does not automatically instrument applications. Standard core/platform/testing modules are guarded in CI against accidental dependencies on inspector runtime or desktop UI.
+
+## Architectural decision guide
+
+When deciding where code belongs, ask what question it answers:
+
+- **What is the business rule?** Domain model, use case, or domain service.
+- **Where does the data come from or go?** Repository and data implementation.
+- **What happens when this feature receives an action?** Ekam store and its typed intents.
+- **How is the result shown or interacted with?** UI/presentation layer.
+- **How are implementations connected?** App composition root and dependency injection.
+
+See [Production Android Structure](guides/production-android-structure.md) for examples and edge cases.
 
 ## AI coding tools and LLM context
 
