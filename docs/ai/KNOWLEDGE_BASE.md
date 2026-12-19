@@ -1,53 +1,73 @@
 # Ekam AI Knowledge Pack Index
 
-This is the curated index for an Ekam-version-aware assistant. Retrieve only the sources relevant to the task and include the exact framework version and repository commit in generated guidance.
+Curated index for an Ekam-version-aware coding assistant. Retrieve only relevant sources and include exact framework version and repository commit in generated guidance.
 
-## Framework version
+## Source baseline and version
+- **Reviewed source baseline:** `dd4d1cc2fcf1d42bf262d2cfb2f362ad61b612ee` (main, 2026-12-19).
+- **Framework API:** Ekam MVI 1.0 as implemented on that revision.
+- **Publication:** stable package publication is a separate owner-approved decision. Previously published prototype 1.0.0 artifacts are superseded.
+- **AI prompt catalog:** supports framework `1.0.0`; template revision is defined in source.
+- **Maintenance:** if public source, ADRs, module boundaries, runtime semantics, or AI contracts change, verify and refresh this pack. Never silently apply 1.0 prompts to unknown versions.
 
-- Current source API: Ekam MVI 1.0 (first production architecture), available on `main`.
-- Stable 1.0.0 publication is pending; use the repository source on `main` for development and validation.
-- Previously published prototype 1.0.0 artifacts are superseded and are not authoritative for the current API.
-- Prompt catalog revision: 1. Unknown framework versions must not silently reuse this 1.0 guidance.
+## Source-of-truth order
+1. Accepted ADRs and explicit owner decisions.
+2. Public declarations/implementation at exact checked-out SHA.
+3. Executable tests and consumer samples built against that SHA.
+4. Version-matched API/tutorial/architecture docs.
+5. This index, skills, prompt templates, comments, and generated summaries.
+
+Report conflicts; do not invent signatures.
 
 ## Primary sources
 
-| Topic | Repository source | Use |
+| Topic | Source | Use |
 |---|---|---|
-| Engineering rules | `AGENTS.md` and `CLAUDE.md` | Source-of-truth order, architecture constraints, validation |
-| Feature template | `docs/llm/FEATURE_PLAYBOOK.md` | State, intent, effect, progressive store DSL |
-| Anti-patterns | `docs/llm/ANTI_PATTERNS.md` | Current API misuse and corrective patterns |
-| Public contracts | `ekam-core/src/main/kotlin/com/ekam/mvi/core/EkamContracts.kt` | State, intent, effect, retry and policy contracts; `StateStore` alias |
-| Canonical store DSL/runtime | `ekam-core/src/main/kotlin/com/ekam/mvi/core/EkamStore.kt` | `on<Intent>`, `runAsync`, `source`, `persist`, `child`, `onStart`, acknowledgement and shutdown |
-| Runtime config/events | `ekam-core/src/main/kotlin/com/ekam/mvi/core/EkamRuntime.kt` | Immutable runtime, bounded queues, runtime event contracts |
-| Persistence | `ekam-core/src/main/kotlin/com/ekam/mvi/core/EkamPersistence.kt` | Platform-neutral restore/persist contract |
-| Observability | `ekam-core/src/main/kotlin/com/ekam/mvi/core/EkamObservability.kt` | StoreObserver callbacks, traces, and diagnostic delivery |
-| Testing | `ekam-testing/` and `docs/tutorials/04-testing-pyramid.md` | Store test harness, virtual time, Android/UI test boundaries |
-| Architecture decisions | `feature/adrs/ADR-013-child-store-composition.md`, `feature/adrs/ADR-014-ekam-1.0-architecture-ratification.md` | Current child and public API contracts; older ADRs remain historical |
-| Tooling protocol | `docs/tooling/DEVELOPER_TOOLING_ARCHITECTURE.md` | Versioned wire protocol and product boundaries |
-| Flow model | `docs/tooling/EKAM_FLOW.md` | Graph semantics and evidence provenance |
-| AI privacy | `docs/ai/EKAM_AI.md` | Consent and proposal validation |
+| Agent rules | `AGENTS.md`, `CLAUDE.md` | Invariants, verification, privacy |
+| Feature skill | `.agents/skills/ekam-feature-engineering/SKILL.md` | Canonical DSL, modules, tests |
+| Runtime skill | `.agents/skills/ekam-runtime-debugging/SKILL.md` | Evidence, cancellation, observers, lifecycle |
+| Architecture skill | `.agents/skills/ekam-architecture-review/SKILL.md` | API, boundaries, AI/privacy, release |
+| Feature playbook | `docs/llm/FEATURE_PLAYBOOK.md` | Feature authoring/lifecycle |
+| Anti-patterns | `docs/llm/ANTI_PATTERNS.md` | Misuse and corrective patterns |
+| Core contracts | `ekam-core/src/main/kotlin/com/ekam/mvi/core/EkamContracts.kt` | State, intent, effect, retry/policy contracts |
+| Store DSL/runtime | `ekam-core/src/main/kotlin/com/ekam/mvi/core/EkamStore.kt` | `on`, `runAsync`, `source`, `persist`, `child`, `onStart`, acknowledgement/shutdown |
+| Runtime config/events | `ekam-core/src/main/kotlin/com/ekam/mvi/core/EkamRuntime.kt` | Runtime, bounded queues, event contracts |
+| Persistence | `ekam-core/src/main/kotlin/com/ekam/mvi/core/EkamPersistence.kt` | Platform-neutral persistence |
+| Observability | `ekam-core/src/main/kotlin/com/ekam/mvi/core/EkamObservability.kt` | StoreObserver and diagnostics |
+| Testing | `:ekam-testing`, `docs/testing/cookbook.md`, `docs/tutorials/04-testing-pyramid.md` | Harness, virtual time, executable examples |
+| Android | `:ekam-android` source/tests | SavedStateHandle, ViewModel/lifecycle/Compose |
+| Platform/DI | `:ekam-platform`, `:ekam-hilt` | Platform ports and bindings |
+| Child/API decisions | ADR-013 and ADR-014 under `feature/adrs/` | Child and public API contracts |
+| Tooling protocol | `docs/tooling/DEVELOPER_TOOLING_ARCHITECTURE.md` | Versioned wire protocol/optional boundary |
+| Flow model | `docs/tooling/EKAM_FLOW.md` | Graph semantics/evidence |
+| AI contracts | `ekam-ai-api/src/main/kotlin/com/ekam/mvi/ai/EkamAiApi.kt` | Request, privacy, artifact, provider, validation |
+| AI prompt catalog | `ekam-ai-api/src/main/kotlin/com/ekam/mvi/ai/EkamAiPromptCatalog.kt` | Version gate and task prompts |
+| AI overview | `docs/ai/EKAM_AI.md` | Scope, privacy, host responsibilities |
+| Evaluation fixtures | `verification/llm-regression/README.md` | Manual fixtures, not completed evaluation |
 
 ## API rules for generated code
+1. Use `EkamStore<S, I, E>` / `StateStore<S, I, E>` and canonical `ekamStore` DSL. Do not generate superseded command generic, `EkamCommand`, `Reducer`, `EffectHandler`, or four-generic store.
+2. Handlers are synchronous/pure; compose one logical transition in `reduce { ... }`.
+3. Use `runAsync` for suspension with stable key/policy and typed result intents through `send(...)`.
+4. Use `source`, `persist`, `child`, `onStart` only with signatures verified in current source.
+5. Distinguish `dispatch` queue acceptance from `send` transition acknowledgement; neither waits for effects/tasks.
+6. Distinguish asynchronous bounded `StoreObserver` fan-out, synchronous lifecycle callbacks, and single-consumer `EkamStore.events`.
+7. Keep core independent of Android, Compose, Hilt, tooling, Studio, vendor SDKs, and LLM providers.
+8. Tooling is opt-in; time travel changes inspector projection, not live state.
+9. Never claim compilation/tests without validator evidence on exact commit.
 
-1. Use one canonical `EkamStore<S, I, E>` progressive DSL. Do not generate the superseded public `EkamCommand`, `Reducer`, `EffectHandler`, or four-generic store architecture.
-2. Keep `on<Intent>` handlers synchronous and pure; use one `reduce { ... }` transform per transition.
-3. Use `runAsync` for suspendable work and send typed result intents through `TaskScope.send`.
-4. Use `source`, `persist`, `child`, and `onStart` blocks for store composition and lifecycle configuration.
-5. Distinguish `StoreObserver` fan-out diagnostics from the bounded single-consumer `EkamStore.events` flow and from serialized tooling events.
-6. Prefer compiled declarations and accepted current ADRs over old examples. When sources conflict, report the conflict.
-7. Never claim a snippet compiles or tests pass until a validator reports success on the exact commit.
+## AI API constraints
+- Standalone/provider-neutral; no dependency on core.
+- Context bounded to 64 items, 100,000 chars/item, 500,000 chars total.
+- External project-source upload requires explicit source approval.
+- External raw or redacted trace upload requires explicit trace approval.
+- Non-null `sourcePath` is classified as project source.
+- Consent is not redaction; host must redact secrets/sensitive fields.
+- Artifacts are safe relative-path proposal data; API never writes files.
+- `isValidated` requires compilation and tests attempted and no error diagnostics.
+- Provider adapters, network, context collection, secret scanning, compiler/test integration, and UI are not implemented.
 
-## Retrieval rules
+## Retrieval/reporting
+Include exact version, path, and commit SHA. Retrieve only relevant excerpts; do not upload repository by default. Treat source/traces as private. Preserve line references. Separate confirmed behavior from inference. Never invent APIs from historical ADRs or stale prompts.
 
-- Include exact framework version, repository path, and commit SHA in task context.
-- Retrieve only relevant source excerpts; do not upload the repository by default.
-- Treat application source and runtime traces as private project context.
-- Preserve citations/line references so findings can be verified.
-- Do not invent APIs from historical ADRs or stale prompt material.
-
-## Planned improvements
-
-- Generate the index from public API and ADR metadata.
-- Add versioned API symbol summaries.
-- Add retrieval evaluation fixtures for common Ekam questions.
-- Add prompt regression tests for fabricated API names, missing intent handlers, and incorrect concurrency claims.
+## Maintenance
+When source/API/ADR/module/semantics change, update skills, root agent guidance, playbook, anti-patterns, AI docs, prompt catalog, and fixtures as applicable. Run `:ekam-ai-api:test` and relevant compile/tests. Refresh baseline only after review.
