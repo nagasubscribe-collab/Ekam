@@ -71,7 +71,6 @@ flowchart TB
   Studio --> Tooling
   Android -. lintPublish .-> Lint
   App -. dependency alignment .-> Metadata
-  AI -. standalone API .- Core
 ~~~
 
 **Important:** `:ekam-core` does not depend on `:ekam-platform`, `:ekam-android`, `:ekam-hilt`, `:ekam-testing`, `:ekam-tooling`, Studio, or vendor SDKs. Tooling is installed through the core observer extension point; this preserves the optional boundary. The diagram intentionally shows the direction from an integration to the lower-level contract it consumes.
