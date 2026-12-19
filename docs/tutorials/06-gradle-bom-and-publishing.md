@@ -1,6 +1,6 @@
 # Tutorial 6: Build, Versioning, and Publishing
 
-The redesigned Ekam 1.0 implementation is merged into `main` through [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58). It is not yet a stable published artifact. Previously published prototype coordinates are superseded and must not be treated as the redesigned 1.0.0 API.
+The redesigned Ekam 1.0 implementation is available on `main`. It is not yet a stable published artifact. Previously published prototype coordinates are superseded and must not be treated as the redesigned 1.0.0 API.
 
 ## 1. Build the merged 1.0 source
 
