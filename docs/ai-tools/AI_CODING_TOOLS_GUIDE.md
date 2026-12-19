@@ -1,210 +1,87 @@
-# Building Android Apps with Ekam MVI using AI Coding Tools
+# Using AI Coding Tools with Ekam MVI 1.0
 
-**Ekam MVI 1.0** is designed to be **LLM-first**. The redesigned implementation is available on `main`. The stable 1.0.0 release has not yet been published. The previously published 1.0.0 packages are superseded prototypes; build and validate from `main` and consult the production acceptance matrix. Do not copy package coordinates from the historical prototype instructions:
-- Every feature lives in **3 predictable files** (`<Name>Contract.kt`, `<Name>Store.kt`, `<Name>Screen.kt`).
-- One progressive DSL (ekamStore { on<Intent> { ... } }) covers synchronous transitions, effects, and asynchronous tasks without a public command generic.
-- Platform services sit behind EkamPlatform ports, keeping vendor SDKs out of feature modules.
-- Optional trace export provides structured diagnostic context; redact sensitive data and obtain approval before external sharing.
+This guide explains how to configure coding agents to work against the current Ekam source. Ekam MVI 1.0 is implemented on `main`; stable package publication remains a separate release decision. Previously published 1.0.0 prototype artifacts are superseded. Always validate against the exact checked-out source revision.
 
-This guide shows how to configure and use **Claude Code**, **Antigravity**, **OpenCode**, **VS Code (Copilot / Cline / Roo Code)**, **Cursor**, and **Android Studio (Gemini)** with Ekam MVI.
+## Start with the repository context
 
----
+The repository contains portable guidance:
+- `AGENTS.md` — source-of-truth order, architecture invariants, privacy, and verification.
+- `CLAUDE.md` — Claude Code workspace instructions.
+- `.github/copilot-instructions.md` — GitHub Copilot instructions.
+- `.agents/skills/ekam-feature-engineering/SKILL.md` — feature implementation.
+- `.agents/skills/ekam-runtime-debugging/SKILL.md` — runtime diagnosis.
+- `.agents/skills/ekam-architecture-review/SKILL.md` — architecture and production review.
+- `docs/llm/FEATURE_PLAYBOOK.md` and `docs/llm/ANTI_PATTERNS.md` — task-specific guidance.
+- `docs/ai/KNOWLEDGE_BASE.md` — curated source index and revision baseline.
 
-## Instant LLM Context Packs (`llms.txt` & `llms-full.txt`)
+The current AI prompt catalog is in `:ekam-ai-api`; it is version-gated and currently supports framework version `1.0.0`. Unknown versions must not silently reuse its prompts.
 
-Building a **brand-new Android app** that consumes Ekam MVI? You don't have to copy-paste tutorials into your AI chat — Ekam publishes two [`llms.txt`](https://llmstxt.org/)-compliant files live on GitHub Pages:
+## Context packs
 
-| Context File | Live URL | Best For |
-| :--- | :--- | :--- |
-| **Complete Context Pack (`llms-full.txt`)** | `https://nagasubscribe-collab.github.io/Ekam/llms-full.txt` | **Recommended:** Single self-contained file with the canonical 1.0 store DSL, task concurrency/retry rules, child-store ownership, runtime configuration, DI, testing, and anti-patterns. |
-| **Compact Doc Index (`llms.txt`)** | `https://nagasubscribe-collab.github.io/Ekam/llms.txt` | Lightweight ~2K-token overview + direct URLs to every tutorial and ADR for browsing agents. |
+GitHub Pages publishes:
+- [Compact index](https://nagasubscribe-collab.github.io/Ekam/llms.txt)
+- [Complete context pack](https://nagasubscribe-collab.github.io/Ekam/llms-full.txt)
 
-**Fastest ways to feed it to your AI tool:**
-- **Cursor / Windsurf / Cline:** Add `https://nagasubscribe-collab.github.io/Ekam/llms-full.txt` via `@Docs` or reference it directly in chat.
-- **Claude Code / OpenCode / Antigravity:** Save once inside your app repo and reference it from `CLAUDE.md` / `AGENTS.md`:
-  ```bash
-  curl -fsSL https://nagasubscribe-collab.github.io/Ekam/llms-full.txt -o docs/ekam-llms-full.txt
-  ```
-- **ChatGPT / Gemini Web / Android Studio Gemini:** Paste the `llms-full.txt` URL or upload the file at the start of your prompt.
+Use these as navigation/context aids, not as substitutes for the checked-out source. Verify exact declarations and module dependencies locally.
 
----
+## Tool setup
 
-## Quick Setup Matrix (Which File Does Your Tool Auto-Load?)
+| Tool | Repository guidance |
+|---|---|
+| Claude Code | Reads root `CLAUDE.md`; it points to `AGENTS.md` |
+| GitHub Copilot | Reads `.github/copilot-instructions.md` |
+| OpenCode | Configure `AGENTS.md` and the relevant playbook as instructions |
+| Cursor | Add `AGENTS.md` and feature playbook as project rules |
+| Cline / Roo Code | Reference `AGENTS.md` and relevant skill/playbook in workspace rules |
+| Android Studio Gemini | Provide `AGENTS.md`, relevant skill, and exact source excerpts in context |
+| Other agents | Use portable `AGENTS.md` plus the matching `.agents/skills/*/SKILL.md` |
 
-| AI Tool | Auto-Loaded Config File in This Repo | Status |
-| :--- | :--- | :---: |
-| **Claude Code** | `CLAUDE.md` (references `AGENTS.md`) | Included at repo root |
-| **Google Antigravity** | `AGENTS.md` (or `.agent/rules/ekam-mvi.md`) | Included at repo root |
-| **OpenCode** | `AGENTS.md` (with `CLAUDE.md` fallback) | Included at repo root |
-| **VS Code — GitHub Copilot** | `.github/copilot-instructions.md` | Included |
-| **VS Code — Cline / Roo Code** | `AGENTS.md` (or copy to `.clinerules`) | Ready to use |
-| **Cursor** | `AGENTS.md` (or `.cursor/rules/ekam-mvi.mdc` below) | Ready to use |
-| **Android Studio — Gemini** | Attach `AGENTS.md` & `docs/llms-full.txt` | Ready to use |
+Tool behavior and auto-loading conventions can vary by version; confirm the tool's current documentation rather than assuming every agent automatically loads every file.
 
----
+## Recommended workflow
 
-## Tool-by-Tool Setup & Best Practices
+1. Tell the agent the exact task and target module.
+2. Ask it to read `AGENTS.md`, the relevant skill, accepted ADRs, module build file, and actual source declarations.
+3. Require a short plan that identifies API signatures and dependencies from source.
+4. Ask for the smallest implementation and deterministic regression tests.
+5. Run focused module tests, then relevant consumer/Android/Studio checks.
+6. Review the diff and verify CI on the exact head SHA before accepting the work.
 
-### 1. Claude Code
+## Canonical architecture constraints
 
-Claude Code automatically reads `/CLAUDE.md` at session startup.
+- Use `EkamStore<S, I, E>` / `StateStore<S, I, E>` and the progressive `ekamStore` DSL. Do not recreate the superseded public command generic, `EkamCommand`, `Reducer`, or `EffectHandler` model.
+- Handlers are synchronous and pure; one matched handler produces one logical transition.
+- Put suspension and I/O in tracked `runAsync` tasks, choose an explicit stable key/policy, and send typed result intents.
+- `dispatch` means bounded queue acceptance; `send` waits for synchronous transition commit/failure. Neither waits for effects/tasks.
+- `StoreObserver` notifications are bounded asynchronous fan-out; lifecycle callbacks are synchronous. `EkamStore.events` is bounded single-consumer.
+- Keep core platform-neutral. Android, Hilt, tooling, Studio, vendor SDKs, and AI providers remain outside `:ekam-core`.
+- Keep child ownership explicit and persistence platform-neutral in core.
 
-**Recommended Workflow:**
-1. Open the repo root in your terminal and launch `claude`.
-2. Start a task by pointing Claude to the exact feature template:
-   > *"Read `docs/llm/FEATURE_PLAYBOOK.md` and `docs/llm/ANTI_PATTERNS.md`. Scaffold a new `:feature:orders` module using `ekam.android.feature` with `OrdersContract.kt`, `OrdersStore.kt`, and `OrdersScreen.kt`. Include a Layer 1 `StoreTestHarness` test and run `./gradlew :feature:orders:testDebugUnitTest`."*
-3. Ask Claude to self-verify with Gradle before finishing:
-   ```bash
-   ./gradlew :ekam-core:test :ekam-platform:testDebugUnitTest :app:testDebugUnitTest
-   ```
+## AI privacy and generated code
 
----
+The `:ekam-ai-api` module is a provider-neutral contract/orchestration layer. It defines task types, bounded context, sensitivity labels, provider descriptors, explicit external-provider consent, safe relative-path proposal artifacts, validation reports, and a version-gated prompt catalog.
 
-### 2. Google Antigravity
+It does **not** implement provider SDKs/network clients, automatic source crawling, secret scanning/redaction, compiler/test-runner adapters, IDE chat UI, or file writes.
 
-Google Antigravity natively respects `AGENTS.md` at the repository root and supports workspace rules/workflows.
+- Select the minimum task-relevant context.
+- Redact credentials, personal data, and sensitive trace fields before request construction.
+- External project-source upload requires explicit source consent.
+- External raw and redacted runtime-trace upload both require explicit trace consent.
+- Consent is not redaction.
+- Treat output as a proposal. Review it and validate with the host compiler and tests before applying.
+- Never claim a generated change is validated unless compilation and tests were both attempted and no error diagnostics remain.
 
-**Optional Workspace Rule (`.agent/rules/ekam-mvi.md`):**
-If you are using Ekam inside a **new** consumer repo in Antigravity, add `.agent/rules/ekam-mvi.md` with:
-
-```markdown
----
-trigger: always_on
----
-Follow `AGENTS.md` and `docs/llm/FEATURE_PLAYBOOK.md` for all Android features.
-- Use Ekam's 3-file feature layout (`Contract.kt`, `Store.kt`, `Screen.kt`).
-- Keep on<Intent> handlers synchronous; put I/O in runAsync and return typed result intents.
-- Choose an explicit task key and ConcurrencyPolicy for every runAsync operation.
-- Never import Firebase, LaunchDarkly, Sentry, or OkHttp in `:feature:*` — consume `EkamPlatform` ports.
-- Verify changes with `./gradlew :ekam-core:test :ekam-platform:testDebugUnitTest :app:testDebugUnitTest`.
-```
-
-**Tip for Antigravity Agentic Runs:** Ask Antigravity to verify both **Layer 1 (`StoreTestHarness`)** and **Layer 2 (`EkamComposeRobot` on Robolectric)** so it catches Compose semantics/UI bugs without needing a physical device.
-
----
-
-### 3. OpenCode
-
-OpenCode automatically discovers `AGENTS.md` at the project root (and falls back to `CLAUDE.md`).
-
-**Optional `opencode.json` in a consumer repo:**
-
-```json
-{
-  "$schema": "https://opencode.ai/config.json",
-  "instructions": [
-    "AGENTS.md",
-    "docs/llm/FEATURE_PLAYBOOK.md",
-    "docs/llm/ANTI_PATTERNS.md"
-  ]
-}
-```
-
-Then run `opencode` in the repo root and use the prompt templates below.
-
----
-
-### 4. VS Code (GitHub Copilot, Cline, Roo Code)
-
-- **GitHub Copilot** automatically loads `/.github/copilot-instructions.md` for Copilot Chat and Agent Mode.
-- **Cline / Roo Code**: Point your workspace rules to `AGENTS.md` (or reference `@AGENTS.md` and `@docs/llm/FEATURE_PLAYBOOK.md` in your first prompt).
-- **Recommended VS Code Extensions**: Kotlin LSP / fwcd Kotlin, Gradle for Java, Markdown Mermaid Preview.
-
----
-
-### 5. Cursor
-
-Cursor reads `AGENTS.md` automatically. For path-scoped auto-attachment on Kotlin files in a consumer repo, create `.cursor/rules/ekam-mvi.mdc`:
-
-```markdown
----
-description: Ekam MVI 1.0 Android architecture rules
-globs: ["**/*.kt", "**/build.gradle.kts"]
-alwaysApply: true
----
-Follow `AGENTS.md` and `docs/llm/FEATURE_PLAYBOOK.md`.
-- 3 files per feature: `<Name>Contract.kt`, `<Name>Store.kt`, `<Name>Screen.kt`.
-- Use `Loadable<T>` / `PagedState<T>`, explicit `ConcurrencyPolicy`, and `EkamPlatform` ports.
-- Write `StoreTestHarness` (Layer 1) and `EkamComposeRobot` (Layer 2) tests.
-```
-
----
-
-### 6. Android Studio (Gemini in Android Studio)
-
-1. Open the repo in Android Studio and open the **Gemini** tool window.
-2. Reference `@AGENTS.md` and `@docs/llm/FEATURE_PLAYBOOK.md` when generating new screens.
-3. Combine Gemini with **Layer 3 Android Studio Journeys** (`app/src/journeysTest/*.journey.xml`) to generate and run natural-language E2E journeys right on your emulator.
-
----
-
-## 4 Copy-Paste Prompt Templates (Work in Every AI Tool)
-
-### Prompt 1 — Scaffold a Brand-New Ekam Feature (End-to-End)
+## Useful agent prompt
 
 ```text
-Follow AGENTS.md and docs/llm/FEATURE_PLAYBOOK.md strictly.
-Create a new feature module `:feature:bookmarks` using `id("ekam.android.feature")`:
-1. `BookmarksContract.kt`:
-   - State with `query: String`, `items: Loadable<List<Bookmark>>`, and `isSaving: Boolean`
-   - Intents for search, toggle bookmark (implementing TrackableIntent), and async results
-   - Task blocks using ConcurrencyPolicy.Latest for search and ConcurrencyPolicy.Drop for save
-   - One-shot Effect for snackbar notifications
-   - Compact `StateSaver` persisting only `query`
-2. `BookmarksStore.kt`: create EkamStore<State, Intent, Effect> with ekamStore { on<Intent> { ... } }; use runAsync for repository I/O.
-3. `BookmarksScreen.kt`: Jetpack Compose M3 screen using `store.state.collectAsStateWithLifecycle(), and one lifecycle-aware store.effects collector, and snake_case `Modifier.testTag(...)` on all interactive elements.
-4. Add a Layer 1 `StoreTestHarness` test proving `Latest` cancellation and `Drop` double-tap protection, plus a Layer 2 `EkamComposeRobot` test.
-Run Gradle tests to verify everything compiles and passes.
+Read AGENTS.md and the matching Ekam skill before editing. Inspect the exact public source declarations, accepted ADRs, and module build files at this commit. Implement the smallest change that follows the canonical Ekam 1.0 API, add deterministic tests, and report the exact commands and CI result for the candidate SHA. Do not invent APIs or claim unobserved validation.
 ```
 
-### Prompt 2 — Implement a Custom Vendor Adapter for Any Platform Port
+## Further references
 
-```text
-Read docs/tutorials/05-customizing-platform-ports.md and the interface in
-`ekam-platform/src/main/kotlin/com/ekam/mvi/platform/EkamConfigAndExperimentsPorts.kt`.
-Create a `LaunchDarklyFeatureFlagsAdapter` implementing `EkamFeatureFlags` that:
-- Evaluates flags from `LDClient`
-- Respects local QA overrides via `overrides: StateFlow<Map<String, Boolean>>`
-- Exposes reactive updates through `observeFlag(flag)`
-- Includes a unit test verifying override precedence without touching any feature modules.
-Wire it cleanly inside `EkamPlatform.build(context) { ... }`.
-```
-
-### Prompt 3 — Add an A/B Experiment + Analytics Tracking to an Existing Screen
-
-```text
-Using `EkamExperiments` and `TrackableIntent` from `:ekam-platform`:
-1. Define a typed `EkamExperiment<PromoBannerVariant>` with variants `Control`, `UrgencyTimer`, and `FreeShipping`.
-2. Observe it in the feature store via an `EventSource` using `SubscriptionMode.WhileSubscribed(5_000L)`.
-3. Render the variant in Compose with distinct `Modifier.testTag` values.
-4. Write a unit test using `DefaultEkamExperiments` + `TestClock` verifying deterministic sticky bucketing, deduplicated `experiment_exposure` analytics, and `forceVariant(...)` QA override.
-```
-
-### Prompt 4 — Debug a Runtime Bug Using Ekam's AI Trace JSON
-
-Tap the floating **TRACE** pill in the app → **Copy AI Trace JSON**, then paste into Claude Code / Antigravity / OpenCode / VS Code:
-
-```text
-Here is an Ekam MVI runtime trace exported from the Inspector when the bug occurred:
-<PASTE AI TRACE JSON HERE>
-
-Inspect the intent sequence, state diffs, and task lifecycle outcomes (CANCELLED / DROPPED / FAILED).
-1. Identify the root cause in `<Feature>Store.kt` or `<Feature>Contract.kt`.
-2. Write a failing Layer 1 `StoreTestHarness` regression test that reproduces the exact Intent sequence above.
-3. Fix the bug cleanly without violating AGENTS.md invariants, and re-run the test suite.
-```
-
----
-
-## Verification Checklist for AI Agents
-
-Before an AI agent marks any Ekam task complete, have it verify:
-
-1. **Zero forbidden imports in `:feature:*`** — No direct Firebase, LaunchDarkly, OkHttp, Sentry, or Room imports inside feature reducers/screens.
-2. **Synchronous handlers** — No launch, delay, I/O, or wall-clock access inside on<Intent> handlers.
-3. **Explicit task scheduling** — Every runAsync declares a stable key and intentional ConcurrencyPolicy.
-4. **Compile-accurate `Loadable`** — Uses `Loadable.Idle`, `Loadable.Loading()` (or `.toLoading()`), `Loadable.Success(...)`, `Loadable.Failure(...)` (or `.toFailure(...)`).
-5. **Green Gradle suite**:
-   ```bash
-   ./gradlew :ekam-core:test :ekam-platform:testDebugUnitTest :app:testDebugUnitTest
-   ```
+- [Feature playbook](../llm/FEATURE_PLAYBOOK.md)
+- [Anti-patterns](../llm/ANTI_PATTERNS.md)
+- [AI API contract and privacy](../ai/EKAM_AI.md)
+- [AI skills](../ai/EKAM_1_0_AI_SKILLS.md)
+- [Knowledge base](../ai/KNOWLEDGE_BASE.md)
+- [Manual LLM regression fixtures](../../verification/llm-regression/README.md)
