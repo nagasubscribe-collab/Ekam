@@ -4,11 +4,13 @@
 
 > One State. One Truth. Zero Boilerplate.
 
-- Pure Kotlin Coroutines & Flows MVI core with 4 declarative `ConcurrencyPolicy` modes
-- Platform ports with host-owned vendor adapters and optional Android integrations
-- Built for humans & AI coding tools (Claude Code, Antigravity, OpenCode, VS Code, Cursor)
+- A predictable Kotlin MVI runtime with serialized state transitions and structured async tasks
+- Optional Android, Hilt, persistence, testing, and developer-tooling integrations
+- Practical production, lifecycle, concurrency, and testing guidance
 
-[Core Concepts (Beginners)](core-concepts.md)
-[Get Started](getting-started.md)
-[Platform Ports](tutorials/05-customizing-platform-ports.md)
-[AI Coding Tools](ai-tools/AI_CODING_TOOLS_GUIDE.md)
+[Get Started](ekam-1.0.md)
+[Architecture](architecture/overview.md)
+[Production Android](guides/production-android-structure.md)
+[Testing Cookbook](testing/cookbook.md)
+[Lifecycle & Concurrency](architecture/lifecycle-and-concurrency.md)
+[Ekam Studio](tooling/EKAM_STUDIO.md)
