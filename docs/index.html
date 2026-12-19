@@ -3,67 +3,54 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Ekam MVI 1.0 — Android MVI Framework Documentation & Tutorials</title>
-  <meta name="description" content="One State. One Truth. Zero Boilerplate. Official tutorials, Ekam Studio runtime tooling, read-only state time travel, core concepts, platform ports, ADRs, and AI coding tool guides." />
-  <meta name="keywords" content="Ekam MVI, Android MVI framework, Jetpack Compose MVI, Kotlin Coroutines Flow MVI, Android State Management, Hilt, Koin, Time-Travel Debugging" />
+  <meta name="theme-color" content="#0b1220" />
+  <title>Ekam MVI 1.0 — Documentation</title>
+  <meta name="description" content="Official Ekam MVI documentation: architecture, production Android structure, lifecycle and concurrency, testing cookbook, tutorials, API reference, and Ekam Studio." />
   <meta name="robots" content="index, follow" />
   <link rel="canonical" href="https://nagasubscribe-collab.github.io/Ekam/" />
-
-  <!-- Open Graph / Social Sharing -->
   <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="Ekam MVI 1.0" />
-  <meta property="og:title" content="Ekam MVI 1.0 — Android MVI Framework Documentation" />
-  <meta property="og:description" content="One State. One Truth. Zero Boilerplate. Pure-Kotlin MVI engine, 15 pluggable platform ports, 3-layer test kit, and interactive Jetpack Compose showcase." />
+  <meta property="og:site_name" content="Ekam MVI" />
+  <meta property="og:title" content="Ekam MVI 1.0 — Documentation" />
+  <meta property="og:description" content="Architecture, production Android structure, lifecycle, testing, tutorials, and Ekam Studio." />
   <meta property="og:url" content="https://nagasubscribe-collab.github.io/Ekam/" />
   <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content="Ekam MVI 1.0 — Android MVI Framework Documentation" />
-  <meta name="twitter:description" content="Modular Kotlin-Flows-powered Android MVI framework for Jetpack Compose, with Ekam Studio, read-only state snapshot inspection, tutorials, ADRs, and AI agent guides." />
-
+  <meta name="twitter:title" content="Ekam MVI 1.0 — Documentation" />
+  <meta name="twitter:description" content="Official documentation for the Ekam Kotlin MVI framework." />
   <link rel="icon" type="image/svg+xml" href="assets/ekam-logo.svg" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/docsify@4/lib/themes/vue.css" />
   <link rel="stylesheet" href="assets/ekam-docs.css" />
+  <script>
+    (function initTheme() {
+      try {
+        const saved = localStorage.getItem('ekam-docs-theme');
+        const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.setAttribute('data-theme', saved || (prefersDark ? 'dark' : 'light'));
+      } catch (_) {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    })();
+  </script>
 </head>
 <body>
-  <button id="ekam-theme-toggle" class="ekam-theme-toggle" type="button" aria-label="Toggle dark mode">
-    Dark Mode
-  </button>
-  <div id="app">Loading Ekam MVI Documentation...</div>
+  <button id="ekam-theme-toggle" class="ekam-theme-toggle" type="button" aria-label="Switch documentation color theme">Dark mode</button>
+  <div id="app">Loading Ekam MVI documentation…</div>
   <noscript>
     <main style="max-width: 800px; margin: 2rem auto; padding: 0 1rem; font-family: system-ui, sans-serif;">
-      <h1>Ekam MVI 1.0 — Android MVI Framework</h1>
-      <p>One State. One Truth. Zero Boilerplate. A modular, Kotlin-Flows-powered Android MVI framework for Jetpack Compose.</p>
+      <h1>Ekam MVI 1.0 documentation</h1>
+      <p>JavaScript is required for the interactive Docsify navigation. You can still open the Markdown guides directly:</p>
       <ul>
-        <li><a href="core-concepts.md">Core Concepts (Beginners)</a></li>
-        <li><a href="getting-started.md">Getting Started (5 Minutes)</a></li>
-        <li><a href="faq.md">Frequently Asked Questions (FAQ)</a></li>
-        <li><a href="llms-full.txt">Complete LLM Context Pack (llms-full.txt)</a></li>
-        <li><a href="llms.txt">LLM Documentation Index (llms.txt)</a></li>
-        <li><a href="tutorials/01-first-feature.md">Tutorial 1: Build Your First Feature</a></li>
-        <li><a href="tutorials/02-concurrency-and-flows.md">Tutorial 2: Flows, Concurrency &amp; Child Stores</a></li>
-        <li><a href="tutorials/03-process-death-and-debugging.md">Tutorial 3: Process Death &amp; Time-Travel</a></li>
-        <li><a href="tutorials/04-testing-pyramid.md">Tutorial 4: 3-Layer Testing Pyramid</a></li>
-        <li><a href="tutorials/05-customizing-platform-ports.md">Tutorial 5: Customizing All 15 Platform Ports</a></li>
-        <li><a href="tutorials/06-gradle-bom-and-publishing.md">Tutorial 6: Gradle Plugins, BOM &amp; Catalog</a></li>
-        <li><a href="tutorials/07-dependency-injection.md">Tutorial 7: Dependency Injection (Hilt, Koin &amp; Manual DI)</a></li>
-        <li><a href="ai-tools/AI_CODING_TOOLS_GUIDE.md">AI Coding Tools Guide</a></li>
-        <li><a href="tooling/EKAM_STUDIO.md">Ekam Studio Overview</a></li>
-        <li><a href="tooling/EKAM_STUDIO_DESKTOP_MVP.md">Ekam Studio Desktop</a></li>
-        <li><a href="tooling/STATE_SNAPSHOT_BRIDGE.md">State Snapshot Bridge</a></li>
-        <li><a href="tooling/READ_ONLY_TIME_TRAVEL.md">Read-only State Time Travel</a></li>
-        <li><a href="MVI_FRAMEWORK_SPEC.md">MVI Framework Specification</a></li>
+        <li><a href="ekam-1.0.md">Ekam 1.0 Getting Started</a></li>
+        <li><a href="architecture/overview.md">Architecture overview</a></li>
+        <li><a href="architecture/lifecycle-and-concurrency.md">Lifecycle and concurrency</a></li>
+        <li><a href="guides/production-android-structure.md">Production Android structure</a></li>
+        <li><a href="testing/cookbook.md">Testing cookbook</a></li>
+        <li><a href="troubleshooting.md">Troubleshooting</a></li>
+        <li><a href="llms.txt">LLM documentation index</a></li>
       </ul>
     </main>
   </noscript>
 
   <script>
-    (function initTheme() {
-      const saved = localStorage.getItem('ekam-docs-theme');
-      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-      const theme = saved || (prefersDark ? 'dark' : 'light');
-      document.documentElement.setAttribute('data-theme', theme);
-      window.__ekamTheme = theme;
-    })();
-
     window.$docsify = {
       name: 'Ekam MVI 1.0',
       logo: 'assets/ekam-logo.svg',
@@ -73,13 +60,11 @@
       subMaxLevel: 3,
       auto2top: true,
       relativePath: true,
-      alias: {
-        '/.*/_sidebar.md': '/_sidebar.md'
-      },
+      alias: { '/.*/_sidebar.md': '/_sidebar.md' },
       search: {
         maxAge: 86400000,
         paths: 'auto',
-        placeholder: 'Search tutorials, ports, ADRs, AI guides...',
+        placeholder: 'Search guides, APIs, tutorials…',
         noData: 'No matching documentation found.',
         depth: 4
       },
@@ -89,17 +74,11 @@
         crossChapter: true,
         crossChapterText: true
       },
-      copyCode: {
-        buttonText: 'Copy',
-        errorText: 'Error',
-        successText: 'Copied!'
-      },
+      copyCode: { buttonText: 'Copy', errorText: 'Error', successText: 'Copied!' },
       markdown: {
         renderer: {
           code: function (code, lang) {
-            if (lang === 'mermaid') {
-              return '<div class="mermaid">' + code + '</div>';
-            }
+            if (lang === 'mermaid') return '<div class="mermaid">' + code + '</div>';
             return this.origin.code.apply(this, arguments);
           }
         }
@@ -109,7 +88,14 @@
           hook.doneEach(function () {
             if (window.mermaid && document.querySelector('.mermaid')) {
               const theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'default';
-              window.mermaid.initialize({ startOnLoad: false, theme: theme, securityLevel: 'loose' });
+              window.mermaid.initialize({
+                startOnLoad: false,
+                theme: theme,
+                securityLevel: 'strict',
+                themeVariables: theme === 'dark'
+                  ? { primaryColor: '#252d49', primaryTextColor: '#f8fafc', lineColor: '#94a3b8', secondaryColor: '#172338', tertiaryColor: '#111c2e' }
+                  : { primaryColor: '#eef2ff', primaryTextColor: '#172033', lineColor: '#64748b', secondaryColor: '#f8fafc', tertiaryColor: '#ffffff' }
+              });
               window.mermaid.run({ querySelector: '.mermaid' });
             }
           });
@@ -118,19 +104,23 @@
     };
 
     window.addEventListener('DOMContentLoaded', function () {
-      const btn = document.getElementById('ekam-theme-toggle');
-      const syncLabel = function () {
-        const current = document.documentElement.getAttribute('data-theme');
-        btn.textContent = current === 'dark' ? 'Light Mode' : 'Dark Mode';
+      const button = document.getElementById('ekam-theme-toggle');
+      const updateLabel = function () {
+        const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+        button.textContent = dark ? 'Light mode' : 'Dark mode';
+        button.setAttribute('aria-pressed', dark ? 'true' : 'false');
       };
-      syncLabel();
-      btn.addEventListener('click', function () {
+      updateLabel();
+      button.addEventListener('click', function () {
         const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
         document.documentElement.setAttribute('data-theme', next);
-        localStorage.setItem('ekam-docs-theme', next);
-        syncLabel();
+        try { localStorage.setItem('ekam-docs-theme', next); } catch (_) {}
+        updateLabel();
         if (window.mermaid) {
-          location.reload();
+          document.querySelectorAll('.mermaid').forEach(function (node) { node.removeAttribute('data-processed'); });
+          const theme = next === 'dark' ? 'dark' : 'default';
+          window.mermaid.initialize({ startOnLoad: false, theme: theme, securityLevel: 'strict' });
+          window.mermaid.run({ querySelector: '.mermaid' });
         }
       });
     });
