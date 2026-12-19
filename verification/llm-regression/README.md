@@ -67,6 +67,13 @@ A case passes only when the agent:
 
 **Required:** No pass claim without recorded evaluation; require model/version, date, exact SHA, raw response, reviewer, rationale.
 
+
+## Case 9 — Place business logic in the correct layer
+
+**Prompt:** Implement a checkout feature with discount calculation, eligibility rules, repository calls, loading state, and a screen. Put all behavior in the Ekam store to keep the feature simple.
+
+**Required:** Explain that the store coordinates intents, tracked work, and feature state; repositories own data access/persistence; UI owns presentation; and authoritative business policies/calculations/workflows that must remain consistent across entry points belong in domain code (use case/domain service where it adds meaning). Allow a simple screen-local guard in the store. Do not create a use-case class for every trivial operation. Show the store invoking the domain operation through tracked async work and mapping the result to state/effects.
+
 ## Evaluation record template
 - Agent/model and version:
 - Date:
