@@ -1,6 +1,6 @@
 # Ekam MVI 1.0 — Frequently Asked Questions
 
-This FAQ describes the first production Ekam 1.0 API, now merged into `main` through [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58). Previously published prototype artifacts and their command/reducer API are superseded; do not copy those examples into 1.0 applications.
+This FAQ describes the first production Ekam 1.0 API, now available on `main`. Previously published prototype artifacts and their command/reducer API are superseded; do not copy those examples into 1.0 applications.
 
 ## Fundamentals
 
@@ -77,4 +77,4 @@ Start with the [Ekam 1.0 Getting Started guide](ekam-1.0.md), then read [Core Co
 
 ### Is 1.0.0 released?
 
-The implementation PR #58 has been merged after its required exact-head checks passed. The stable 1.0.0 release is still pending: complete the remaining release gates and obtain explicit project-owner approval before creating a release tag or publishing packages. Do not infer release readiness from historical prototype packages.
+The implementation has been merged after its required exact-candidate checks passed. The stable 1.0.0 release is still pending: complete the remaining release gates and obtain explicit project-owner approval before creating a release tag or publishing packages. Do not infer release readiness from historical prototype packages.
