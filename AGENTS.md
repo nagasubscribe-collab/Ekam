@@ -1,6 +1,6 @@
 # AGENTS.md — Ekam repository engineering rules
 
-This repository contains Ekam MVI **1.0**, the first production architecture, merged into `main` by PR #58. The stable 1.0.0 release has not yet been published. Previously published GitHub Packages 1.0.0 artifacts are superseded prototype packages; never treat them as the current API. Use the source on `main` for development and validation until the stable release is explicitly approved and published.
+This repository contains Ekam MVI **1.0**, the first production architecture. The stable 1.0.0 release has not yet been published. Previously published GitHub Packages 1.0.0 artifacts are superseded prototype packages; never treat them as the current API. Use the source on `main` for development and validation until the stable release is explicitly approved and published.
 
 ## Required skills
 
@@ -54,4 +54,4 @@ If sources conflict, surface the conflict. Do not invent a missing API or copy s
 
 ## Release discipline
 
-PR #58 has been merged. Do not create a stable release tag or publish packages until the remaining release gates are complete and the project owner explicitly approves publication. Treat merge approval and release approval as separate decisions.
+Do not create a stable release tag or publish packages until the remaining release gates are complete and the project owner explicitly approves publication. Treat implementation approval and release approval as separate decisions.
