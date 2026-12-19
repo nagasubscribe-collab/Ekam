@@ -3,10 +3,10 @@
 Curated index for an Ekam-version-aware coding assistant. Retrieve only relevant sources and include exact framework version and repository commit in generated guidance.
 
 ## Source baseline and version
-- **Reviewed source baseline:** `dd4d1cc2fcf1d42bf262d2cfb2f362ad61b612ee` (main, 2026-12-19).
+- **Reviewed source baseline:** `2bbd33cfa07ca3eca2a6fa5b9171d2c71dfc6fb2` (main, 2026-12-19).
 - **Framework API:** Ekam MVI 1.0 as implemented on that revision.
 - **Publication:** stable package publication is a separate owner-approved decision. Previously published prototype 1.0.0 artifacts are superseded.
-- **AI prompt catalog:** supports framework `1.0.0`; template revision is defined in source.
+- **AI prompt catalog:** supports framework `1.0.0`; template revision is 2.
 - **Maintenance:** if public source, ADRs, module boundaries, runtime semantics, or AI contracts change, verify and refresh this pack. Never silently apply 1.0 prompts to unknown versions.
 
 ## Source-of-truth order
