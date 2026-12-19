@@ -131,6 +131,15 @@ Use deterministic coroutine test dispatchers and the test scheduler. Cover trans
 
 The canonical consumer examples are the standalone Todo sample and the 1.0 core tests. Compile consumer examples against the exact source revision before documenting an API as supported.
 
+
+## Application architecture and engineering guides
+
+- [Actual module architecture](https://nagasubscribe-collab.github.io/Ekam/#/architecture/overview) — verified Gradle dependency boundaries.
+- [Lifecycle and concurrency](https://nagasubscribe-collab.github.io/Ekam/#/architecture/lifecycle-and-concurrency) — store lifecycle, dispatch, tasks, cancellation, child ownership, and backpressure.
+- [Production Android structure](https://nagasubscribe-collab.github.io/Ekam/#/guides/production-android-structure) — feature boundaries, repositories, ViewModels, DI, navigation, and persistence.
+- [Testing cookbook](https://nagasubscribe-collab.github.io/Ekam/#/testing/cookbook) — runnable reducer and async test examples plus retry, cancellation, child, persistence, effect, and observer test strategies.
+- [Troubleshooting](https://nagasubscribe-collab.github.io/Ekam/#/troubleshooting) — symptom-led fixes for dropped intents, single-consumer flows, stale tasks, lifecycle leaks, and persistence.
+
 ## 10. AI-agent rules
 1. Read AGENTS.md, the current ADRs, the acceptance matrix, and exact source declarations.
 2. Do not invent symbols or infer APIs from 1.0 docs.
