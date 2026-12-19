@@ -54,7 +54,7 @@ The storeId-bearing lifecycle and intent callbacks are the identity-aware entry 
 - Public API signatures remain subject to compile-tested prototypes and the repository's acceptance gates.
 - The 1.0 samples and Showcase must migrate to the actual implemented API, not illustrative or placeholder APIs.
 - The clean-break policy in ADR-001/D1 remains in force; no 1.0 compatibility layer or migration guide is required.
-- This approval does not authorize merging PR #58 or publishing a stable 1.0.0 release. Those remain separate explicit approvals.
+- **Historical approval boundary (2026-12-16):** At the time this ADR was accepted, it did not authorize merging PR #58 or publishing a stable 1.0.0 release; those required separate approvals. PR #58 was subsequently approved and merged on 2026-12-18. This ADR does not itself authorize stable package publication, which remains a separate release decision.
 
 ## Alternatives considered
 
