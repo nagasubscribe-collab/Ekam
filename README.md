@@ -1,6 +1,27 @@
-# Ekam MVI 1.0
+<div align="center">
+  <img src="docs/assets/ekam-logo.svg" alt="Ekam MVI Logo" width="120" height="120" />
+  <h1>Ekam MVI 1.0</h1>
+  <p><strong>One State. One Truth. Zero Boilerplate.</strong></p>
+  <p>A Kotlin MVI runtime for predictable state transitions, structured asynchronous work, and explicit feature composition.</p>
+  <p>
+    <a href="https://nagasubscribe-collab.github.io/Ekam/"><img src="https://img.shields.io/badge/Docs-GitHub%20Pages-4F46E5?style=for-the-badge&logo=githubpages&logoColor=white" alt="Documentation" /></a>
+    <a href="https://github.com/nagasubscribe-collab/Ekam/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nagasubscribe-collab/Ekam/ci.yml?branch=main&style=for-the-badge&label=CI" alt="CI status" /></a>
+    <img src="https://img.shields.io/badge/Release-1.0.0%20not%20yet%20published-D97706?style=for-the-badge" alt="Stable release not yet published" />
+    <img src="https://img.shields.io/badge/Kotlin-Coroutines%20%26%20Flows-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin Coroutines and Flows" />
+    <img src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose Material 3" />
+    <img src="https://img.shields.io/badge/Android-API%2024%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android API 24+" />
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue?style=for-the-badge" alt="Apache 2.0 License" /></a>
+  </p>
+  <p>
+    <a href="#core-principles">Principles</a> &bull;
+    <a href="#quick-example">Quick Start</a> &bull;
+    <a href="#learn-the-api">Documentation</a> &bull;
+    <a href="#build-from-source">Build</a> &bull;
+    <a href="#project-status">Status</a>
+  </p>
+</div>
 
-**A Kotlin MVI runtime for predictable state transitions, structured asynchronous work, and explicit feature composition.**
+---
 
 Ekam 1.0 uses one progressive store API: simple features start with a small typed DSL, and advanced features use the same model with task scheduling, persistence, observability, and child-store composition.
 
