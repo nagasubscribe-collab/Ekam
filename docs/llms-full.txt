@@ -1,6 +1,6 @@
 # Ekam MVI 1.0 — Complete LLM Context Pack
 
-> **Version boundary:** This context pack describes the unreleased feat/ekam-2.0 source branch. Previously published 1.0.0 prototype artifacts are superseded. Do not use their legacy API snippets as evidence for the new 1.0.0 production API. Compiled declarations at the checked-out commit are authoritative.
+> **Version boundary:** This context pack describes the unreleased main source branch. Previously published 1.0.0 prototype artifacts are superseded. Do not use their legacy API snippets as evidence for the new 1.0.0 production API. Compiled declarations at the checked-out commit are authoritative.
 
 ## 1. Architecture at a glance
 
