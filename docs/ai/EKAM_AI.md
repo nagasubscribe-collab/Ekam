@@ -1,62 +1,64 @@
-# Ekam AI Assistant
+# Ekam AI integration
 
 ## Current implementation
 
-The first AI milestone adds `:ekam-ai-api`, a provider-neutral Kotlin contract module, a versioned task prompt catalog, and a privacy-enforcing orchestration wrapper.
+The `:ekam-ai-api` module is a provider-neutral Kotlin/JVM contract and orchestration layer. It depends on Kotlin coroutines, not on the Ekam store runtime, Android, an LLM SDK, or a network client.
 
-It defines:
+Implemented contracts:
+- `EkamAiTask`: feature contract, store implementation, async task, unit tests, concurrency analysis, trace diagnosis, and refactor.
+- `EkamAiContextItem` and sensitivity labels for public docs, project source, raw trace, and redacted trace.
+- Context limits: 64 items, 100,000 characters/item, 500,000 characters total.
+- `EkamAiProviderDescriptor` to distinguish external from local processing.
+- `EkamAiPrivacyPolicy` / `EkamAiRequestPolicy` to require explicit approval before external providers receive project source or runtime traces.
+- `EkamAiArtifact` as safe relative-path proposal data, not a filesystem operation.
+- `EkamAiValidationReport` / `EkamAiProposalValidator` for host validation results.
+- `EkamAiAssistant` to enforce policy, call a provider, verify request correlation, and optionally validate artifacts.
+- `EkamAiPromptCatalog`, version-gated to framework `1.0.0`; inspect source for the current template revision.
 
-- Task types for feature contracts, canonical store DSL implementation, async task generation, tests, concurrency analysis, trace diagnosis, and refactoring.
-- Typed context items with data sensitivity classifications.
-- Provider descriptors indicating whether data is processed externally.
-- Explicit project-source and runtime-trace upload consent.
-- Proposed source artifacts that are data only and cannot mutate the project.
-- Compiler/test validation result models.
-- Provider and proposal-validator interfaces.
+See `ekam-ai-api/src/main/kotlin/com/ekam/mvi/ai/` for exact signatures. This page is a summary, not API authority.
 
-No LLM SDK, network client, prompt framework, or source-writing implementation is included in this milestone.
+## Privacy and security
 
-## Privacy contract
+The host selects and constructs context; the provider contract does not crawl projects implicitly.
 
-The host selects context; providers do not crawl the project implicitly.
+- Public documentation does not require project-specific consent under the current policy.
+- External project-source upload requires `allowProjectSourceToExternalProvider = true`.
+- External raw **and redacted** runtime traces require `allowRuntimeTraceToExternalProvider = true`.
+- A provider descriptor marked local/non-external does not trigger external-upload consent checks.
+- A context item with non-null `sourcePath` is treated as project source regardless of its sensitivity label.
+- Requests are bounded by `EkamAiLimits`.
+- Artifact and validation paths must be safe relative paths; absolute paths and parent traversal are rejected.
 
-- Public Ekam documentation may be sent to an external provider.
-- Project source requires explicit external-source approval.
-- Raw and redacted runtime traces require explicit trace approval.
-- Local providers do not require external-upload consent.
-- Artifacts are proposals. Applying them requires a separate host approval flow.
-- Artifact and validation paths are constrained to safe relative project paths.
+**Consent is not redaction.** The host must implement secret detection, field-level trace redaction, user review of selected context, provider credential handling, and secure transport. Redact sensitive content before request construction regardless of provider type. A redacted trace is not public.
 
-The IDE/desktop host must still implement secret scanning and field-level trace redaction before constructing request context. Consent flags are not a substitute for redaction.
+## Request lifecycle
 
-## Generation and validation workflow
+1. Host classifies task and selects minimum relevant context.
+2. Host redacts secrets/sensitive trace fields and obtains explicit external source/trace consent where required.
+3. Host constructs `EkamAiRequest` with framework version, prompt, context, policy, and output-token limit.
+4. `EkamAiAssistant.run` validates policy before calling `EkamAiProvider.generate`.
+5. Assistant checks response request ID matches request.
+6. If artifacts exist and a validator is supplied, assistant asks the host validator to validate them. Otherwise result remains a proposal.
+7. Host presents proposal/diagnostics. Applying artifacts requires separate explicit host approval and guarded file editing.
 
-1. Classify the task.
-2. Select only relevant API docs, source declarations, Flow graph metadata, and/or redacted trace excerpts.
-3. Enforce provider privacy policy.
-4. Call an `EkamAiProvider`.
-5. Show the response as a reviewable proposal.
-6. Validate proposed files with the host compiler and test runner.
-7. Label the result validated only when both compilation and tests were attempted and no errors remain.
-8. Apply changes only after explicit developer approval.
+A report is validated only when compilation and tests were both attempted and there are no error-severity issues. The API does not execute a compiler or test runner.
 
-## Planned Ekam-specific skills
+## Prompt catalog
 
-- Feature contract generation using the current Ekam API version.
-- Canonical ekamStore<State, Intent, Effect> DSL generation.
-- runAsync task generation with typed result intents and explicit concurrency policies.
-- Tests using `:ekam-testing` and the repository's established test harness.
-- Concurrency analysis for Latest, Sequential, Drop, and Concurrent semantics.
-- Trace diagnosis using correlated command IDs and Flow runtime graphs.
-- Refactoring with behavior-preserving tests.
+`templateFor(task, frameworkVersion)` returns null for unsupported versions. Current supported version is `1.0.0`; template revision is defined in source. Never silently reuse prompts for an unknown or future API. Supply exact source excerpts to the model.
 
-Generated code must be compiled and tested. AI explanations alone are not proof that a concurrency guarantee or runtime behavior is correct.
+## Not implemented by this module
 
-## Not yet implemented
+- OpenAI, Gemini, Anthropic, or local model provider adapters.
+- HTTP/network clients or API-key storage.
+- Automatic project crawling/context collection.
+- Secret scanning, redaction, or DLP implementation.
+- Compiler, Gradle, or test-runner adapter.
+- Studio chat/diff/approval UI.
+- Automatic filesystem writes or patch application.
+- Automatic concurrency analysis or trace diagnosis outside provider-generated proposals.
 
-- Concrete OpenAI/Gemini/Anthropic/local provider adapters.
-- Ekam versioned documentation retrieval and prompt packs.
-- Kotlin project context collector.
-- Compiler and test-runner adapter.
-- Studio chat UI and diff application workflow.
-- Automatic concurrency analysis and trace diagnosis.
+These require explicit host/adapter implementation and must not be described as present in the core AI API.
+
+## Engineering rules
+Keep the AI API optional and provider-neutral. Do not add LLM dependencies to core. Treat provider output as untrusted; validate paths/content, review diffs, and run compiler/tests before applying. Do not claim generated code is correct because the model produced plausible prose.
