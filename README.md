@@ -12,22 +12,15 @@
     <img src="https://img.shields.io/badge/Android-API%2024%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android API 24+" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue?style=for-the-badge" alt="Apache 2.0 License" /></a>
   </p>
-  <p>
-    <a href="#core-principles">Principles</a> &bull;
-    <a href="#quick-example">Quick Start</a> &bull;
-    <a href="#learn-the-api">Documentation</a> &bull;
-    <a href="#build-from-source">Build</a> &bull;
-    <a href="#project-status">Status</a>
-  </p>
 </div>
 
 ---
 
 Ekam 1.0 uses one progressive store API: simple features start with a small typed DSL, and advanced features use the same model with task scheduling, persistence, observability, and child-store composition.
 
-> **Release status:** Ekam 1.0 is merged into `main`. The stable 1.0.0 release has **not** been published. See the [1.0 release notes](https://nagasubscribe-collab.github.io/Ekam/#/releases/1.0.0) for publication updates.
+> **Release status:** Ekam 1.0 is merged into `main`. Stable 1.0.0 has **not** been published. Previously published 1.0.0 prototype artifacts are superseded. See the [1.0 release notes](https://nagasubscribe-collab.github.io/Ekam/#/releases/1.0.0) for publication status.
 
-**[Explore the Ekam documentation](https://nagasubscribe-collab.github.io/Ekam/#/)** — guides, tutorials, API reference, architecture, and Ekam Studio.
+**[Explore the Ekam documentation](https://nagasubscribe-collab.github.io/Ekam/#/)** — practical guides, tutorials, API reference, architecture, and Ekam Studio.
 
 ## Core principles
 
@@ -42,7 +35,7 @@ Ekam 1.0 uses one progressive store API: simple features start with a small type
 
 ## Quick example
 
-```kotlin
+~~~kotlin
 data class CounterState(val count: Int = 0) : EkamState
 
 sealed interface CounterIntent : EkamIntent {
@@ -62,38 +55,36 @@ val counterStore = ekamStore<CounterState, CounterIntent>(
     reduce { copy(count = 0) }
   }
 }
-```
+~~~
 
 ## Learn the API
 
-- [Ekam 1.0 getting started](https://nagasubscribe-collab.github.io/Ekam/#/ekam-1.0)
-- [Core concepts](https://nagasubscribe-collab.github.io/Ekam/#/core-concepts)
-- [Public API reference](https://nagasubscribe-collab.github.io/Ekam/#/api-reference)
-- [Architecture overview](https://nagasubscribe-collab.github.io/Ekam/#/architecture/overview)
+- [Ekam 1.0 Getting Started](https://nagasubscribe-collab.github.io/Ekam/#/ekam-1.0)
+- [Core Concepts](https://nagasubscribe-collab.github.io/Ekam/#/core-concepts)
+- [Production Android Structure](https://nagasubscribe-collab.github.io/Ekam/#/guides/production-android-structure)
+- [Architecture Overview](https://nagasubscribe-collab.github.io/Ekam/#/architecture/overview)
+- [Lifecycle and Concurrency](https://nagasubscribe-collab.github.io/Ekam/#/architecture/lifecycle-and-concurrency)
+- [Testing Cookbook](https://nagasubscribe-collab.github.io/Ekam/#/testing/cookbook)
 - [Troubleshooting](https://nagasubscribe-collab.github.io/Ekam/#/troubleshooting)
+- [Public API Reference](https://nagasubscribe-collab.github.io/Ekam/#/api-reference)
 - [Tutorials](https://nagasubscribe-collab.github.io/Ekam/#/tutorials/01-first-feature)
-- [Hilt integration](https://nagasubscribe-collab.github.io/Ekam/#/integrations/hilt)
-- [Runtime and tooling architecture](https://nagasubscribe-collab.github.io/Ekam/#/tooling/DEVELOPER_TOOLING_ARCHITECTURE)
-- [Architecture decisions](https://nagasubscribe-collab.github.io/Ekam/#/adr/)
-- [Production acceptance matrix](https://nagasubscribe-collab.github.io/Ekam/#/architecture/EKAM_1_0_ACCEPTANCE_MATRIX)
-- [AI engineering skills](https://nagasubscribe-collab.github.io/Ekam/#/ai/EKAM_1_0_AI_SKILLS)
+- [Dependency Injection](https://nagasubscribe-collab.github.io/Ekam/#/tutorials/07-dependency-injection)
+- [Runtime and Tooling Architecture](https://nagasubscribe-collab.github.io/Ekam/#/tooling/DEVELOPER_TOOLING_ARCHITECTURE)
 
 ## Build from source
 
-Build the merged first-release implementation from the default branch:
-
-```bash
+~~~bash
 git clone https://github.com/nagasubscribe-collab/Ekam.git
 cd Ekam
 git checkout main
 ./gradlew :ekam-core:test
-```
+~~~
 
-Run the Android, showcase, and sample checks using the task groups defined by the repository CI workflow. A successful core test alone is not a production-readiness signal; consult the acceptance matrix and the latest full CI run.
+Run the Android, Showcase, Todo sample, performance, and architecture checks defined by the repository CI workflow before treating a candidate as validated. A successful core test alone is not a production-readiness signal.
 
 ## Project status
 
-The first production-release implementation is merged into `main`. Required integration and validation checks passed before merge. This confirms implementation status, not release publication: release validation, signing and credentials, final release approval, and tagged publication remain separate steps.
+The redesigned first-release implementation is merged into `main`. CI and the production acceptance matrix provide the current implementation evidence. Stable package publication remains a separate step requiring release validation and explicit approval.
 
 ## License
 
