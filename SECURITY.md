@@ -3,7 +3,10 @@
 ## Supported releases
 
 Security fixes are developed against the current supported Ekam release line. Until the first
-stable release is published, the active development branch is the supported target.
+stable 1.0.0 release is published, `main` is the supported development and validation target.
+The previously published prototype 1.0.0 packages are superseded and are not the supported
+release line. Do not assume a stable release or security-support commitment until publication
+is announced in the repository release notes.
 
 ## Reporting a vulnerability
 
