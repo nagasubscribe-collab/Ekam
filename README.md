@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/assets/ekam-logo.svg" alt="Ekam MVI Logo" width="120" height="120" />
   <h1>Ekam MVI 1.0</h1>
-  <p><strong>One State. One Truth. Zero Boilerplate.</strong></p>
+  <p><strong>One State. One Truth. Less Boilerplate.</strong></p>
   <p>A Kotlin MVI runtime for predictable state transitions, structured asynchronous work, and explicit feature composition.</p>
   <p>
     <a href="https://nagasubscribe-collab.github.io/Ekam/#/"><img src="https://img.shields.io/badge/Docs-GitHub%20Pages-4F46E5?style=for-the-badge&logo=githubpages&logoColor=white" alt="Documentation" /></a>
@@ -32,6 +32,19 @@ Ekam 1.0 uses one progressive store API: simple features start with a small type
 - **Injectable runtime:** immutable `EkamRuntime` and `EkamStoreConfig`, no mutable process-global configuration.
 - **Explicit composition:** child stores declare state/effect mappings and ownership.
 - **Platform boundaries:** Android, DI, persistence adapters, and tooling stay outside the pure Kotlin core.
+
+## Where Ekam reduces boilerplate
+
+Ekam meaningfully reduces repetitive framework implementation:
+
+- Manual reducer and effect-handler wiring.
+- Manual management of asynchronous task lifecycles.
+- Reimplementation of cancellation and concurrency policies.
+- Manual coordination of serialized state transitions.
+- Boilerplate for child-store lifecycle and ownership.
+- Repeated runtime and observer infrastructure.
+
+Ekam does not remove feature-specific work. Developers still define state and intent types, write business rules, design repository boundaries, build the UI, and compose application dependencies. The goal is less infrastructure code—not zero application code.
 
 ## Quick example
 
