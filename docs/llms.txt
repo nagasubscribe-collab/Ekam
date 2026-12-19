@@ -1,6 +1,6 @@
 # Ekam MVI 1.0 — LLM context index
 
-> **Status:** Ekam 1.0.0 first-production-release branch (feat/ekam-2.0), not yet a stable published artifact. Previously published 1.0.0 prototype packages and their legacy pages are superseded; they are not the new 1.0.0 API. Use this index and the source at the checked-out branch revision.
+ > **Status:** The redesigned Ekam 1.0 implementation is merged into `main` through PR #58. Stable 1.0.0 has not been published. Previously published 1.0.0 prototype packages are superseded; use the source on `main` and this index for the current API. The source at the checked-out branch revision.
 
 ## Canonical 1.0 references
 - [Ekam 1.0 Getting Started](https://nagasubscribe-collab.github.io/Ekam/ekam-1.0.md) — canonical public API and end-to-end store example.
@@ -18,7 +18,7 @@
 - [07 — Dependency Injection](https://nagasubscribe-collab.github.io/Ekam/tutorials/07-dependency-injection.md)
 
 ## AI coding guidance
-- [Repository instructions](https://github.com/nagasubscribe-collab/Ekam/blob/feat/ekam-2.0/AGENTS.md)
+- [Repository instructions](https://github.com/nagasubscribe-collab/Ekam/blob/main/AGENTS.md)
 - [Feature playbook](https://nagasubscribe-collab.github.io/Ekam/llm/FEATURE_PLAYBOOK.md)
 - [Anti-patterns](https://nagasubscribe-collab.github.io/Ekam/llm/ANTI_PATTERNS.md)
 - [AI skills and workflow](https://nagasubscribe-collab.github.io/Ekam/ai/EKAM_1_0_AI_SKILLS.md)
