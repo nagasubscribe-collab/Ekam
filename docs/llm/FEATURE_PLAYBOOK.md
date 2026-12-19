@@ -3,7 +3,7 @@
 Use when generating/reviewing a feature against current Ekam 1.0 source. This is guidance, not API authority: verify every signature against the checked-out declarations and compile examples in the target module.
 
 ## 1. Inspect the project
-Read `AGENTS.md` and the relevant skill; check exact commit, Gradle module graph, accepted ADRs, public declarations, and existing consumer patterns. Keep repositories, network clients, vendor SDKs, credentials, and business transactions in the application layer.
+Read `AGENTS.md` and the relevant skill; check exact commit, Gradle module graph, accepted ADRs, public declarations, and existing consumer patterns. Keep repositories, network clients, vendor SDKs, credentials, and data access in the application layer. Put authoritative business policies, calculations, eligibility, and cross-entry-point workflows in domain code/use cases. Stores orchestrate these operations and map outcomes to feature state; they are not the default home for reusable business rules.
 
 ## 2. Define immutable contracts
 A feature normally defines immutable `State : EkamState`, typed `Intent : EkamIntent`, and optional `Effect : EkamEffect`. Intents distinguish user actions from async results. Durable information belongs in state; transient navigation/snackbar/permission actions belong in effects. Avoid mutable collections and replayable Boolean flags.
