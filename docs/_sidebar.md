@@ -1,11 +1,9 @@
 - **Overview**
   - [Welcome to Ekam MVI](README.md)
-  - [Ekam 1.0 Guide](ekam-1.0.md)
   - [Core Concepts (Start Here!)](core-concepts.md)
-  - [Getting Started with Ekam 1.0](ekam-1.0.md)
+  - [Ekam 1.0 Getting Started](ekam-1.0.md)
   - [Public API Reference](api-reference.md)
-  - [FAQ (In-Depth Q&A)](faq.md)
-
+  - [FAQ](faq.md)
   - [Troubleshooting](troubleshooting.md)
 
 - **Step-by-Step Tutorials**
