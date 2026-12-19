@@ -4,7 +4,7 @@
   <p><strong>One State. One Truth. Zero Boilerplate.</strong></p>
   <p>A Kotlin MVI runtime for predictable state transitions, structured asynchronous work, and explicit feature composition.</p>
   <p>
-    <a href="https://nagasubscribe-collab.github.io/Ekam/"><img src="https://img.shields.io/badge/Docs-GitHub%20Pages-4F46E5?style=for-the-badge&logo=githubpages&logoColor=white" alt="Documentation" /></a>
+    <a href="https://nagasubscribe-collab.github.io/Ekam/#/"><img src="https://img.shields.io/badge/Docs-GitHub%20Pages-4F46E5?style=for-the-badge&logo=githubpages&logoColor=white" alt="Documentation" /></a>
     <a href="https://github.com/nagasubscribe-collab/Ekam/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nagasubscribe-collab/Ekam/ci.yml?branch=main&style=for-the-badge&label=CI" alt="CI status" /></a>
     <img src="https://img.shields.io/badge/Release-1.0.0%20not%20yet%20published-D97706?style=for-the-badge" alt="Stable release not yet published" />
     <img src="https://img.shields.io/badge/Kotlin-Coroutines%20%26%20Flows-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin Coroutines and Flows" />
@@ -26,6 +26,8 @@
 Ekam 1.0 uses one progressive store API: simple features start with a small typed DSL, and advanced features use the same model with task scheduling, persistence, observability, and child-store composition.
 
 > **Release status:** Ekam 1.0 is merged into `main`. The stable 1.0.0 release has **not** been published. See the [1.0 release notes](docs/releases/1.0.0.md) for publication updates.
+
+**[Explore the Ekam documentation](https://nagasubscribe-collab.github.io/Ekam/#/)** — guides, tutorials, API reference, architecture, and Ekam Studio.
 
 ## Core principles
 
