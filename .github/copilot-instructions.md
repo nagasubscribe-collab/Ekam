@@ -1,26 +1,30 @@
 # GitHub Copilot Instructions — Ekam MVI 1.0
 
-When writing or editing Android code in this repository, follow [`AGENTS.md`](../AGENTS.md), [`docs/llm/FEATURE_PLAYBOOK.md`](../docs/llm/FEATURE_PLAYBOOK.md), and the accepted ADRs. The compiled source and tests on this branch are authoritative; do not reuse the superseded prototype API from `main` or previously published prototype artifacts.
+Follow [`AGENTS.md`](../AGENTS.md), the relevant skill in `.agents/skills/`, [the feature playbook](../docs/llm/FEATURE_PLAYBOOK.md), and accepted ADRs. Source declarations and tests at the checked-out commit are authoritative; previously published prototype artifacts are not.
 
-## Core Rules
+## Core rules
+- Use canonical `EkamStore<State, Intent, Effect>` / `StateStore<State, Intent, Effect>` and `ekamStore { on<Intent> { ... } }`. Do not add a public command generic, `EkamCommand`, `Reducer`, `EffectHandler`, or compatibility shim.
+- Keep state immutable. Handlers are synchronous and pure; compose one logical transition with `reduce { ... }`.
+- Put I/O/suspension in tracked `runAsync(key, policy, retryPolicy, onFailure) { ... }` tasks. Return typed result intents with `send(...)`. Choose stable keys and explicit `Latest`, `Sequential`, `Drop`, or `Concurrent` policies.
+- Use `effect(value)` for transient UI behavior and one lifecycle-aware collector for the bounded single-consumer effects flow.
+- Distinguish `dispatch` (bounded queue acceptance) from `send` (synchronous transition commit/failure). Neither waits for effects or async tasks.
+- `StoreObserver` transition/task/persistence notifications are bounded asynchronous fan-out; lifecycle callbacks are synchronous. `EkamStore.events` is single-consumer, not broadcast.
+- Keep `:ekam-core` independent of Android, Compose, Hilt, tooling, Studio, vendor SDKs, and LLM providers. Platform ports/adapters live in their dedicated modules.
+- Child connections require explicit state/effect mappings and `OWNED` / `BORROWED` ownership.
+- Persistence core contract is platform-neutral; Android SavedStateHandle integration belongs in `:ekam-android`.
+- Do not construct stores inside composables or launch untracked business work from composables.
 
-- Use the canonical `EkamStore<State, Intent, Effect>` DSL: `ekamStore { on<Intent> { ... } }`. For stores without effects, use the effect-free two-generic factory; do not add a command generic.
-- Keep state immutable. Use read-only collections and replace values rather than mutating them.
-- Keep each `on<Intent>` handler synchronous and deterministic. Perform one logical state transition with `reduce { ... }`; do not perform I/O, suspend, launch coroutines, or access clocks/dispatchers inside reducer execution.
-- Use typed `runAsync(key, policy) { ... }` tasks for repository and other suspending work. Send typed result intents back through the store. Choose `Latest`, `Sequential`, `Drop`, or `Concurrent` deliberately and configure retry only when the operation is safe to repeat.
-- Emit one-shot UI behavior with `effect(value)` and collect the bounded effects flow with one lifecycle-aware collector; multiple collectors compete for items.
-- Use `:ekam-platform` ports for platform capabilities. Keep Android, Compose, Hilt, and optional tooling out of `:ekam-core`. Install inspector/time-travel tooling only through the optional `:ekam-tooling` module.
-- Compose screens observe store state and dispatch intents. Do not construct stores inside `@Composable` functions or launch untracked business work from composables.
-- Child stores must define state projection, intent routing, effect mapping, ownership, cancellation, failure isolation, and close behavior explicitly.
-- Add deterministic tests for state transitions, effects, task policies, cancellation, retries, concurrency, persistence, and lifecycle/resource cleanup. Use the existing testing helpers and Compose robots where appropriate.
+## AI/privacy rules
+- Treat model output as proposal data, never as applied code.
+- Redact secrets and sensitive trace fields before constructing provider context.
+- External project-source uploads require explicit source approval; raw and redacted runtime traces both require explicit trace approval.
+- `:ekam-ai-api` provides provider-neutral contracts, bounded context, consent enforcement, safe relative-path artifacts, validation models, and versioned prompts. It does not provide provider SDKs, context crawling, redaction, compiler/test execution, or filesystem writes.
+- Require human review and host-side compilation/tests before applying generated artifacts.
 
 ## Verification
-
-Run focused tests while developing, then use the repository CI matrix for the full candidate validation:
+Run focused module tests first, then relevant CI/consumer checks. Never report compilation or CI success without observing it on the exact candidate SHA.
 
 ```bash
 ./gradlew :ekam-core:test :ekam-flow-model:test :ekam-ai-api:test :ekam-tooling:test :ekam-lint:test
 ./gradlew :ekam-platform:testDebugUnitTest :ekam-hilt:testDebugUnitTest :ekam-android:testDebugUnitTest :ekam-testing:testDebugUnitTest
 ```
-
-Do not report a snippet or API as verified unless it compiled against this branch. Confirm CI on the exact current PR head; an older green run is not evidence for newer commits.
