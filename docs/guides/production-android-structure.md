@@ -184,7 +184,7 @@ Keep navigation and snackbar handling at the UI/navigation boundary. The store e
 
 ## 6. Persistence and process recreation
 
-Use **StateSaver<S>** to select durable fields and define a schema version. On Android, pass **savedStateHandle.persist(stateSaver)** to the store (or use the **EkamViewModel** helper). Keep the saved payload small and stable; Android SavedState is not a replacement for a database. Persist identifiers and user-entered draft state, not large result sets or credentials.
+Use **StateSaver&lt;S&gt;** to select durable fields and define a schema version. On Android, pass **savedStateHandle.persist(stateSaver)** to the store (or use the **EkamViewModel** helper). Keep the saved payload small and stable; Android SavedState is not a replacement for a database. Persist identifiers and user-entered draft state, not large result sets or credentials.
 
 For durable business data, persist through the repository/database. Ekam state persistence restores a UI/feature snapshot; it does not replace source-of-truth storage.
 
