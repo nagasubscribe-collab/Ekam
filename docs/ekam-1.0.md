@@ -52,6 +52,19 @@ Each matching handler runs synchronously on the store's serialized intent actor.
 
 Do not perform I/O, suspend, launch coroutines, or access platform services inside a reducer handler.
 
+## What Ekam abstracts—and what remains application code
+
+Ekam is designed to reduce repeated framework plumbing, not to eliminate feature implementation. It provides reusable mechanisms for:
+
+- Typed reducer/handler registration through the store DSL rather than manually wiring reducer and effect-handler objects.
+- Tracking asynchronous tasks as part of the store lifecycle.
+- Applying keyed cancellation and concurrency policies (`Latest`, `Sequential`, `Drop`, and `Concurrent`).
+- Serializing state transitions through one actor.
+- Managing child-store attachment, ownership, and shutdown.
+- Sharing runtime configuration and observer infrastructure across stores.
+
+Application code still defines immutable state and intent types, implements feature-specific business rules, chooses repository/data boundaries, builds the UI, and wires dependencies. These responsibilities are intentional: Ekam should remove repetitive infrastructure work without hiding the architecture of the application.
+
 ## 3. Dispatch and observe
 
 - `dispatch(intent)` is non-suspending and returns `true` when the intent entered the bounded queue. It returns `false` when the store is closed or the queue is full; overload is also reported as an `IntentDroppedEvent`.
