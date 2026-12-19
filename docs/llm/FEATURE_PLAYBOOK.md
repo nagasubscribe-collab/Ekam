@@ -1,67 +1,39 @@
-# Ekam MVI 1.0 — LLM Feature Playbook
+# Ekam MVI 1.0 — AI Feature Engineering Playbook
 
-Use this blueprint when building a feature against the 1.0 release branch. The public authoring model is one store DSL: state, intent, effect, synchronous on<Intent> handlers, and typed runAsync tasks. Do not create public command, reducer, or effect-handler classes.
+Use when generating/reviewing a feature against current Ekam 1.0 source. This is guidance, not API authority: verify every signature against the checked-out declarations and compile examples in the target module.
 
-## 1. Add a feature module
-~~~kotlin
-plugins { id("ekam.android.feature") }
-android { namespace = "com.example.feature.notes" }
-~~~
-Add the module to settings.gradle.kts and depend on the modules it actually uses.
+## 1. Inspect the project
+Read `AGENTS.md` and the relevant skill; check exact commit, Gradle module graph, accepted ADRs, public declarations, and existing consumer patterns. Keep repositories, network clients, vendor SDKs, credentials, and business transactions in the application layer.
 
-## 2. Define the contract
-~~~kotlin
-data class NotesState(val query: String = "", val notes: List<Note> = emptyList(), val isLoading: Boolean = false) : EkamState
-sealed interface NotesIntent : EkamIntent {
-  data class QueryChanged(val value: String) : NotesIntent
-  data class NotesLoaded(val items: List<Note>) : NotesIntent
-  data class LoadFailed(val message: String) : NotesIntent
-}
-sealed interface NotesEffect : EkamEffect {
-  data class ShowMessage(val value: String) : NotesEffect
-}
-~~~
+## 2. Define immutable contracts
+A feature normally defines immutable `State : EkamState`, typed `Intent : EkamIntent`, and optional `Effect : EkamEffect`. Intents distinguish user actions from async results. Durable information belongs in state; transient navigation/snackbar/permission actions belong in effects. Avoid mutable collections and replayable Boolean flags.
 
-Keep state immutable. Intents represent user actions and asynchronous results. Effects are transient UI actions; durable visual information belongs in state.
+## 3. Implement with canonical DSL
+Use `EkamStore<S, I, E>` / `StateStore<S, I, E>` and `ekamStore { on<Intent> { ... } }`. Do not use superseded public command generic, `EkamCommand`, `Reducer`, or `EffectHandler` APIs.
 
-## 3. Implement the store with the canonical DSL
-~~~kotlin
-fun createNotesStore(scope: CoroutineScope, repository: NotesRepository, runtime: EkamRuntime): EkamStore<NotesState, NotesIntent, NotesEffect> =
-  ekamStore(name = "NotesStore", initialState = NotesState(), scope = scope, runtime = runtime) {
-    on<NotesIntent.QueryChanged> { intent ->
-      reduce { copy(query = intent.value, isLoading = true) }
-      runAsync(key = "notes-search", policy = ConcurrencyPolicy.Latest) {
-        send(NotesIntent.NotesLoaded(repository.search(intent.value)))
-      }
-    }
-    on<NotesIntent.NotesLoaded> { result -> reduce { copy(notes = result.items, isLoading = false) } }
-    on<NotesIntent.LoadFailed> { failure ->
-      reduce { copy(isLoading = false) }
-      effect(NotesEffect.ShowMessage(failure.message))
-    }
-  }
-~~~
+- Handlers are synchronous/pure; compose updates into one logical `reduce { ... }` transition.
+- Use `effect(value)` for transient actions.
+- Put suspension in tracked `runAsync(key, policy, retryPolicy, onFailure) { ... }`.
+- Return typed result intents through `send(resultIntent)`.
+- Choose stable key and explicit `Latest`, `Sequential`, `Drop`, or `Concurrent` policy by business semantics.
+- Retry only safe operations and use a narrow predicate.
+- Handle task failures explicitly where user-visible recovery is needed.
 
-Rules:
-- An on<Intent> handler is synchronous.
-- Use reduce { ... } to compose state changes in one transition.
-- Use effect(value) for one-shot UI behavior.
-- Use runAsync(key, policy) { ... } for I/O and suspension.
-- Return typed result intents with send(...).
-- Add a narrow retry policy only for operations that are safe to repeat.
+Verify overload, inference, and imports from current source; do not copy sample signatures blindly.
 
-## 4. Collect state and effects
+## 4. Store semantics
+- `dispatch(intent)` is non-suspending and reports bounded queue acceptance, not processing.
+- `send(intent)` waits for synchronous transition commit/failure.
+- Neither waits for effects or async tasks.
+- `EkamStore.events` is bounded single-consumer; multiple collectors compete.
+- `StoreObserver` provides ordered bounded asynchronous diagnostic fan-out; lifecycle callbacks are synchronous. Diagnostics are not durable business events.
+- Tooling protocol envelopes differ from runtime event objects.
 
-Collect store.state with lifecycle-aware Compose APIs. Install one lifecycle-aware collector for store.effects: the effect flow is bounded and single-consumer, so multiple collectors compete rather than receiving copies.
+## 5. Compose and lifecycle
+Collect state using lifecycle-aware APIs from `:ekam-android`. Use one lifecycle-aware effects collector. Do not launch untracked business work from composables. Use `source(...)`, `persist(port)`, `child(...)`, and `onStart { ... }` only as supported by source/ADR; check exact order and lifecycle contract.
 
-Do not launch untracked business work from a composable. Dispatch an intent and let the store own the task lifecycle.
+## 6. Testing
+Use `:ekam-testing` and deterministic coroutine test dispatchers/clock. Cover state/effects, task success/failure/cancellation, concurrency/retry, stale-result protection, bounded queues, source lifecycle, child ownership/close races, and persistence restore/write behavior as relevant. The repository has executable cookbook tests in `:ekam-testing` and a docs-snippet verification module; inspect current task names. Run focused tests, then relevant consumer/app/Studio/architecture checks.
 
-## 5. Test the feature
-
-Use deterministic test dispatchers and the coroutine test scheduler. Cover state transitions, emitted effects, task policies, cancellation, retry eligibility, failures, and queue behavior. Add a Compose robot test for important user journeys when the feature has meaningful UI behavior.
-
-Run the focused module test, then the relevant Showcase and standalone consumer builds. Record the exact commit and CI run; do not call a snippet compile-verified until it has been compiled.
-
-## Store lifecycle and composition
-
-Keep feature behavior in the same progressive DSL. Register external intent streams with `source(eventSource)`, platform-neutral state persistence with `persist(port)`, child-store ownership and mappings with `child(...)`, and synchronous initialization with `onStart { ... }`. Use `StateStore<S, I, E>` when a function or repository should depend on the store contract without naming the concrete implementation. Do not create a second lightweight store API for simple screens.
+## 7. AI privacy and generated changes
+Select minimum task-relevant context. Redact credentials, tokens, personal data, and sensitive trace fields before request construction. Obtain explicit consent for external project-source or runtime-trace upload; redacted traces still require trace consent. Treat artifacts as proposals and require review plus host compiler/test validation before applying. Never claim validation unless compilation and tests were both attempted with no errors.
