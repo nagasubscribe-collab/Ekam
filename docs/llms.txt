@@ -1,6 +1,6 @@
 # Ekam MVI 1.0 — LLM context index
 
- > **Status:** The redesigned Ekam 1.0 implementation is merged into `main` through PR #58. Stable 1.0.0 has not been published. Previously published 1.0.0 prototype packages are superseded; use the source on `main` and this index for the current API. The source at the checked-out branch revision.
+> **Status:** The redesigned Ekam 1.0 implementation is merged into `main` through PR #58. Stable 1.0.0 has not been published. Previously published 1.0.0 prototype packages are superseded; use the source on `main` and this index for the current API. Use the source at the checked-out `main` revision for current API signatures.
 
 ## Canonical 1.0 references
 - [Ekam 1.0 Getting Started](https://nagasubscribe-collab.github.io/Ekam/ekam-1.0.md) — canonical public API and end-to-end store example.
