@@ -1,6 +1,6 @@
 # Ekam MVI 1.0 — LLM context index
 
-> **Status:** The redesigned Ekam 1.0 implementation is merged into `main`. Stable 1.0.0 has not been published. Previously published 1.0.0 prototype packages are superseded; use the source on `main` and this index for the current API. Use the source at the checked-out `main` revision for current API signatures.
+> **Status:** Ekam MVI 1.0 is implemented on `main`; stable package publication remains a separate release decision. Previously published 1.0.0 prototype packages are superseded. Reviewed AI guidance baseline: `2bbd33cfa07ca3eca2a6fa5b9171d2c71dfc6fb2` (prompt catalog revision 2). Always verify APIs against the exact checked-out source.
 
 ## Canonical 1.0 references
 - [Ekam 1.0 Getting Started](https://nagasubscribe-collab.github.io/Ekam/ekam-1.0.md) — canonical public API and end-to-end store example.
@@ -33,5 +33,5 @@
 - ekam-android/src/main/kotlin/com/ekam/mvi/android/EkamAndroidHost.kt
 - ekam-hilt/src/main/kotlin/com/ekam/mvi/hilt/
 
-## Version boundary
-The public 1.0 store is EkamStore<S, I, E>, created with ekamStore { on<Intent> { ... } }. There is no public command generic or consumer-facing Reducer/EffectHandler authoring model. Do not copy signatures from the published 1.0 artifacts into 1.0 code.
+## AI/privacy and version boundary
+The public store is `EkamStore<S, I, E>`, created with `ekamStore { on<Intent> { ... } }`. Do not generate the superseded public command generic, `EkamCommand`, `Reducer`, or `EffectHandler` API. The standalone `:ekam-ai-api` provides provider-neutral contracts, bounded context, explicit external source/trace consent, safe proposal artifacts, validation models, and version-gated prompts. It does not provide provider SDKs, context crawling, secret redaction, compiler/test execution, or file writes. Redact secrets before request construction; raw and redacted traces both require explicit external trace consent. Treat model output as a proposal and validate with the host compiler/tests.
