@@ -1,70 +1,107 @@
 # Ekam 1.0 architecture overview
 
-Ekam separates the deterministic state engine from platform integration and optional developer tooling. The intended dependency direction keeps the core usable without Android, a dependency-injection framework, vendor SDKs, or the desktop inspector.
+Ekam separates the serialized state runtime from Android integration, dependency injection, test utilities, and optional developer tooling. The module graph is intentionally layered: the core has no Android, Compose, Hilt, desktop, or tooling dependency.
 
 ## Module responsibilities
 
-| Module / area | Responsibility | When an application needs it |
+| Module | Actual role | Dependency notes |
 |---|---|---|
-| `:ekam-core` | Store contract and DSL, serialized transitions, task policies, runtime configuration, persistence port, observers, child composition | Every Ekam store |
-| `:ekam-platform` | Platform service ports, platform defaults, and conversion to core runtime configuration | Apps using the platform service abstractions |
-| `:ekam-android` | Android lifecycle/Compose integration and Android persistence adapters | Android applications |
-| `:ekam-hilt` | Optional Hilt bindings and multibindings | Hilt-based applications |
-| `:ekam-testing` | Test fixtures, dispatchers, and deterministic store-test support | Tests |
-| `:ekam-tooling` | Opt-in inspector observer, strict-mode validation, tooling protocol, and time-travel projection | Debug/developer inspection |
-| `:ekam-flow-model` | Flow graph model and evidence types used by developer tooling | Tooling consumers |
-| `:ekam-ai-api` | AI prompt catalog and structured coding-agent artifacts | AI-assisted development integrations |
-| Studio | Desktop client for the opt-in tooling connection | Developers who want a desktop inspector |
+| `:ekam-core` | Kotlin/JVM store contract and DSL, serialized transitions, task policies, event sources, observers, child composition, platform-neutral persistence | Foundation module; depends on Kotlin coroutines only. |
+| `:ekam-platform` | Android-backed platform service contracts/default adapters, runtime conversion helpers | Android library; exposes `:ekam-core`. Not a pure Kotlin module. |
+| `:ekam-android` | ViewModel/lifecycle/Compose helpers, SavedStateHandle persistence bridge, navigation adapter | Android library; exposes core and platform. Publishes the custom Lint artifact. |
+| `:ekam-hilt` | Hilt bindings and multibindings for platform/runtime observers/interceptors | Optional Android library; depends on platform. |
+| `:ekam-testing` | Test harness, virtual clock/dispatchers, platform fakes, Compose test helpers | Test support module; exposes core, platform, and Android test APIs. |
+| `:ekam-tooling` | Opt-in inspector observer/registry, protocol, strict-mode validation, time-travel projection | Kotlin/JVM module; depends on core. |
+| `:ekam-flow-model` | Flow/graph model used by developer tooling | Depends on core and tooling; it is not a dependency of core. |
+| `:studio:desktop` | Standalone Compose Desktop inspector | Depends on tooling; not pulled into ordinary Android consumers. |
+| `:ekam-ai-api` | Provider-neutral AI-facing API/contracts | Standalone Kotlin/JVM module; no dependency on the store runtime. |
+| `:ekam-lint` | Custom Android Lint detector | Packaged into the Android AAR through `lintPublish`; not an application runtime dependency. |
+| `:ekam-bom`, `:ekam-catalog` | Dependency alignment and version-catalog publication metadata | Distribution metadata, not runtime layers. |
 
-The repository also contains showcase and sample applications. They demonstrate consumer composition; they are not required runtime dependencies.
+The application repository also contains feature modules, the Showcase app, and the standalone Todo consumer sample. These are consumers and examples, not dependencies required by Ekam core.
 
-## Conceptual dependency map
+## Actual module dependency boundaries
 
-```mermaid
+The diagram below reflects the project dependencies declared in the Gradle module build files. Solid arrows mean a project dependency; dotted arrows indicate test-only or packaging/host relationships.
+
+~~~mermaid
 flowchart TB
-  App[Application / feature stores]
-  Core[ekam-core]
-  Platform[ekam-platform]
-  Android[ekam-android]
-  Hilt[ekam-hilt]
-  Testing[ekam-testing]
-  Tooling[ekam-tooling]
-  Flow[ekam-flow-model]
-  Studio[Ekam Studio]
-  AI[ekam-ai-api]
+  subgraph Consumers["Application and feature consumers"]
+    App["app / Showcase"]
+    Features["feature modules"]
+    Todo["Standalone Todo sample"]
+  end
 
-  App --> Core
-  App --> Platform
+  subgraph AndroidLayer["Android integration"]
+    Android[":ekam-android"]
+    Platform[":ekam-platform"]
+    Hilt[":ekam-hilt"]
+    Testing[":ekam-testing"]
+    Lint[":ekam-lint"]
+  end
+
+  subgraph KotlinLayer["Kotlin/JVM runtime"]
+    Core[":ekam-core"]
+    Tooling[":ekam-tooling"]
+    Flow[":ekam-flow-model"]
+    AI[":ekam-ai-api"]
+  end
+
+  Studio[":studio:desktop"]
+  Metadata[":ekam-bom / :ekam-catalog"]
+
+  App --> Features
   App --> Android
-  App -. optional .-> Hilt
-  App -. tests .-> Testing
+  App --> Platform
+  App -. opt-in .-> Tooling
+  Features --> Android
+  Features --> Core
+  Todo --> Android
+  Todo --> Core
   Platform --> Core
+  Android --> Platform
   Android --> Core
   Hilt --> Platform
-  Hilt --> Core
+  Testing -. test support .-> Android
+  Testing -. test support .-> Platform
+  Testing -. test support .-> Core
   Tooling --> Core
-  Tooling --> Flow
-  Studio -. tooling protocol .-> Tooling
-  AI -. optional developer integration .-> App
-```
+  Flow --> Tooling
+  Flow --> Core
+  Studio --> Tooling
+  Android -. lintPublish .-> Lint
+  App -. dependency alignment .-> Metadata
+  AI -. standalone API .- Core
+~~~
 
-This is a conceptual view of responsibilities, not a substitute for Gradle's actual compile/runtime dependency graph. Use the module build files and CI architecture-boundary checks as the authority for exact edges. In particular, `:ekam-core` must not depend on Android, Hilt, Studio, or `:ekam-tooling`; tooling is attached through core observer extension points.
+**Important:** `:ekam-core` does not depend on `:ekam-platform`, `:ekam-android`, `:ekam-hilt`, `:ekam-testing`, `:ekam-tooling`, Studio, or vendor SDKs. Tooling is installed through the core observer extension point; this preserves the optional boundary. The diagram intentionally shows the direction from an integration to the lower-level contract it consumes.
+
+Gradle files and the CI architecture-boundary checks are the authority if this diagram and a future source change ever disagree.
 
 ## Runtime path
 
 1. A UI or feature dispatches a typed intent to its store.
-2. The core actor accepts the intent and runs one synchronous handler.
-3. The handler commits an immutable state transition and may enqueue an effect or declare asynchronous work.
-4. Tasks execute outside the transition path and return through typed intents.
-5. Observers receive diagnostics through the bounded asynchronous observer channel.
-6. Optional tooling observes transitions and projects bounded inspection data without rewinding or mutating live store state.
+2. The core accepts it into a bounded intent queue. The serialized actor executes one matching handler at a time.
+3. The handler commits immutable state through `reduce { ... }`, may enqueue a one-shot effect, and may schedule tracked work with `runAsync`.
+4. A task executes suspendable work outside the transition handler and returns through a typed intent using `send(...)`.
+5. The actor processes the result as another serialized transition.
+6. State collectors observe the latest state. One lifecycle-aware collector handles the single-consumer effects stream.
+7. Optional observers receive ordered notifications through a bounded background queue. Optional tooling projects approved diagnostics/snapshots for developer inspection.
 
-## Design boundaries
+## Correctness and ownership boundaries
 
-- **Core owns correctness:** serialization, state transitions, task lifecycle, queue semantics, and child ownership.
-- **The host owns integrations:** vendor SDK adapters are implemented and configured by the application; a port interface does not imply Ekam ships a vendor adapter.
-- **Android stays optional:** Android lifecycle and SavedState types belong in Android adapters, not core.
-- **Tooling stays opt-in:** ordinary stores do not require a desktop client or inspector runtime.
-- **Tests exercise contracts:** use deterministic dispatchers and test fixtures; do not rely on wall-clock sleeps for concurrency assertions.
+- **Core owns runtime correctness:** serialization, state transitions, task tracking, cancellation, bounded queue semantics, child ownership, and persistence contracts.
+- **The application owns data access:** repositories, remote/local data sources, vendor SDK adapters, credentials, and business transactions.
+- **Android integration owns platform lifecycle:** ViewModel, Compose collection, SavedStateHandle, and Android navigation adapters stay outside core.
+- **DI is optional:** Hilt is an integration module; manual construction and other DI containers are valid.
+- **Testing is a consumer:** test fixtures depend on the public modules they exercise; production core does not depend on test support.
+- **Tooling is opt-in:** standard application runtime does not require Studio or the tooling protocol.
+- **Time travel is observational:** scrubbing changes the inspector's historical projection, never the live store state or side effects.
 
-Continue with [Core Concepts](../core-concepts.md), [Getting Started](../ekam-1.0.md), and [the testing tutorial](../tutorials/04-testing-pyramid.md).
+## Learn next
+
+- [Ekam 1.0 Getting Started](../ekam-1.0.md)
+- [Production Android application structure](../guides/production-android-structure.md)
+- [Lifecycle and concurrency](lifecycle-and-concurrency.md)
+- [Testing cookbook](../testing/cookbook.md)
+- [Troubleshooting](../troubleshooting.md)
