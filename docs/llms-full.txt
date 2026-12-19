@@ -1,6 +1,6 @@
 # Ekam MVI 1.0 — Complete LLM Context Pack
 
-> **Version boundary:** This context pack describes the redesigned Ekam 1.0 implementation merged into `main` through PR #58. Stable 1.0.0 publication has not yet occurred. Previously published 1.0.0 prototype artifacts are superseded and must not be used as evidence for the current API. Compiled declarations at the checked-out commit are authoritative.
+> **Version boundary:** This context pack describes the redesigned Ekam 1.0 implementation merged into `main`. Stable 1.0.0 publication has not yet occurred. Previously published 1.0.0 prototype artifacts are superseded and must not be used as evidence for the current API. Compiled declarations at the checked-out commit are authoritative.
 
 ## 1. Architecture at a glance
 
