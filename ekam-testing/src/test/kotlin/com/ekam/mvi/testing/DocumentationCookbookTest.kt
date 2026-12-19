@@ -7,6 +7,7 @@ import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.ConcurrencyPolicy
 import com.ekam.mvi.core.ekamStore
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -60,7 +61,7 @@ class DocumentationCookbookTest {
     val store = ekamStore<CounterState, CounterIntent>(
       name = "docs-counter-refresh-test",
       initialState = CounterState(),
-      scope = backgroundScope,
+      scope = this,
       runtime = EkamRuntime(
         dispatchers = TestEkamDispatchers(StandardTestDispatcher(testScheduler)),
         clock = TestClock(),
