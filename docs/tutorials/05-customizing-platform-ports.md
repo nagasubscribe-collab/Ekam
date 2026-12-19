@@ -1,6 +1,6 @@
-# Tutorial 5: Customizing & Swapping All 15 Platform Ports
+# Tutorial 5: Platform Ports and Host-Owned Adapters
 
-One of Ekam MVI's biggest superpowers is **Hexagonal Platform Independence** ([ADR-007](../adr/ADR-007.md)). Every feature module depends **only** on thin interfaces in `:ekam-platform` — never directly on Firebase, LaunchDarkly, Statsig, Sentry, Retrofit, or Play Core.
+Ekam uses **hexagonal platform boundaries** ([ADR-007](../adr/ADR-007.md)). The `:ekam-platform` module defines service ports and default implementations. Your application can implement those ports with vendor SDKs without coupling Ekam's core store runtime to those SDKs.
 
 To swap a vendor implementation across your app, implement the relevant Ekam port interface in the host application and provide that adapter through `EkamPlatform.build(context) { ... }`.
 
@@ -20,7 +20,7 @@ val platform = EkamPlatform.build(applicationContext) {
 }
 ```
 
-Below are the built-in defaults and setup prerequisites, followed by adapter-design recipes for customizing each category of platform port, plus custom `StoreObserver`s and `EkamNetworkInterceptor`s. These recipes describe integration patterns; they are not evidence that vendor-specific Ekam artifacts are published.
+Below are the built-in defaults and setup prerequisites, followed by adapter-design recipes for selected platform ports, plus custom `StoreObserver`s and `EkamNetworkInterceptor`s. These recipes describe host-application integration patterns; they are not vendor adapters shipped by Ekam.
 
 ---
 
