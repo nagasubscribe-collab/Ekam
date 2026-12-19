@@ -217,6 +217,29 @@ jobs:
           gradle --no-daemon --stacktrace -p samples/todo-app \
             :app:testDebugUnitTest :app:assembleDebug
 
+  weather-sample:
+    name: Standalone Weather sample
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          accept-android-sdk-licenses: true
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947
+        with:
+          gradle-version: '9.3.1'
+      - name: Test Weather sample and build APK
+        run: |
+          gradle --no-daemon --stacktrace -p samples/weather-app \
+            :app:testDebugUnitTest :app:assembleDebug
+
   architecture:
     name: Architecture boundaries
     runs-on: ubuntu-latest
@@ -323,7 +346,7 @@ jobs:
   ci-summary:
     name: CI summary (required)
     if: always()
-    needs: [core, platform, showcase, sample, architecture, performance, dependency-integrity]
+    needs: [core, platform, showcase, sample, weather-sample, architecture, performance, dependency-integrity]
     runs-on: ubuntu-latest
     steps:
       - name: Require all required validation jobs
@@ -332,12 +355,13 @@ jobs:
           PLATFORM: ${{ needs.platform.result }}
           SHOWCASE: ${{ needs.showcase.result }}
           SAMPLE: ${{ needs.sample.result }}
+          WEATHER_SAMPLE: ${{ needs.weather-sample.result }}
           ARCHITECTURE: ${{ needs.architecture.result }}
           PERFORMANCE: ${{ needs.performance.result }}
           DEPENDENCY_INTEGRITY: ${{ needs.dependency-integrity.result }}
         run: |
-          printf 'core=%s platform=%s showcase=%s sample=%s architecture=%s performance=%s dependency-integrity=%s\n' "$CORE" "$PLATFORM" "$SHOWCASE" "$SAMPLE" "$ARCHITECTURE" "$PERFORMANCE" "$DEPENDENCY_INTEGRITY"
-          for result in "$CORE" "$PLATFORM" "$SHOWCASE" "$SAMPLE" "$ARCHITECTURE" "$PERFORMANCE" "$DEPENDENCY_INTEGRITY"; do
+          printf 'core=%s platform=%s showcase=%s sample=%s weather-sample=%s architecture=%s performance=%s dependency-integrity=%s\n' "$CORE" "$PLATFORM" "$SHOWCASE" "$SAMPLE" "$WEATHER_SAMPLE" "$ARCHITECTURE" "$PERFORMANCE" "$DEPENDENCY_INTEGRITY"
+          for result in "$CORE" "$PLATFORM" "$SHOWCASE" "$SAMPLE" "$WEATHER_SAMPLE" "$ARCHITECTURE" "$PERFORMANCE" "$DEPENDENCY_INTEGRITY"; do
             if [ "$result" != success ]; then
               echo "::error::A required validation job did not succeed."
               exit 1
