@@ -1,23 +1,24 @@
 # Ekam MVI Documentation
 
-> **Current documentation:** Start with the [Ekam 1.0 guide](ekam-1.0.md), [1.0 tutorials](tutorials/01-first-feature.md), and [production acceptance matrix](architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md). The legacy Getting Started page redirects here to the canonical 1.0 guide; the FAQ covers the current 1.0 architecture and release status.
+> **Current documentation:** Start with the [Ekam 1.0 guide](ekam-1.0.md), [1.0 tutorials](tutorials/01-first-feature.md), and [production acceptance matrix](architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md). The older Getting Started URL is retained as a landing page that points readers to the canonical 1.0 guide; the FAQ covers the current 1.0 architecture and release status.
 
 This documentation site contains both the historical prototype documentation and the redesigned **Ekam MVI 1.0** implementation, now available on `main`. The stable 1.0.0 release has not yet been published; old package instructions are historical and refer to superseded prototype artifacts.
 
 ## Recommended Learning Path
 
-1. [Public API Reference](api-reference.md) — canonical public contracts and ABI snapshots.
-2. [Core Concepts](core-concepts.md) — Understand Store, State, Intent, Task, Effect, and MVI vs MVVM.
-3. [Ekam 1.0 Getting Started](ekam-1.0.md) — Build a canonical three-generic store with the progressive DSL.
+1. [Core Concepts](core-concepts.md) — understand Store, State, Intent, Task, Effect, and the MVI mental model.
+2. [Ekam 1.0 Getting Started](ekam-1.0.md) — build a canonical store with the progressive DSL.
+3. [Tutorial 1: Build Your First Feature](tutorials/01-first-feature.md) — implement a complete feature.
 4. [Ekam 1.0 release notes (unreleased)](releases/1.0.0.md) — Review the 1.0 API changes and clean-break policy.
-5. [Tutorial 1: Build Your First Feature](tutorials/01-first-feature.md).
+5. [Public API Reference](api-reference.md) — use as a lookup index for public contracts and ABI snapshots.
 6. [Tutorial 2: Flows, Concurrency & Child Stores](tutorials/02-concurrency-and-flows.md).
 7. [Tutorial 3: Process Death & Time-Travel](tutorials/03-process-death-and-debugging.md).
 8. [Tutorial 4: Testing Pyramid](tutorials/04-testing-pyramid.md).
 9. [Tutorial 5: Customizing Platform Ports](tutorials/05-customizing-platform-ports.md).
 10. [Tutorial 6: Gradle Plugins, BOM & Catalog](tutorials/06-gradle-bom-and-publishing.md).
 11. [Tutorial 7: Dependency Injection](tutorials/07-dependency-injection.md).
-12. [AI Coding Tools Guide](ai-tools/AI_CODING_TOOLS_GUIDE.md).
+12. [Troubleshooting](troubleshooting.md) — diagnose common lifecycle, concurrency, and collection mistakes.
+13. [AI Coding Tools Guide](ai-tools/AI_CODING_TOOLS_GUIDE.md).
 
 ## Historical prototype documentation
 
@@ -36,6 +37,11 @@ The repository includes an opt-in runtime-to-desktop tooling path. The standalon
 - [Read-only snapshot time travel](tooling/READ_ONLY_TIME_TRAVEL.md)
 
 Start the desktop client with `./gradlew :studio:desktop:run`. The host must explicitly start the loopback server and attach an observer; Studio does not automatically instrument applications. The standard core/platform/testing modules are guarded in CI against accidental dependencies on inspector runtime or desktop UI.
+
+## Architecture and troubleshooting
+
+- [Architecture overview](architecture/overview.md) — module responsibilities and dependency direction.
+- [Troubleshooting](troubleshooting.md) — practical diagnostics for common integration failures.
 
 ## GitHub Pages
 
