@@ -2,7 +2,7 @@
 
 Ekam 1.0 uses one progressive authoring model. The superseded prototype `EkamCommand`, `Reducer`, `EffectHandler`, and four-parameter store APIs are not shipped; there are no compatibility shims or migration path. A store owns immutable state, accepts typed intents, emits one-shot effects, and schedules asynchronous work through internal task descriptors. The public store has three type parameters: state, intent, and effect. There is no public command generic.
 
-> This guide describes the 1.0 branch API. The new 1.0.0 release candidate is undergoing final validation; consult the [1.0 acceptance matrix](architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md) and [1.0 release notes](releases/1.0.0.md) before treating a branch build as a stable release.
+ > **Implementation status:** This API is merged into `main` through [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58). **Release status:** Stable 1.0.0 has not been published. Previously published 1.0.0 prototype packages are superseded and do not contain this API. Build from `main` while release validation and explicit publication approval remain pending. See the [production acceptance matrix](architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md) and [unreleased release notes](releases/1.0.0.md).
 
 ## 1. Define state, intents, and effects
 
@@ -141,4 +141,4 @@ The superseded prototype's reducer, command, and effect-handler implementation t
 
 ## Release status
 
-This guide is versioned for the Ekam 1.0 public API. Stable release requires the [production acceptance matrix](architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md), complete migration of feature samples, and a green CI matrix on the exact release candidate commit.
+This guide is versioned for the Ekam 1.0 public API. The implementation and sample migration are merged. Stable release still requires completion of the remaining gates in the [production acceptance matrix](architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md), validation of the exact release candidate, and explicit project-owner approval.
