@@ -2,6 +2,7 @@ package com.example.ekamweather.presentation
 
 import com.ekam.mvi.core.EkamError
 import com.ekam.mvi.core.EkamErrorException
+import com.ekam.mvi.platform.EkamWorkState
 import com.ekam.mvi.testing.TestEkamDispatchers
 import com.ekam.mvi.testing.test
 import com.example.ekamweather.domain.DailyForecast
@@ -14,11 +15,14 @@ import com.example.ekamweather.domain.formatTemperature
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,7 +48,7 @@ class WeatherStoreTest {
   )
 
   @Test
-  fun `load search select city and toggle unit update state cleanly`() = runTest {
+  fun `load search select city and toggle unit update state and persist to keyValueStore`() = runTest {
     val repository = object : WeatherRepository {
       override suspend fun searchCities(query: String): List<WeatherCity> =
         if (query.equals("sea", ignoreCase = true)) listOf(seattle) else emptyList()
@@ -53,10 +57,11 @@ class WeatherStoreTest {
         sampleReport(city = city, tempC = if (city.name == "Seattle") 9.0 else 16.0)
     }
     val dispatcher = StandardTestDispatcher(testScheduler)
+    val ports = testWeatherPorts(TestEkamDispatchers(dispatcher))
     val store = createWeatherStore(
       parentScope = this,
       repository = repository,
-      dispatchers = TestEkamDispatchers(dispatcher),
+      ports = ports,
       searchDebounceMs = 0L,
     )
 
@@ -75,14 +80,89 @@ class WeatherStoreTest {
         it.selectedCity == seattle &&
           it.searchQuery.isEmpty() &&
           it.searchResults.isEmpty() &&
-          it.report?.temperatureC == 9.0
+          it.report?.temperatureC == 9.0 &&
+          it.reviewStatusLabel != null
       }
 
       send(WeatherIntent.ToggleUnit)
+      advanceUntilIdle()
       assertState { it.unit == TemperatureUnit.Fahrenheit }
       assertEquals("48°F", formatTemperature(9.0, TemperatureUnit.Fahrenheit))
+      assertEquals("Fahrenheit", ports.keyValueStore.getString("weather_temperature_unit"))
+      assertTrue(ports.analytics.recentEvents.value.any { it.name == "weather_city_selected" })
+      assertTrue(ports.analytics.recentEvents.value.any { it.name == "weather_unit_toggled" })
       assertNoEffects()
     }
+  }
+
+  @Test
+  fun `platform ports drive on-device AI tip, background sync, navigation, and connectivity auto-refresh`() = runTest {
+    var fetchCount = 0
+    val repository = object : WeatherRepository {
+      override suspend fun searchCities(query: String): List<WeatherCity> = emptyList()
+
+      override suspend fun fetchWeather(city: WeatherCity): WeatherReport {
+        fetchCount++
+        return sampleReport(city, tempC = 19.0)
+      }
+    }
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val ports = testWeatherPorts(TestEkamDispatchers(dispatcher))
+    val store = createWeatherStore(
+      parentScope = this,
+      repository = repository,
+      ports = ports,
+      autoCheckUpdates = true,
+    )
+    // Attach a collector so WhileSubscribed EventSources (connectivity, flags, experiments, session) activate.
+    val stateCollector = backgroundScope.launch(dispatcher) { store.state.collect() }
+
+    store.test(this) {
+      send(WeatherIntent.LoadCurrent)
+      advanceUntilIdle()
+      assertEquals(1, fetchCount)
+      assertNotNull(currentState.updateAvailableVersion)
+
+      // Port 15: On-Device AI
+      send(WeatherIntent.GenerateAiTip)
+      advanceUntilIdle()
+      assertState { !it.isGeneratingAiTip && !it.aiTip.isNullOrBlank() && !it.aiTipEngine.isNullOrBlank() }
+
+      // Port 14: WorkManager background sync
+      send(WeatherIntent.ToggleBackgroundSync)
+      advanceUntilIdle()
+      assertState { it.backgroundSyncEnabled }
+      assertEquals(EkamWorkState.Enqueued, ports.workScheduler.jobs.value.single().state)
+
+      // Port 10: Connectivity EventSource offline -> online triggers auto-refresh
+      send(WeatherIntent.ToggleSimulatedOffline)
+      advanceUntilIdle()
+      assertState { it.isOffline }
+      send(WeatherIntent.ToggleSimulatedOffline)
+      advanceUntilIdle()
+      assertState { !it.isOffline }
+      assertEquals(2, fetchCount)
+
+      // Port 8 & 9 & 5: Feature flag, Experiment override, Session sign-in
+      val initialVariant = currentState.heroVariant
+      send(WeatherIntent.SetFeatureFlag(WeatherFlags.FiveDayForecast.key, false))
+      send(WeatherIntent.CycleHeroVariant)
+      send(WeatherIntent.ToggleSession)
+      advanceUntilIdle()
+      assertState {
+        !it.fiveDayForecastEnabled &&
+          it.heroVariant != initialVariant &&
+          it.sessionDisplayName == "Maya Lin"
+      }
+
+      // Port 11: Navigation effect
+      send(WeatherIntent.OpenDayDetail("2026-12-18"))
+      assertEffects(
+        WeatherEffect.ShowMessage("Background sync scheduled for San Francisco"),
+        WeatherEffect.NavigateToDay("2026-12-18"),
+      )
+    }
+    stateCollector.cancel()
   }
 
   @Test
@@ -100,7 +180,7 @@ class WeatherStoreTest {
     val store = createWeatherStore(
       parentScope = this,
       repository = repository,
-      dispatchers = TestEkamDispatchers(dispatcher),
+      ports = testWeatherPorts(TestEkamDispatchers(dispatcher)),
       searchDebounceMs = 0L,
     )
 
@@ -141,7 +221,7 @@ class WeatherStoreTest {
     val store = createWeatherStore(
       parentScope = this,
       repository = repository,
-      dispatchers = TestEkamDispatchers(dispatcher),
+      ports = testWeatherPorts(TestEkamDispatchers(dispatcher)),
     )
 
     store.test(this) {
@@ -154,7 +234,7 @@ class WeatherStoreTest {
   }
 
   @Test
-  fun `non-recoverable failure surfaces error state and snackbar effect then refresh recovers`() = runTest {
+  fun `non-recoverable failure records crash report and refresh recovers`() = runTest {
     var shouldFail = true
     val repository = object : WeatherRepository {
       override suspend fun searchCities(query: String): List<WeatherCity> = emptyList()
@@ -169,16 +249,18 @@ class WeatherStoreTest {
       }
     }
     val dispatcher = StandardTestDispatcher(testScheduler)
+    val ports = testWeatherPorts(TestEkamDispatchers(dispatcher))
     val store = createWeatherStore(
       parentScope = this,
       repository = repository,
-      dispatchers = TestEkamDispatchers(dispatcher),
+      ports = ports,
     )
 
     store.test(this) {
       send(WeatherIntent.LoadCurrent)
       advanceUntilIdle()
       assertState { !it.isLoading && it.errorMessage == "Invalid coordinates" }
+      assertTrue(ports.crashReporter.recentCrashes.value.isNotEmpty())
       assertEffects(WeatherEffect.ShowMessage("Invalid coordinates"))
 
       shouldFail = false
@@ -211,7 +293,7 @@ class WeatherStoreTest {
     val store = createWeatherStore(
       parentScope = this,
       repository = repository,
-      dispatchers = TestEkamDispatchers(dispatcher),
+      ports = testWeatherPorts(TestEkamDispatchers(dispatcher)),
     )
 
     store.test(this) {
@@ -246,7 +328,7 @@ class WeatherStoreTest {
     val store = createWeatherStore(
       parentScope = this,
       repository = repository,
-      dispatchers = TestEkamDispatchers(dispatcher),
+      ports = testWeatherPorts(TestEkamDispatchers(dispatcher)),
     )
 
     store.test(this) {

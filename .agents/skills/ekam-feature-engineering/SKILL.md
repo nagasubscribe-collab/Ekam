@@ -43,11 +43,12 @@ These are architecture constraints, not permission to guess missing signatures. 
 
 1. Write or update the smallest executable test that proves the intended API and behavior.
 2. Test compile-time properties: generic inference, overload/JVM erasure, visibility, and DSL receiver ergonomics.
-3. Test runtime behavior using `:ekam-testing` Layer 1 utilities (`store.test(this)` / `StoreTestScope`, `TestEkamDispatchers`, `TestClock`): cover ordering, atomicity, cancellation, exceptions, retry bounds, lifecycle, ownership, observer isolation, persistence round-trips, and data/repository boundaries against fake ports (e.g., `EkamHttpClient`).
-4. For features with Compose UI, add Layer 2 Robolectric BDD robot tests using `:ekam-testing`'s `EkamComposeRobot` (`given` / `whenUser` / `thenVerify`) and semantic `Modifier.testTag(...)` selectors (see `samples/weather-app/.../WeatherScreenRobotTest.kt` and `app/.../RoastOpsRobotTest.kt`).
-5. Add a realistic consumer example; avoid tests that merely assert a mock call occurred.
-6. Run the narrow module test, then the full relevant Gradle/Android/sample checks.
-7. Inspect actual CI status and logs. Never report a build as green based on a submitted workflow or an older SHA.
+3. Wire `:ekam-platform` ports through `EkamPlatform.build(context)` + `platform.toEkamRuntime()`, and wrap ports in a pure-Kotlin holder (e.g., `WeatherPlatformPorts` in `samples/weather-app`) so stores and Layer 1 tests never require an Android `Context`. When a `ViewModel` composes `child(...)` stores (such as `createAppUpdateChildStore`), own the store in a `ViewModel` via `createFeatureStore(parentScope = viewModelScope, persistence = savedStateHandle.persist(...))` and call `store.close()` in `onCleared()` instead of referencing `viewModelScope` inside `EkamViewModel`'s `super(...)` lambda.
+4. Test runtime behavior using `:ekam-testing` Layer 1 utilities (`store.test(this)` / `StoreTestScope`, `TestEkamDispatchers`, `TestClock`): cover ordering, atomicity, cancellation, exceptions, retry bounds, lifecycle, ownership, observer isolation, persistence round-trips, and data/repository boundaries against fake ports (e.g., `EkamHttpClient`). When testing `WhileSubscribed` `EventSource`s (`override val mode: SubscriptionMode`), attach a collector (`backgroundScope.launch(dispatcher) { store.state.collect() }`) so the source activates.
+5. For features with Compose UI, add Layer 2 Robolectric BDD robot tests using `:ekam-testing`'s `EkamComposeRobot` (`given` / `whenUser` / `thenVerify`) and semantic `Modifier.testTag(...)` selectors (tag `LazyColumn` containers and use `performScrollToNode(hasTestTag(...))` before `tapTag(...)` for below-the-fold items; see `samples/weather-app/.../WeatherScreenRobotTest.kt` and `app/.../RoastOpsRobotTest.kt`).
+6. Add a realistic consumer example; avoid tests that merely assert a mock call occurred.
+7. Run the narrow module test, then the full relevant Gradle/Android/sample checks.
+8. Inspect actual CI status and logs. Never report a build as green based on a submitted workflow or an older SHA.
 
 ## 5. Completion report
 

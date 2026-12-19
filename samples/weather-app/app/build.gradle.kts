@@ -54,6 +54,7 @@ dependencies {
   implementation(ekam.androidx.compose.material3)
   implementation(ekam.androidx.compose.material.icons.core)
   implementation(ekam.androidx.lifecycle.viewmodel.compose)
+  implementation(ekam.androidx.navigation.compose)
   implementation(ekam.kotlinx.coroutines.android)
 
   // Layer 1 JVM store/parser tests + Layer 2 Robolectric EkamComposeRobot UI tests

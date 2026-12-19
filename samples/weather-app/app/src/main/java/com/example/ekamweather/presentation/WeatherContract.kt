@@ -4,6 +4,8 @@ import com.ekam.mvi.core.EkamEffect
 import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.StateSaver
+import com.ekam.mvi.platform.AnalyticsEvent
+import com.ekam.mvi.platform.TrackableIntent
 import com.example.ekamweather.domain.PresetCities
 import com.example.ekamweather.domain.TemperatureUnit
 import com.example.ekamweather.domain.WeatherCity
@@ -18,6 +20,21 @@ data class WeatherState(
   val isLoading: Boolean = false,
   val report: WeatherReport? = null,
   val errorMessage: String? = null,
+  // Platform ports state (Ports 5, 8, 9, 10, 12, 13, 14, 15)
+  val isOffline: Boolean = false,
+  val aiBriefingEnabled: Boolean = WeatherFlags.AiBriefing.defaultValue,
+  val fiveDayForecastEnabled: Boolean = WeatherFlags.FiveDayForecast.defaultValue,
+  val heroVariant: WeatherHeroVariant = WeatherExperiments.HeroLayout.defaultVariant,
+  val sessionDisplayName: String? = null,
+  val aiTip: String? = null,
+  val aiTipEngine: String? = null,
+  val isGeneratingAiTip: Boolean = false,
+  val backgroundSyncEnabled: Boolean = false,
+  val updateAvailableVersion: String? = null,
+  val updateProgressPercent: Int? = null,
+  val updateReadyToInstall: Boolean = false,
+  val reviewStatusLabel: String? = null,
+  val portsSheetOpen: Boolean = false,
 ) : EkamState
 
 sealed interface WeatherIntent : EkamIntent {
@@ -25,18 +42,59 @@ sealed interface WeatherIntent : EkamIntent {
   data object Refresh : WeatherIntent
   data class SearchQueryChanged(val query: String) : WeatherIntent
   data object ClearSearch : WeatherIntent
-  data class SelectCity(val city: WeatherCity) : WeatherIntent
-  data object ToggleUnit : WeatherIntent
 
-  // Internal async task result intents
+  /** Implements [TrackableIntent] so [com.ekam.mvi.platform.AnalyticsStoreObserver] tracks automatically. */
+  data class SelectCity(val city: WeatherCity) : WeatherIntent, TrackableIntent {
+    override fun toAnalyticsEvent(): AnalyticsEvent = AnalyticsEvent(
+      name = "weather_city_selected",
+      params = mapOf("city" to city.name),
+    )
+  }
+
+  data object ToggleUnit : WeatherIntent, TrackableIntent {
+    override fun toAnalyticsEvent(): AnalyticsEvent = AnalyticsEvent(name = "weather_unit_toggled")
+  }
+
+  // Platform port user actions
+  data object GenerateAiTip : WeatherIntent, TrackableIntent {
+    override fun toAnalyticsEvent(): AnalyticsEvent = AnalyticsEvent(name = "weather_ai_tip_requested")
+  }
+  data object ToggleSession : WeatherIntent
+  data object ToggleBackgroundSync : WeatherIntent
+  data class SetFeatureFlag(val key: String, val enabled: Boolean) : WeatherIntent
+  data object ToggleSimulatedOffline : WeatherIntent
+  data object CycleHeroVariant : WeatherIntent
+  data class SetPortsSheetOpen(val open: Boolean) : WeatherIntent
+  data class OpenDayDetail(val dateIso: String) : WeatherIntent
+  data object StartAppUpdate : WeatherIntent
+  data object CompleteAppUpdate : WeatherIntent
+  data object DismissUpdateBanner : WeatherIntent
+
+  // Internal async / EventSource / child-store result intents
   data class SearchResultsLoaded(val query: String, val results: List<WeatherCity>) : WeatherIntent
   data class SearchFailed(val message: String) : WeatherIntent
   data class WeatherLoaded(val report: WeatherReport) : WeatherIntent
   data class WeatherLoadFailed(val message: String) : WeatherIntent
+  data class PreferencesRestored(val unit: TemperatureUnit?, val backgroundSyncEnabled: Boolean) : WeatherIntent
+  data class ConnectivityChanged(val isOffline: Boolean) : WeatherIntent
+  data class AiBriefingFlagChanged(val enabled: Boolean) : WeatherIntent
+  data class FiveDayFlagChanged(val enabled: Boolean) : WeatherIntent
+  data class HeroVariantChanged(val variant: WeatherHeroVariant) : WeatherIntent
+  data class SessionChanged(val displayName: String?) : WeatherIntent
+  data class AiTipLoaded(val tip: String, val engineName: String) : WeatherIntent
+  data class AiTipFailed(val message: String) : WeatherIntent
+  data class ReviewEvaluated(val label: String) : WeatherIntent
+  data class UpdateChildChanged(
+    val availableVersion: String?,
+    val progressPercent: Int?,
+    val readyToInstall: Boolean,
+  ) : WeatherIntent
+  data class UpdateCompleted(val versionName: String) : WeatherIntent
 }
 
 sealed interface WeatherEffect : EkamEffect {
   data class ShowMessage(val message: String) : WeatherEffect
+  data class NavigateToDay(val dateIso: String) : WeatherEffect
 }
 
 object WeatherStateSaver : StateSaver<WeatherState> {
