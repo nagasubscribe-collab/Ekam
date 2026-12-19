@@ -27,6 +27,13 @@ Use for feature modules, store contracts, reducers, effects, async tasks, event 
 
 Verify `settings.gradle.kts` and build files before relying on this inventory. Core must remain independent of Android, Compose, Hilt, Studio, tooling, vendor SDKs, and LLM providers.
 
+## Application architecture placement
+- Domain/use cases own authoritative business rules, calculations, eligibility, and workflows that must remain consistent across entry points.
+- Repositories/data implementations own network/database access, persistence, caching, SDK integration, and external-model mapping.
+- Feature stores handle intents, tracked async orchestration, loading/error state, and mapping outcomes to immutable state/effects.
+- UI owns rendering and presentation-only interaction. Simple local guards (for example, an empty search query) may remain in the store.
+- Extract domain behavior when meaningful, reusable, independently testable, or correctness-critical; do not wrap every repository call in a use-case class.
+
 ## Canonical store model
 - Use `EkamStore<S, I, E>` / `StateStore<S, I, E>` and `ekamStore { on<Intent> { ... } }`.
 - Do not reintroduce the superseded four-generic store, public `EkamCommand`, `Reducer`, or `EffectHandler`; do not add compatibility shims.
