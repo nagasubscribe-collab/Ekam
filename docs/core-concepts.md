@@ -125,4 +125,17 @@ You do not need a store for every visual detail.
 - Explicit concurrency, retry, and lifecycle behavior.
 - Injectable runtime resources and bounded queues.
 
+## 9. What boilerplate does Ekam reduce?
+
+Ekam meaningfully reduces several kinds of repetitive framework implementation:
+
+- **Reducer and effect-handler wiring:** the typed `ekamStore { on<Intent> { ... } }` DSL replaces manually connecting separate reducer and effect-handler objects.
+- **Asynchronous task lifecycle management:** `runAsync` registers work with the store so it participates in the store's lifecycle instead of requiring each feature to build its own task-tracking machinery.
+- **Cancellation and concurrency policies:** keyed `Latest`, `Sequential`, `Drop`, and `Concurrent` policies provide reusable behavior rather than bespoke coroutine coordination in each feature.
+- **State-transition coordination:** the serialized intent actor provides one transition path, so features do not each implement their own synchronization around state updates.
+- **Child-store lifecycle and ownership:** explicit `OWNED` and `BORROWED` composition handles attachment, detachment, and shutdown consistently.
+- **Runtime and observer infrastructure:** shared runtime configuration and observer fan-out avoid repeating cross-cutting infrastructure in every feature.
+
+This is a reduction in framework plumbing, not a promise of zero application code. Developers still define their feature's state and intents, implement business rules, choose repository boundaries, build the UI, and wire application dependencies. Ekam provides the reusable runtime mechanisms around that work.
+
 Continue with [Getting Started](ekam-1.0.md) and [Tutorial 1](tutorials/01-first-feature.md).
