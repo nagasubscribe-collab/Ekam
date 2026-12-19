@@ -1,60 +1,62 @@
 ---
 name: ekam-feature-engineering
-description: Design, implement, test, and review Ekam MVI features using the exact framework version and its accepted architecture.
+description: Design, implement, test, and review Ekam MVI features using the current main-branch API and accepted architecture.
 ---
 
 # Ekam feature engineering
 
-Use this skill whenever creating or changing an Ekam feature, store, reducer, task, effect, persistence adapter, or Compose integration.
+Use for feature modules, store contracts, reducers, effects, async tasks, event sources, child stores, persistence, platform adapters, and Compose integration.
 
-## 1. Establish the truth before editing
+## Establish source truth
+1. Read `AGENTS.md`, this skill, accepted ADRs, module build files, and actual source declarations.
+2. Record the checked-out commit SHA. Current main implements Ekam MVI 1.0; a branch or prompt naming another version does not prove that API exists.
+3. Resolve public signatures from source and executable tests. Treat examples and generated AI context as secondary.
+4. Identify the correct module: core, platform/Android adapter, consumer, tooling, or standalone AI API.
+5. Surface conflicts; never invent a compromise or missing signature.
 
-1. Read the repository's root `AGENTS.md`, relevant ADRs, module build files, and actual source declarations.
-2. Determine the Ekam version from the checked-out branch, published dependency, and source. Do not assume that a branch named 2.0 already contains a complete 2.0 runtime.
-3. Treat accepted ADRs and compiled public declarations as authoritative. Treat README examples, prototypes, comments, and generated AI summaries as secondary until compiled against the target revision.
-4. If the requested design conflicts with an accepted ADR, stop and report the conflict. Do not silently invent a compromise.
+## Module boundaries
+- `:ekam-core`: Kotlin/JVM store contract/DSL, serialized runtime, tasks, sources, observers, child composition, platform-neutral persistence.
+- `:ekam-platform`: Android platform services/default adapters and runtime conversion helpers.
+- `:ekam-android`: ViewModel/lifecycle/Compose helpers, SavedStateHandle persistence bridge, navigation adapter.
+- `:ekam-hilt`: optional Hilt bindings and multibindings.
+- `:ekam-testing`: test harness, dispatchers/clock, fakes, UI test helpers.
+- `:ekam-tooling` / `:ekam-flow-model`: optional inspector/protocol/time-travel projection and graph model.
+- `:studio:desktop`: optional desktop inspector.
+- `:ekam-ai-api`: standalone provider-neutral AI contracts/prompt catalog; no store-runtime dependency or provider SDK.
+- `:ekam-lint`, `:ekam-bom`, `:ekam-catalog`: lint and distribution metadata.
 
-## 2. Keep the design small
+Verify `settings.gradle.kts` and build files before relying on this inventory. Core must remain independent of Android, Compose, Hilt, Studio, tooling, vendor SDKs, and LLM providers.
 
-- Start with the smallest useful public API and the simplest working feature.
-- Add extension points only where there is a real use case or an explicit architecture requirement.
-- Prefer typed contracts and composition over reflection, global mutable state, service locators, and stringly typed routing.
-- Keep framework core platform-neutral. Put Android, Compose, DI, persistence, and tooling integrations in their adapter modules.
-- Do not add public generic parameters, overloads, aliases, or configuration knobs without demonstrating why they are needed.
-- Preserve a single progressive authoring model: simple stores should remain simple; advanced capabilities should extend the same model.
+## Canonical store model
+- Use `EkamStore<S, I, E>` / `StateStore<S, I, E>` and `ekamStore { on<Intent> { ... } }`.
+- Do not reintroduce the superseded four-generic store, public `EkamCommand`, `Reducer`, or `EffectHandler`; do not add compatibility shims.
+- Keep state immutable. Intents represent actions/results; effects represent transient one-shot UI actions.
+- Handlers are synchronous and pure. Compose state changes into one logical `reduce { ... }` transition.
+- Put suspension/I/O in tracked `runAsync(key, policy, retryPolicy, onFailure) { ... }` tasks; return through typed result intents with `send(...)`.
+- Choose stable task keys and explicit `Latest`, `Sequential`, `Drop`, or `Concurrent` policies by business semantics.
+- Retry only safe-to-repeat operations. Task retry and event-source retry are separate.
+- Use `source(...)`, `persist(...)`, `child(...)`, and `onStart { ... }` only with signatures verified in source.
+- Use immutable/injected `EkamRuntime` / `EkamStoreConfig`; no mandatory mutable global configuration.
 
-## 3. Preserve core invariants
+## Runtime contracts
+- `dispatch(intent)` reports bounded queue acceptance; `send(intent)` waits for synchronous transition commit/failure. Neither waits for effects or async tasks.
+- `StoreObserver` transition/task/persistence notifications use ordered bounded asynchronous fan-out; saturation can drop diagnostics and is accounted for. Lifecycle callbacks are synchronous and exception-isolated.
+- `EkamStore.events` is bounded and single-consumer, not broadcast.
+- Runtime event objects and serialized tooling protocol envelopes are separate.
+- Core persistence uses `StatePersistence<S>`; Android SavedStateHandle support belongs in `:ekam-android`. Restore precedes exposure; writes are asynchronous/conflated.
+- Child connections define state/effect mapping and `OWNED` / `BORROWED` ownership. Parent shutdown closes owned children and detaches borrowed children.
 
-For the ratified Ekam 1.0 direction:
+## Implementation and verification
+1. Add a deterministic test proving behavior and API.
+2. Test generic inference, visibility, overload/JVM erasure, and DSL ergonomics.
+3. Test ordering, atomicity, cancellation, exception isolation, retry bounds, queue saturation, ownership, persistence, and shutdown as relevant.
+4. Add a consumer example; do not rely on test-only prototypes.
+5. Run focused module tests, then relevant JVM/Android/Showcase/Todo/Studio/architecture/performance checks.
+6. Compile documentation examples or cover them with executable tests.
+7. Verify CI on the exact head SHA. Queued workflows and older green runs are not proof.
 
-- Reducers are synchronous and pure.
-- One matched intent handler produces one logical state transition.
-- I/O, suspension, dispatchers, clocks, and coroutine launches stay outside reducer execution.
-- Public store contracts do not expose an implementation-only command generic.
-- Runtime events are extensible and are not the serialized tooling protocol.
-- Runtime configuration is immutable and injectable; avoid mandatory process-global mutable configuration.
-- Task retry and event-source retry are distinct policies.
-- Core persistence contracts are platform-neutral; Android SavedStateHandle integration belongs in the Android adapter.
-- Child-store composition must define state projection, intent routing, effect mapping, ownership, cancellation, failure isolation, and close behavior explicitly.
+## AI-assisted changes
+Treat model output as untrusted proposal data. Redact secrets/sensitive fields before constructing context; explicit consent is separately required for external source and raw/redacted trace uploads. `:ekam-ai-api` bounds context and enforces consent, but does not redact, collect project context, supply providers, or write files. Review artifacts and validate with host compiler/tests before application.
 
-These are architecture constraints, not permission to guess missing signatures. Use only implemented and compile-tested APIs.
-
-## 4. Implementation and test loop
-
-1. Write or update the smallest executable test that proves the intended API and behavior.
-2. Test compile-time properties: generic inference, overload/JVM erasure, visibility, and DSL receiver ergonomics.
-3. Test runtime behavior: ordering, atomicity, cancellation, exceptions, retry bounds, lifecycle, ownership, and observer isolation where applicable.
-4. Add a realistic consumer example; avoid tests that merely assert a mock call occurred.
-5. Run the narrow module test, then the full relevant Gradle/Android/sample checks.
-6. Inspect actual CI status and logs. Never report a build as green based on a submitted workflow or an older SHA.
-
-## 5. Completion report
-
-Report:
-- exact framework revision and files changed;
-- public API changes and ADR implications;
-- tests and commands actually run;
-- CI run and exact head SHA;
-- known limitations, unverified behavior, and follow-up work.
-
-Never claim generated code is production-ready merely because it looks plausible.
+## Completion report
+State exact revision, files changed, API/ADR impact, commands actually run, results, CI URL/head SHA, and remaining limitations. Never claim compilation or tests passed without observed evidence.
