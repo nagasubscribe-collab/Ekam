@@ -1,6 +1,6 @@
 # Building Android Apps with Ekam MVI using AI Coding Tools
 
-**Ekam MVI 1.0** is designed to be **LLM-first**. The redesigned implementation is merged into `main` through [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58). It is not yet a stable published artifact; use the current source and production acceptance matrix:
+**Ekam MVI 1.0** is designed to be **LLM-first**. The redesigned implementation is merged into `main` through [PR #58](https://github.com/nagasubscribe-collab/Ekam/pull/58). The stable 1.0.0 release has not yet been published. The previously published 1.0.0 packages are superseded prototypes; build and validate from `main` and consult the production acceptance matrix. Do not copy package coordinates from the historical prototype instructions:
 - Every feature lives in **3 predictable files** (`<Name>Contract.kt`, `<Name>Store.kt`, `<Name>Screen.kt`).
 - One progressive DSL (ekamStore { on<Intent> { ... } }) covers synchronous transitions, effects, and asynchronous tasks without a public command generic.
 - Platform services sit behind EkamPlatform ports, keeping vendor SDKs out of feature modules.
