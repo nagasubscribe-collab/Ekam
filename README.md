@@ -25,7 +25,7 @@
 
 Ekam 1.0 uses one progressive store API: simple features start with a small typed DSL, and advanced features use the same model with task scheduling, persistence, observability, and child-store composition.
 
-> **Release status:** Ekam 1.0 is merged into `main`. The stable 1.0.0 release has **not** been published. See the [1.0 release notes](docs/releases/1.0.0.md) for publication updates.
+> **Release status:** Ekam 1.0 is merged into `main`. The stable 1.0.0 release has **not** been published. See the [1.0 release notes](https://nagasubscribe-collab.github.io/Ekam/#/releases/1.0.0) for publication updates.
 
 **[Explore the Ekam documentation](https://nagasubscribe-collab.github.io/Ekam/#/)** — guides, tutorials, API reference, architecture, and Ekam Studio.
 
@@ -66,17 +66,17 @@ val counterStore = ekamStore<CounterState, CounterIntent>(
 
 ## Learn the API
 
-- [Ekam 1.0 getting started](docs/ekam-1.0.md)
-- [Core concepts](docs/core-concepts.md)
-- [Public API reference](docs/api-reference.md)
-- [Architecture overview](docs/architecture/overview.md)
-- [Troubleshooting](docs/troubleshooting.md)
-- [Tutorials](docs/tutorials/01-first-feature.md)
-- [Hilt integration](docs/integrations/hilt.md)
-- [Runtime and tooling architecture](docs/tooling/DEVELOPER_TOOLING_ARCHITECTURE.md)
-- [Architecture decisions](docs/adr/)
-- [Production acceptance matrix](docs/architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md)
-- [AI engineering skills](docs/ai/EKAM_1_0_AI_SKILLS.md)
+- [Ekam 1.0 getting started](https://nagasubscribe-collab.github.io/Ekam/#/ekam-1.0)
+- [Core concepts](https://nagasubscribe-collab.github.io/Ekam/#/core-concepts)
+- [Public API reference](https://nagasubscribe-collab.github.io/Ekam/#/api-reference)
+- [Architecture overview](https://nagasubscribe-collab.github.io/Ekam/#/architecture/overview)
+- [Troubleshooting](https://nagasubscribe-collab.github.io/Ekam/#/troubleshooting)
+- [Tutorials](https://nagasubscribe-collab.github.io/Ekam/#/tutorials/01-first-feature)
+- [Hilt integration](https://nagasubscribe-collab.github.io/Ekam/#/integrations/hilt)
+- [Runtime and tooling architecture](https://nagasubscribe-collab.github.io/Ekam/#/tooling/DEVELOPER_TOOLING_ARCHITECTURE)
+- [Architecture decisions](https://nagasubscribe-collab.github.io/Ekam/#/adr/)
+- [Production acceptance matrix](https://nagasubscribe-collab.github.io/Ekam/#/architecture/EKAM_1_0_ACCEPTANCE_MATRIX)
+- [AI engineering skills](https://nagasubscribe-collab.github.io/Ekam/#/ai/EKAM_1_0_AI_SKILLS)
 
 ## Build from source
 
