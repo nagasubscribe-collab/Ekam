@@ -76,6 +76,21 @@ data/
 
 This is a logical layout; Gradle modules can be consolidated for a small app. Avoid creating a separate module for every file or every store.
 
+### How the Weather sample maps to this layout
+
+The [Weather sample](../../samples/weather-app/) intentionally demonstrates this architecture as a **single Gradle app module**. Its packages preserve the same dependency boundaries without introducing separate Gradle modules for a small, self-contained reference app:
+
+| Suggested responsibility | Weather sample package/files |
+|---|---|
+| App composition root, navigation, platform setup | `com.example.ekamweather` — `WeatherApp`, `MainActivity` |
+| Domain models and repository contract | `domain/` — `WeatherModels.kt`, `WeatherRepository.kt` |
+| Data implementation and API parsing | `data/` — `OpenMeteoWeatherRepository.kt`, `OpenMeteoParser.kt` |
+| Feature contract, store, owner, platform ports | `presentation/` — `WeatherContract.kt`, `WeatherStore.kt`, `WeatherViewModel.kt`, `WeatherPlatformPorts.kt` |
+| Feature UI | `ui/` — `WeatherScreen.kt`, `DayDetailScreen.kt`, `PlatformPortsDialog.kt` |
+
+In a larger application, these package boundaries can be promoted into independently buildable Gradle modules—for example, `feature:weather`, `core:domain`, and `data:weather`—when independent ownership, reuse, build isolation, or team boundaries justify the extra structure. The sample's single-module setup is a deliberate simplification, not a different architecture.
+
+
 ## 1. Define a feature contract
 
 Keep state immutable and UI-oriented. Intents describe user actions and asynchronous results. Effects represent transient UI actions only.
