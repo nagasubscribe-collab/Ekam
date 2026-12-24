@@ -16,7 +16,9 @@
 
 ---
 
-Ekam 1.0 uses one progressive store API: simple features start with a small typed DSL, and advanced features use the same model with task scheduling, persistence, observability, and child-store composition.
+*Ekam* (Sanskrit: **एकम्** — *"The One / Singular Truth"*) was built because most Kotlin and Android MVI libraries give you a `StateFlow` wrapper and leave you to reinvent task cancellation, state persistence, observability, child-store ownership, and test harnesses.
+
+**Ekam MVI 1.0** pairs a pure-Kotlin MVI runtime with optional Android integration, platform adapters, testing utilities, and developer tooling—using one progressive store API that scales from a small typed DSL to full production orchestration, designed to stay predictable for both **human teams** and **AI coding assistants**.
 
 > **Release status:** Ekam 1.0 is merged into `main`. Stable 1.0.0 has **not** been published. Previously published 1.0.0 prototype artifacts are superseded. See the [1.0 release notes](https://nagasubscribe-collab.github.io/Ekam/#/releases/1.0.0) for publication status.
 
