@@ -33,6 +33,30 @@ Ekam 1.0 uses one progressive store API: simple features start with a small type
 - **Explicit composition:** child stores declare state/effect mappings and ownership.
 - **Platform boundaries:** Android, DI, persistence adapters, and tooling stay outside the pure Kotlin core.
 
+## Architecture
+
+### Module boundaries
+
+![Ekam 1.0 Module Architecture](docs/assets/ekam-module-architecture.svg)
+
+`:ekam-core` depends only on `kotlinx-coroutines-core`—Android, Compose, Hilt, Lint, and developer tooling sit in outer integration modules, and `:ekam-ai-api` remains standalone. `:ekam-bom` and `:ekam-catalog` align versions without adding runtime layers. See [Architecture Overview](https://nagasubscribe-collab.github.io/Ekam/#/architecture/overview) for full module details.
+
+### Store runtime execution
+
+![EkamStore Runtime Execution and Data Flow](docs/assets/ekam-store-runtime.svg)
+
+Intents enter a bounded channel (`dispatch()` returns `false` when full or closed; `send()` suspends until the transition commits and throws if closed). A single serialized actor runs synchronous `reduce` handlers, publishes immutable `StateFlow<S>` snapshots and single-consumer effects, schedules keyed `runAsync` work (`Latest`, `Drop`, `Sequential`, `Concurrent`) whose results re-enter as typed intents, conflates `StatePersistence` writes on IO, and dispatches `StoreObserver` traces on a bounded async queue. See [Lifecycle and Concurrency](https://nagasubscribe-collab.github.io/Ekam/#/architecture/lifecycle-and-concurrency) for full semantics.
+
+### Dependency Atlas & 3D Architecture Diagnosis
+
+**[Open interactive Architecture Diagnosis workbench](https://nagasubscribe-collab.github.io/Ekam/architecture/diagnosis.html)** (local file: [`docs/architecture/diagnosis.html`](docs/architecture/diagnosis.html)) — inspect component findings, search modules and files, explore the radial dependency map, and rotate the 3D dependency layers offline.
+
+![Ekam Radial Dependency Atlas](docs/assets/ekam-dependency-atlas.png)
+
+![Ekam 3D Dependency Layers](docs/assets/ekam-dependency-3d.png)
+
+Generated via Archify's `kotlin-source@1` analyzer across 86 production Kotlin files (22 modules, 269 file dependencies, 767 functions; 0 error-level findings, 6 warnings, 23 info signals; test/generated files excluded, `StoreTestHarness.kt` skipped on parse). `:ekam-core` forms the Layer 0 trunk with 15+ dependent modules branching cleanly upward through `:ekam-platform`, `:ekam-tooling`, `:ekam-android`, feature modules, and `:app`.
+
 ## Where Ekam reduces boilerplate
 
 Ekam meaningfully reduces repetitive framework implementation:
