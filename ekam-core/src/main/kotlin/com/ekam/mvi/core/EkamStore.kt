@@ -9,6 +9,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ClosedSendChannelException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import java.lang.reflect.Modifier
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -142,9 +144,16 @@ internal class DefaultEkamStore<S : Any, A : Any, E : Any>(
       val taskJob: Job,
       val failure: Throwable,
       val onError: HandlerScope<S, A, E>.(Throwable) -> Unit,
+      val releaseAdmission: () -> Unit,
       override val acknowledgement: CompletableDeferred<Unit>,
     ) : ActorMessage<S, A, E>
   }
+
+  private class SequentialLane<S : Any, A : Any, E : Any>(
+    val channel: Channel<TaskDescriptor<S, A, E>>,
+    val worker: Job,
+    var closed: Boolean = false,
+  )
 
   private class LatestSupersededException(key: String) :
     CancellationException("Superseded by a newer task for '$key'.")
@@ -217,9 +226,9 @@ internal class DefaultEkamStore<S : Any, A : Any, E : Any>(
   private val mutableDroppedObserverNotificationCount = MutableStateFlow(0L)
   private val transitionSequence = AtomicLong(0L)
   private val latestJobs = ConcurrentHashMap<String, Job>()
-  private val dropKeys = ConcurrentHashMap.newKeySet<String>()
-  private val sequentialQueues = ConcurrentHashMap<String, Channel<TaskDescriptor<S, A, E>>>()
-  private val sequentialWorkers = ConcurrentHashMap<String, Job>()
+  private val dropTasks = ConcurrentHashMap<String, String>()
+  private val sequentialLock = Any()
+  private val sequentialLanes = HashMap<String, SequentialLane<S, A, E>>()
   private val taskIdSequence = AtomicLong(0L)
   private val mutableState = MutableStateFlow(initialState)
   private val stateSubscriptionCount = MutableStateFlow(0)
@@ -444,6 +453,7 @@ internal class DefaultEkamStore<S : Any, A : Any, E : Any>(
       if (!message.taskJob.isActive) {
         throw CancellationException("Task '${message.taskKey}' was cancelled before error handling.")
       }
+      message.releaseAdmission()
       executeHandlerAndCommit(
         actionType = "task:${message.taskKey}:error",
         summary = "task(${message.taskKey}).onError(${message.failure::class.java.simpleName})",
@@ -584,16 +594,22 @@ internal class DefaultEkamStore<S : Any, A : Any, E : Any>(
         val onError = stream.onError
         if (onError != null && !closed.get()) {
           val ack = CompletableDeferred<Unit>()
-          val sent = queue.trySend(
-            ActorMessage.Observed(
-              sourceName = stream.name,
-              summary = "error:${failure::class.java.simpleName}",
-              block = { onError(this, failure) },
-              acknowledgement = ack,
-            ),
-          )
-          if (sent.isSuccess) {
-            runCatching { ack.await() }
+          try {
+            queue.send(
+              ActorMessage.Observed(
+                sourceName = stream.name,
+                summary = "error:${failure::class.java.simpleName}",
+                block = { onError(this, failure) },
+                acknowledgement = ack,
+              ),
+            )
+            ack.await()
+          } catch (cancelled: CancellationException) {
+            throw cancelled
+          } catch (_: ClosedSendChannelException) {
+            // Store closed while delivering observe error.
+          } catch (_: Exception) {
+            // Handler exception is already recorded by the actor via ActionProcessingFailedEvent.
           }
         }
       }
@@ -619,13 +635,13 @@ internal class DefaultEkamStore<S : Any, A : Any, E : Any>(
         job.start()
       }
       TaskMode.Drop -> {
-        if (!dropKeys.add(task.key)) {
+        if (dropTasks.putIfAbsent(task.key, task.id) != null) {
           publishTask(task, TaskLifecycleOutcome.DROPPED)
         } else {
           launchTask(
             task = task,
-            releaseAdmission = { dropKeys.remove(task.key) },
-            after = { dropKeys.remove(task.key) },
+            releaseAdmission = { dropTasks.remove(task.key, task.id) },
+            after = { dropTasks.remove(task.key, task.id) },
           )
         }
       }
@@ -634,28 +650,48 @@ internal class DefaultEkamStore<S : Any, A : Any, E : Any>(
   }
 
   private fun enqueueSequential(task: TaskDescriptor<S, A, E>) {
-    val key = task.key
-    val lane = sequentialQueues.computeIfAbsent(key) { Channel(config.taskBufferCapacity) }
-    if (sequentialWorkers[key] == null) {
-      val worker = scope.launch(runtime.dispatchers.default) {
-        for (queued in lane) {
-          try {
-            executeTask(queued)
-          } catch (cancelled: CancellationException) {
-            throw cancelled
-          } catch (failure: Exception) {
-            notifyObservers { it.onTaskFailure(name, queued.id, queued.key, failure) }
-            publishTask(queued, TaskLifecycleOutcome.FAILED)
+    var dropped = false
+    var workerToStart: Job? = null
+    synchronized(sequentialLock) {
+      if (closed.get()) return
+      val existing = sequentialLanes[task.key]
+      val lane = if (existing != null && !existing.closed && existing.worker.isActive) {
+        existing
+      } else {
+        val channel = Channel<TaskDescriptor<S, A, E>>(config.taskBufferCapacity)
+        lateinit var newLane: SequentialLane<S, A, E>
+        val worker = scope.launch(runtime.dispatchers.default, start = CoroutineStart.LAZY) {
+          for (queued in channel) {
+            try {
+              executeTask(queued)
+            } catch (cancelled: CancellationException) {
+              throw cancelled
+            } catch (failure: Exception) {
+              notifyObservers { it.onTaskFailure(name, queued.id, queued.key, failure) }
+              publishTask(queued, TaskLifecycleOutcome.FAILED)
+            }
           }
         }
+        newLane = SequentialLane(channel, worker)
+        sequentialLanes[task.key] = newLane
+        worker.invokeOnCompletion {
+          synchronized(sequentialLock) {
+            newLane.closed = true
+            if (sequentialLanes[task.key] === newLane) {
+              sequentialLanes.remove(task.key)
+            }
+            channel.close()
+          }
+        }
+        workerToStart = worker
+        newLane
       }
-      sequentialWorkers[key] = worker
-      worker.invokeOnCompletion {
-        sequentialWorkers.remove(key, worker)
-        sequentialQueues.remove(key, lane)
+      if (lane.channel.trySend(task).isFailure) {
+        dropped = true
       }
     }
-    if (lane.trySend(task).isFailure) publishTask(task, TaskLifecycleOutcome.DROPPED)
+    workerToStart?.start()
+    if (dropped) publishTask(task, TaskLifecycleOutcome.DROPPED)
   }
 
   private fun launchTask(
@@ -745,12 +781,21 @@ internal class DefaultEkamStore<S : Any, A : Any, E : Any>(
           }
         }
         if (!shouldRetry) {
-          releaseAdmission()
           val onError = task.onError
           if (onError != null && taskJob.isActive && !closed.get()) {
             val ack = CompletableDeferred<Unit>()
             try {
-              queue.send(ActorMessage.TaskError(task.id, task.key, taskJob, failure, onError, ack))
+              queue.send(
+                ActorMessage.TaskError(
+                  taskId = task.id,
+                  taskKey = task.key,
+                  taskJob = taskJob,
+                  failure = failure,
+                  onError = onError,
+                  releaseAdmission = releaseAdmission,
+                  acknowledgement = ack,
+                ),
+              )
               ack.await()
             } catch (cancelled: CancellationException) {
               publishTaskCancelled(task, cancelled, attempt)
@@ -759,6 +804,7 @@ internal class DefaultEkamStore<S : Any, A : Any, E : Any>(
               if (errorHandlerFailure !== failure) failure.addSuppressed(errorHandlerFailure)
             }
           }
+          releaseAdmission()
           notifyObservers { it.onTaskFailure(name, task.id, task.key, failure) }
           publishTask(task, TaskLifecycleOutcome.FAILED, attempt)
           break
@@ -893,9 +939,13 @@ internal class DefaultEkamStore<S : Any, A : Any, E : Any>(
     queue.close()
     eventQueue.close()
     persistenceQueue.close()
-    sequentialQueues.values.forEach { it.close() }
-    sequentialQueues.clear()
-    sequentialWorkers.clear()
+    synchronized(sequentialLock) {
+      sequentialLanes.values.forEach {
+        it.closed = true
+        it.channel.close()
+      }
+      sequentialLanes.clear()
+    }
 
     val closeDiagnostics = {
       observerQueue.close()
@@ -1028,7 +1078,9 @@ internal fun interface ActionHandler<S : Any, A : Any, E : Any> {
  * Unified 6-verb Ekam store builder (`on`, `onStart`, `observe` + `update`, `task`, `emitEvent`).
  */
 @EkamDsl
-class StoreBuilder<S : Any, A : Any, E : Any> {
+class StoreBuilder<S : Any, A : Any, E : Any> @PublishedApi internal constructor(
+  @PublishedApi internal val storeName: String = "EkamStore",
+) {
   @PublishedApi
   internal val handlers = linkedMapOf<Class<out A>, ActionHandler<S, A, E>>()
   internal val startCallbacks = mutableListOf<HandlerScope<S, A, E>.() -> Unit>()
@@ -1036,14 +1088,20 @@ class StoreBuilder<S : Any, A : Any, E : Any> {
 
   /**
    * Registers an exact-class synchronous handler for [SubAction].
-   * Duplicate registration for the same concrete class fails fast at build time.
+   * Abstract classes, interfaces, and duplicate registrations for the same concrete class fail fast at build time.
    */
   @Suppress("UNCHECKED_CAST")
   inline fun <reified SubAction : A> on(
     noinline block: HandlerScope<S, A, E>.(SubAction) -> Unit,
   ) {
     val type = SubAction::class.java
-    require(!handlers.containsKey(type)) { "A handler for ${type.name} is already registered." }
+    require(!type.isInterface && !Modifier.isAbstract(type.modifiers)) {
+      "Store '$storeName': on<${type.name}> requires a concrete action class; " +
+        "abstract classes and interfaces cannot match exact runtime action types."
+    }
+    require(!handlers.containsKey(type)) {
+      "Store '$storeName': a handler for ${type.name} is already registered."
+    }
     handlers[type] = ActionHandler { scope, action -> block(scope, action as SubAction) }
   }
 
@@ -1067,9 +1125,9 @@ class StoreBuilder<S : Any, A : Any, E : Any> {
     onError: (HandlerScope<S, A, E>.(Throwable) -> Unit)? = null,
     onEach: HandlerScope<S, A, E>.(T) -> Unit,
   ) {
-    require(name.isNotBlank()) { "Observed stream name must not be blank." }
+    require(name.isNotBlank()) { "Store '$storeName': observed stream name must not be blank." }
     require(observedStreams.none { it.name == name }) {
-      "An observed stream named '$name' is already registered."
+      "Store '$storeName': an observed stream named '$name' is already registered."
     }
     observedStreams += ObservedStream(
       name = name,
@@ -1128,7 +1186,7 @@ fun <S : Any, A : Any, E : Any> createStore(
   block: StoreBuilder<S, A, E>.() -> Unit,
 ): EkamStore<S, A, E> {
   require(name.isNotBlank()) { "Store name must not be blank." }
-  val builder = StoreBuilder<S, A, E>().apply(block)
+  val builder = StoreBuilder<S, A, E>(storeName = name).apply(block)
   val restoredState = persistence?.restore(initialState) ?: initialState
   val store = DefaultEkamStore(
     name = name,
