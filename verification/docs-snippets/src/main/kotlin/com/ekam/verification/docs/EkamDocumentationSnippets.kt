@@ -1,66 +1,64 @@
 package com.ekam.verification.docs
 
-import com.ekam.mvi.core.ChildStoreOwnership
 import com.ekam.mvi.core.Ekam
-import com.ekam.mvi.core.EkamEffect
 import com.ekam.mvi.core.EkamExperimentalApi
-import com.ekam.mvi.core.EkamIntent
-import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.EkamStore
 import com.ekam.mvi.core.StatePersistence
-import com.ekam.mvi.core.ConcurrencyPolicy
-import com.ekam.mvi.core.ekamStore
+import com.ekam.mvi.core.StateStore
+import com.ekam.mvi.core.TaskMode
+import com.ekam.mvi.core.createStateStore
+import com.ekam.mvi.core.createStore
 import com.ekam.mvi.inspector.installTooling
 import kotlinx.coroutines.CoroutineScope
+import kotlin.time.Duration.Companion.milliseconds
 
-data class CounterState(val count: Int = 0) : EkamState
+data class CounterState(val count: Int = 0)
 
-sealed interface CounterIntent : EkamIntent {
-  data object Increment : CounterIntent
-  data object Reset : CounterIntent
-  data object Refresh : CounterIntent
-  data class Refreshed(val value: Int) : CounterIntent
+sealed interface CounterAction {
+  data object Increment : CounterAction
+  data object Reset : CounterAction
+  data object Refresh : CounterAction
 }
 
-// README quick-start: effect-free, two-type-parameter factory.
-fun createQuickStartCounterStore(scope: CoroutineScope): EkamStore<CounterState, CounterIntent, Nothing> =
-  ekamStore<CounterState, CounterIntent>(
+// README quick-start: event-free store factory.
+fun createQuickStartCounterStore(scope: CoroutineScope): StateStore<CounterState, CounterAction> =
+  createStateStore(
     name = "CounterStore",
     initialState = CounterState(),
     scope = scope,
   ) {
-    on<CounterIntent.Increment> { reduce { copy(count = count + 1) } }
-    on<CounterIntent.Reset> { reduce { copy(count = 0) } }
+    on<CounterAction.Increment> { update { copy(count = count + 1) } }
+    on<CounterAction.Reset> { update { copy(count = 0) } }
   }
 
-sealed interface CounterEffect : EkamEffect {
-  data object ReachedLimit : CounterEffect
+sealed interface CounterEvent {
+  data object ReachedLimit : CounterEvent
 }
 
 fun interface CounterRepository {
   suspend fun loadCount(): Int
 }
 
-// Guide: typed effect and asynchronous task flow.
-fun createEffectfulCounterStore(
+// Guide: typed events and actor-routed asynchronous task flow.
+fun createEventfulCounterStore(
   scope: CoroutineScope,
   repository: CounterRepository,
-): EkamStore<CounterState, CounterIntent, CounterEffect> =
-  ekamStore<CounterState, CounterIntent, CounterEffect>(
+): EkamStore<CounterState, CounterAction, CounterEvent> =
+  createStore(
     name = "CounterStore",
     initialState = CounterState(),
     scope = scope,
   ) {
-    on<CounterIntent.Increment> {
-      reduce { copy(count = count + 1) }
-      if (state.count == 10) effect(CounterEffect.ReachedLimit)
+    on<CounterAction.Increment> {
+      update { copy(count = count + 1) }
+      if (currentState.count == 10) emitEvent(CounterEvent.ReachedLimit)
     }
-    on<CounterIntent.Refresh> {
-      runAsync(key = "counter-refresh", policy = ConcurrencyPolicy.Latest) {
-        send(CounterIntent.Refreshed(repository.loadCount()))
+    on<CounterAction.Refresh> {
+      task(key = "counter-refresh", mode = TaskMode.Latest, debounce = 50.milliseconds) {
+        val loaded = repository.loadCount()
+        update { copy(count = loaded) }
       }
     }
-    on<CounterIntent.Refreshed> { result -> reduce { copy(count = result.value) } }
   }
 
 // Guide: platform-neutral persistence boundary.
@@ -70,48 +68,43 @@ fun createCounterPersistence(): StatePersistence<CounterState> =
     override suspend fun persist(state: CounterState) = Unit
   }
 
-fun createPersistentCounterStore(scope: CoroutineScope): EkamStore<CounterState, CounterIntent, Nothing> =
-  ekamStore(
+fun createPersistentCounterStore(scope: CoroutineScope): StateStore<CounterState, CounterAction> =
+  createStateStore(
     name = "PersistentCounterStore",
     initialState = CounterState(),
     scope = scope,
+    persistence = createCounterPersistence(),
   ) {
-    persist(createCounterPersistence())
-    on<CounterIntent.Increment> { reduce { copy(count = count + 1) } }
+    on<CounterAction.Increment> { update { copy(count = count + 1) } }
   }
 
-data class ChildCounterState(val value: Int = 0) : EkamState
-sealed interface ChildCounterIntent : EkamIntent {
-  data object Increment : ChildCounterIntent
+data class ChildCounterState(val value: Int = 0)
+sealed interface ChildCounterAction {
+  data object Increment : ChildCounterAction
 }
-data class ParentCounterState(val childValue: Int = 0) : EkamState
-sealed interface ParentCounterIntent : EkamIntent {
-  data class ChildChanged(val value: Int) : ParentCounterIntent
+data class ParentCounterState(val childValue: Int = 0)
+sealed interface ParentCounterAction {
+  data object NoOp : ParentCounterAction
 }
 
-// Guide: explicit child ownership and state/effect mappings.
-fun createParentWithBorrowedChild(scope: CoroutineScope): EkamStore<ParentCounterState, ParentCounterIntent, Nothing> {
-  val child = ekamStore<ChildCounterState, ChildCounterIntent>(
+// Guide: native child store composition via observe + onClose.
+fun createParentWithOwnedChild(scope: CoroutineScope): StateStore<ParentCounterState, ParentCounterAction> {
+  val child = createStateStore<ChildCounterState, ChildCounterAction>(
     name = "ChildCounter",
     initialState = ChildCounterState(),
     scope = scope,
   ) {
-    on<ChildCounterIntent.Increment> { reduce { copy(value = value + 1) } }
+    on<ChildCounterAction.Increment> { update { copy(value = value + 1) } }
   }
-  return ekamStore(
+  return createStateStore(
     name = "ParentCounter",
     initialState = ParentCounterState(),
     scope = scope,
+    onClose = { child.close() },
   ) {
-    on<ParentCounterIntent.ChildChanged> { changed ->
-      reduce { copy(childValue = changed.value) }
+    observe(child.state, name = "child-counter") { childState ->
+      update { copy(childValue = childState.value) }
     }
-    child(
-      child = child,
-      ownership = ChildStoreOwnership.BORROWED,
-      mapStateToParentIntent = { ParentCounterIntent.ChildChanged(it.value) },
-      mapEffectToParentIntent = { null },
-    )
   }
 }
 

@@ -50,11 +50,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.ekam.mvi.android.CollectEffects
+import com.ekam.mvi.android.CollectEvents
 import com.ekam.mvi.android.collectState
-import com.ekam.mvi.core.ConcurrencyPolicy
 import com.ekam.mvi.core.EkamExperimentalApi
-import com.ekam.mvi.platform.BooleanFlag
+import com.ekam.mvi.core.TaskMode
 import com.ekam.mvi.platform.EkamExperiment
 import com.ekam.mvi.platform.EkamSession
 import com.ekam.mvi.platform.NetworkSimulationMode
@@ -63,13 +62,6 @@ import kotlinx.coroutines.launch
 
 /**
  * Top-level Compose entry point for the Ekam Interactive Architecture Lab.
- *
- * Hosts five selectable benches — Concurrency Race Track, Process-Death Simulator, Child Stores
- * & EventSource, 15 Platform Ports, and On-Device AI Playground — wired directly to [holder].
- *
- * @param holder Store holder exposing `EkamLabStore`, child stores, and [EkamPlatform].
- * @param snackbarHostState Shared [SnackbarHostState] for displaying one-shot lab messages.
- * @param modifier Optional [Modifier] applied to the root container.
  */
 @OptIn(EkamExperimentalApi::class)
 @Composable
@@ -81,9 +73,9 @@ fun LabFeatureRoot(
 ) {
   val state by holder.store.collectState()
 
-  holder.store.CollectEffects { effect ->
-    when (effect) {
-      is LabContract.Effect.ShowMessage -> snackbarHostState.showSnackbar(effect.text)
+  holder.store.CollectEvents { event ->
+    when (event) {
+      is LabContract.Event.ShowMessage -> snackbarHostState.showSnackbar(event.text)
     }
   }
 
@@ -101,7 +93,7 @@ fun LabFeatureRoot(
           Text("EKAM MVI PLAYGROUND", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
           Text("Interactive Architecture Lab", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
           Text(
-            "Stress-test concurrency policies, process death, composable child stores, all 15 platform ports, and on-device AI live.",
+            "Stress-test task modes, process death, composable child stores, all 15 platform ports, and on-device AI live.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -113,7 +105,7 @@ fun LabFeatureRoot(
           items(LabBench.entries) { bench ->
             FilterChip(
               selected = state.activeBench == bench,
-              onClick = { holder.store.dispatch(LabContract.Intent.SelectBench(bench)) },
+              onClick = { holder.store.dispatch(LabContract.Action.SelectBench(bench)) },
               label = { Text(bench.label) },
               modifier = Modifier.testTag("lab_bench_${bench.name.lowercase()}"),
             )
@@ -142,43 +134,43 @@ private fun ConcurrencyBenchCard(state: LabContract.State, holder: LabStoreHolde
     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Icon(Icons.Default.Bolt, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-        Text("Concurrency Policy Race Track (ADR-003)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("TaskMode Concurrency Race Track", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
       }
 
       LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(ConcurrencyPolicy.entries) { policy ->
+        items(TaskMode.entries) { mode ->
           FilterChip(
-            selected = state.selectedPolicy == policy,
-            onClick = { holder.store.dispatch(LabContract.Intent.SelectPolicy(policy)) },
-            label = { Text(policy.name) },
-            modifier = Modifier.testTag("lab_policy_${policy.name.lowercase()}"),
+            selected = state.selectedMode == mode,
+            onClick = { holder.store.dispatch(LabContract.Action.SelectMode(mode)) },
+            label = { Text(mode.name) },
+            modifier = Modifier.testTag("lab_policy_${mode.name.lowercase()}"),
           )
         }
       }
 
-      val policyDesc = when (state.selectedPolicy) {
-        ConcurrencyPolicy.Latest -> "Latest cancels prior in-flight jobs on the same key — only the newest completes."
-        ConcurrencyPolicy.Sequential -> "Sequential queues every burst job in strict FIFO order without losing taps."
-        ConcurrencyPolicy.Drop -> "Drop ignores rapid duplicate triggers while the first job is busy (checkout protection)."
-        ConcurrencyPolicy.Concurrent -> "Concurrent launches every burst job immediately in parallel."
+      val policyDesc = when (state.selectedMode) {
+        TaskMode.Latest -> "Latest cancels prior in-flight jobs on the same key — only the newest completes."
+        TaskMode.Sequential -> "Sequential queues every burst job in strict FIFO order without losing taps."
+        TaskMode.Drop -> "Drop ignores rapid duplicate triggers while the first job is busy (checkout protection)."
+        TaskMode.Concurrent -> "Concurrent launches every burst job immediately in parallel."
       }
       Text(policyDesc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         Button(
-          onClick = { holder.store.dispatch(LabContract.Intent.FireBurstFiveJobs) },
+          onClick = { holder.store.dispatch(LabContract.Action.FireBurstFiveJobs) },
           modifier = Modifier.weight(1f).height(48.dp).testTag("lab_fire_burst_button"),
         ) {
           Text("Fire 5x Burst")
         }
         OutlinedButton(
-          onClick = { holder.store.dispatch(LabContract.Intent.FireSingleJob) },
+          onClick = { holder.store.dispatch(LabContract.Action.FireSingleJob) },
           modifier = Modifier.height(48.dp).testTag("lab_fire_single_button"),
         ) {
           Text("Fire 1x")
         }
         OutlinedButton(
-          onClick = { holder.store.dispatch(LabContract.Intent.ClearRuns) },
+          onClick = { holder.store.dispatch(LabContract.Action.ClearRuns) },
           modifier = Modifier.height(48.dp),
         ) {
           Text("Clear")
@@ -211,7 +203,7 @@ private fun ConcurrencyBenchCard(state: LabContract.State, holder: LabStoreHolde
                 verticalAlignment = Alignment.CenterVertically,
               ) {
                 Column(modifier = Modifier.weight(1f)) {
-                  Text("#${run.id} • ${run.policy.name}", style = MaterialTheme.typography.labelLarge, fontFamily = FontFamily.Monospace)
+                  Text("#${run.id} • ${run.mode.name}", style = MaterialTheme.typography.labelLarge, fontFamily = FontFamily.Monospace)
                   Text(run.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Surface(color = statusColor.copy(alpha = 0.18f), shape = RoundedCornerShape(8.dp)) {
@@ -252,7 +244,7 @@ private fun ProcessDeathBenchCard(state: LabContract.State, holder: LabStoreHold
 
       OutlinedTextField(
         value = state.draft.draftTitle,
-        onValueChange = { holder.store.dispatch(LabContract.Intent.UpdateDraftTitle(it)) },
+        onValueChange = { holder.store.dispatch(LabContract.Action.UpdateDraftTitle(it)) },
         label = { Text("Persisted Draft Title (SavedStateHandle)") },
         singleLine = true,
         modifier = Modifier.fillMaxWidth().testTag("lab_draft_title_input"),
@@ -260,13 +252,13 @@ private fun ProcessDeathBenchCard(state: LabContract.State, holder: LabStoreHold
 
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         OutlinedButton(
-          onClick = { holder.store.dispatch(LabContract.Intent.IncrementDraftCounter) },
+          onClick = { holder.store.dispatch(LabContract.Action.IncrementDraftCounter) },
           modifier = Modifier.weight(1f).height(48.dp).testTag("lab_persisted_inc_button"),
         ) {
           Text("Persisted +1 (${state.draft.persistedCounter})")
         }
         OutlinedButton(
-          onClick = { holder.store.dispatch(LabContract.Intent.IncrementTransientTicks) },
+          onClick = { holder.store.dispatch(LabContract.Action.IncrementTransientTicks) },
           modifier = Modifier.weight(1f).height(48.dp).testTag("lab_transient_inc_button"),
         ) {
           Text("Transient +1 (${state.draft.transientSessionTicks})")
@@ -274,7 +266,7 @@ private fun ProcessDeathBenchCard(state: LabContract.State, holder: LabStoreHold
       }
 
       Button(
-        onClick = { holder.store.dispatch(LabContract.Intent.SimulateProcessDeath) },
+        onClick = { holder.store.dispatch(LabContract.Action.SimulateProcessDeath) },
         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
         modifier = Modifier.fillMaxWidth().height(50.dp).testTag("lab_kill_process_button"),
       ) {
@@ -311,12 +303,12 @@ private fun ChildStoresBenchCard(state: LabContract.State, holder: LabStoreHolde
       Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
           Column {
-            Text("MetricChildStore (Simple DSL)", style = MaterialTheme.typography.labelLarge)
+            Text("MetricChildStore (observe + onClose)", style = MaterialTheme.typography.labelLarge)
             Text("Projected value: ${state.childMetricValue}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
           }
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { holder.metricChildStore.dispatch(LabMetricChildIntent.Bump) }, modifier = Modifier.testTag("lab_child_bump_button")) { Text("+5") }
-            OutlinedButton(onClick = { holder.metricChildStore.dispatch(LabMetricChildIntent.Reset) }) { Text("Reset") }
+            Button(onClick = { holder.metricChildStore.dispatch(LabMetricChildAction.Bump) }, modifier = Modifier.testTag("lab_child_bump_button")) { Text("+5") }
+            OutlinedButton(onClick = { holder.metricChildStore.dispatch(LabMetricChildAction.Reset) }) { Text("Reset") }
           }
         }
       }
@@ -325,7 +317,7 @@ private fun ChildStoresBenchCard(state: LabContract.State, holder: LabStoreHolde
         listOf("All", "Core", "Platform", "AI").forEach { tag ->
           FilterChip(
             selected = state.childFilterTag == tag,
-            onClick = { holder.filterChildStore.dispatch(LabFilterChildIntent.SelectTag(tag)) },
+            onClick = { holder.filterChildStore.dispatch(LabFilterChildAction.SelectTag(tag)) },
             label = { Text(tag) },
           )
         }
@@ -334,10 +326,10 @@ private fun ChildStoresBenchCard(state: LabContract.State, holder: LabStoreHolde
       Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
           Column(modifier = Modifier.weight(1f)) {
-            Text("WhileSubscribed EventSource Ticker", style = MaterialTheme.typography.labelLarge)
+            Text("WhileSubscribed observe() Ticker", style = MaterialTheme.typography.labelLarge)
             Text("Ticks received while visible: ${state.tickerCount}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
-          Switch(checked = state.tickerEnabled, onCheckedChange = { holder.store.dispatch(LabContract.Intent.ToggleTicker) })
+          Switch(checked = state.tickerEnabled, onCheckedChange = { holder.store.dispatch(LabContract.Action.ToggleTicker) })
         }
       }
 
@@ -480,7 +472,7 @@ private fun PlatformPortsBenchCard(state: LabContract.State, holder: LabStoreHol
         }
 
         Button(
-          onClick = { holder.store.dispatch(LabContract.Intent.RunHttpProbe) },
+          onClick = { holder.store.dispatch(LabContract.Action.RunHttpProbe) },
           modifier = Modifier.fillMaxWidth().height(48.dp).testTag("lab_http_probe_button"),
         ) {
           Text("Run HTTP Probe (EkamHttpClient)")
@@ -502,13 +494,13 @@ private fun PlatformPortsBenchCard(state: LabContract.State, holder: LabStoreHol
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
           OutlinedButton(
-            onClick = { holder.store.dispatch(LabContract.Intent.TriggerHandledCrash) },
+            onClick = { holder.store.dispatch(LabContract.Action.TriggerHandledCrash) },
             modifier = Modifier.weight(1f).height(48.dp).testTag("lab_crash_trigger_button"),
           ) {
             Text("Trigger Crash (${crashes.size})")
           }
           OutlinedButton(
-            onClick = { holder.store.dispatch(LabContract.Intent.TriggerStrictModeCheck) },
+            onClick = { holder.store.dispatch(LabContract.Action.TriggerStrictModeCheck) },
             modifier = Modifier.weight(1f).height(48.dp).testTag("lab_strict_mode_button"),
           ) {
             Text("Test StrictMode")
@@ -517,13 +509,13 @@ private fun PlatformPortsBenchCard(state: LabContract.State, holder: LabStoreHol
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
           OutlinedButton(
-            onClick = { holder.store.dispatch(LabContract.Intent.TriggerReviewCheck) },
+            onClick = { holder.store.dispatch(LabContract.Action.TriggerReviewCheck) },
             modifier = Modifier.weight(1f).height(48.dp),
           ) {
             Text("In-App Review")
           }
           OutlinedButton(
-            onClick = { holder.store.dispatch(LabContract.Intent.EnqueueBackgroundSync) },
+            onClick = { holder.store.dispatch(LabContract.Action.EnqueueBackgroundSync) },
             modifier = Modifier.weight(1f).height(48.dp),
           ) {
             Text("WorkSync (${workJobs.size})")
@@ -625,7 +617,7 @@ private fun OnDeviceAiBenchCard(state: LabContract.State, holder: LabStoreHolder
 
       OutlinedTextField(
         value = state.classifyInput,
-        onValueChange = { holder.store.dispatch(LabContract.Intent.ClassifyInputChanged(it)) },
+        onValueChange = { holder.store.dispatch(LabContract.Action.ClassifyInputChanged(it)) },
         label = { Text("Text to Classify Locally") },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),

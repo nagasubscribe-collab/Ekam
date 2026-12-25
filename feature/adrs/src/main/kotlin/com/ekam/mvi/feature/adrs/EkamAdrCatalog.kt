@@ -298,53 +298,55 @@ data class ToolingEnvelope(
     ),
     AdrDocument(
       id = "ADR-013",
-      title = "1.0-Native Child-Store Composition",
+      title = "Native Child-Store Composition via observe + onClose",
       status = "Accepted for 1.0",
-      chosen = "Explicit closeable child connection with state projection, effect mapping, ownership (OWNED/BORROWED), cancellation, and close-and-join semantics.",
-      context = "Child composition must define lifecycle and routing rather than rely on implicit collectors or ownership.",
+      chosen = "Compose child stores natively using observe(child.state), observe(child.events), and onClose = { child.close() } instead of a separate connection API.",
+      context = "Child composition must define lifecycle and routing clearly without adding an extra DSL verb or implicit ownership.",
       pros = listOf(
-        "State reaches the parent only through its serialized intent path.",
-        "One-shot child effects have an explicit mapping or are intentionally consumed.",
-        "Ownership and deterministic shutdown are visible at the connection boundary.",
+        "State and events reach the parent strictly through the single-writer actor.",
+        "Ownership is explicit in onClose = { child.close() }.",
+        "Zero extra concepts beyond the 6 core verbs.",
       ),
       cons = listOf(
-        "Callers must provide explicit state and effect mappings.",
-        "A child has one active parent connection at a time.",
+        "Parent explicitly declares which child streams it observes.",
       ),
-      alternativesRejected = "Implicit effect forwarding; implicit child ownership; merging child persistence or time-travel history into the parent.",
-      contractSnippet = """parent.connectChildStore(
-  child = child,
-  ownership = ChildStoreOwnership.OWNED,
-  mapStateToParentIntent = { Intent.ChildChanged(it) },
-  mapEffectToParentIntent = { null },
-)""",
+      alternativesRejected = "Dedicated connectChildStore API; implicit effect forwarding; merging child time-travel history into the parent.",
+      contractSnippet = """createStore(..., onClose = { child.close() }) {
+  observe(child.state, name = "child") { s -> update { copy(child = s) } }
+  observe(child.events, name = "child-events") { e -> emitEvent(map(e)) }
+}""",
     ),
     AdrDocument(
       id = "ADR-014",
-      title = "Ekam 1.0 Public Architecture Ratification",
+      title = "Unified 6-Verb MVI DSL & @EkamDsl Ratification",
       status = "Accepted for 1.0",
-      chosen = "One progressive DSL; no public command generic; pure synchronous reducers; extensible runtime events; runtime/wire separation; immutable injectable runtime; separate retry policies; platform-neutral persistence.",
-      context = "The 1.0 architecture required explicit project-owner decisions for its public authoring model and runtime boundaries.",
+      chosen = "One unified 6-verb DSL (on, onStart, observe, update, task, emitEvent) guarded by @EkamDsl; EkamStore<S, A, E>; actor-routed TaskScope; Standalone Store + Thin ViewModel.",
+      context = "Ekam 1.0 eliminates Tier-1/Tier-2 splits, marker interfaces, and boilerplate result intents for a 10-minute developer onboarding curve and zero-assumption LLM code generation.",
       pros = listOf(
-        "A single authoring model scales from simple stores to advanced workflows.",
-        "Internal typed task descriptors preserve scheduler diagnostics without exposing a command generic.",
-        "Runtime configuration and persistence remain injectable and platform-neutral.",
+        "Six verbs cover sync state updates, startup, flow observation, keyed async tasks with debounce/retry/onError, and ephemeral events.",
+        "@EkamDsl enforces pure synchronous update { ... } blocks at compile time.",
+        "TaskScope.update and TaskScope.emitEvent route back through the single-writer actor.",
       ),
       cons = listOf(
-        "The approved direction still requires compile-tested signatures and a complete runtime acceptance matrix.",
-        "Samples and documentation must migrate to the implemented 1.0 API, not illustrative placeholders.",
+        "Async results commit directly inside task blocks rather than requiring separate result Action subtypes.",
       ),
-      alternativesRejected = "Separate simple/advanced APIs; public command generic; suspending reducers; sealed public event root; mutable global runtime configuration; Android types in core.",
-      contractSnippet = """// Approved architecture direction (illustrative, not a finalized API)
-EkamRuntime(config = EkamStoreConfig(...))
-  .store<State, Intent, Effect> { /* progressive DSL */ }""",
+      alternativesRejected = "Separate SimpleEkamStore/full store tiers; public command generic; marker interfaces (EkamState/EkamIntent/EkamEffect); EkamViewModel inheritance.",
+      contractSnippet = """createStore<State, Action, Event>("Search", State(), scope) {
+  on<Action.QueryChanged> { a ->
+    update { copy(query = a.q, isLoading = true) }
+    task("search", TaskMode.Latest, debounce = 300.milliseconds) {
+      val items = repo.search(a.q)
+      update { copy(items = items, isLoading = false) }
+    }
+  }
+}""",
     ),
   )
 
   val benchmarkRows: List<FrameworkBenchmarkRow> = listOf(
-    FrameworkBenchmarkRow("Pure Sync Reducer", "No", "Partial", "Yes", "Yes", "Plugin", "Yes + Simple DSL"),
-    FrameworkBenchmarkRow("Per-Key Concurrency (4 modes)", "Manual", "Partial", "Manual", "Manual", "Manual", "First-Class"),
-    FrameworkBenchmarkRow("EventSource + WhileSubscribed", "Yes", "Yes", "Yes", "Yes", "Yes", "First-Class"),
+    FrameworkBenchmarkRow("Pure Sync Transitions (@EkamDsl)", "No", "Partial", "Yes", "Yes", "Plugin", "Unified 6-Verb DSL"),
+    FrameworkBenchmarkRow("Per-Key TaskMode (4 modes + debounce)", "Manual", "Partial", "Manual", "Manual", "Manual", "First-Class"),
+    FrameworkBenchmarkRow("observe() + WhileSubscribed", "Yes", "Yes", "Yes", "Yes", "Yes", "First-Class"),
     FrameworkBenchmarkRow("Loadable<T> & PagedState<T>", "No", "Async<T>", "No", "No", "No", "Both Built-In"),
     FrameworkBenchmarkRow("SavedStateHandle Saver", "Partial", "@Persist", "Manual", "Manual", "Plugin", "R8-Safe Saver"),
     FrameworkBenchmarkRow("Time-Travel + AI Trace JSON", "No", "No", "IDE Only", "No", "Plugin", "In-App + JSON"),
@@ -355,15 +357,15 @@ EkamRuntime(config = EkamStoreConfig(...))
   )
 
   val llmPlaybookSummary: String = """
-# AGENTS.md — Ekam MVI 2.0 Architecture Rules
-1. Treat ADR-014 as the authority for the approved 1.0 public architecture; do not copy 1.0 APIs into new examples.
-2. Use one progressive store-authoring DSL for both simple and advanced features; its production signatures must be taken from the implemented API, not invented from this summary.
-3. Keep state immutable and reducers synchronous and pure. A matched intent handler produces one logical state transition; keep I/O, suspension, dispatchers, clocks, and coroutine launches outside reducers.
-4. Do not expose a public command generic. Keep typed task descriptors and scheduling details internal to the runtime.
-5. Keep public runtime events extensible. Adapt runtime events to the separately versioned ADR-012 tooling wire protocol; change the wire version only when its serialized contract changes.
-6. Inject immutable EkamRuntime / EkamStoreConfig. Do not require mutable process-global configuration.
-7. Keep task retry and event-source retry policies distinct. Keep core persistence platform-neutral and Android SavedStateHandle integration in :ekam-android.
-8. Child stores use the explicit ADR-013 connection contract: state projection, effect mapping, ownership, cancellation, and shutdown.
-9. Do not claim APIs are stable until compile-tested. Verify behavior with focused deterministic tests and the complete CI matrix.
+# AGENTS.md — Ekam MVI 1.0 Unified 6-Verb DSL Rules
+1. Use EkamStore<S, A, E> via createStore { ... } (or StateStore<S, A> via createStateStore { ... }). No marker interfaces, no public Command generic, no SimpleEkamStore.
+2. Author stores using the 6 @EkamDsl verbs: on<Action>, onStart, observe, update, task, emitEvent.
+3. Keep update { copy(...) } pure and synchronous. Put I/O, suspension, debounce, and retries inside task(key, mode, debounce, retry, onError) { ... }.
+4. TaskScope.update and TaskScope.emitEvent route back through the single-writer actor; CancellationException is always rethrown before retry or onError.
+5. Use emitEvent(...) only for ephemeral UI cues (snackbars, navigation, haptics); dialogs, banners, and persistent errors belong in state.
+6. Standardize Android hosting on Standalone Store + Thin ViewModel (viewModelScope, state, events, onAction, onCleared -> store.close()) + CollectEvents(events).
+7. Compose child stores natively via observe(child.state), observe(child.events), and onClose = { child.close() }.
+8. Keep :ekam-core pure JVM and Android-free; keep SavedStateHandle strictly in :ekam-android.
+9. Verify behavior with StoreTestHarness (store.test(this)) and the full CI verification matrix.
   """.trimIndent()
 }

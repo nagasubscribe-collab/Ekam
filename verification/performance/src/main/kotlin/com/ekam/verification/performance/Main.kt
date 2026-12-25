@@ -1,20 +1,18 @@
 package com.ekam.verification.performance
 
-import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.EkamRuntime
-import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.StoreObserver
 import com.ekam.mvi.core.TraceEntry
 import com.ekam.mvi.core.TransitionCommittedEvent
-import com.ekam.mvi.core.ekamStore
+import com.ekam.mvi.core.createStateStore
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.ceil
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
-private data class CounterState(val count: Long = 0L) : EkamState
-private data object Increment : EkamIntent
+private data class CounterState(val count: Long = 0L)
+private data object Increment
 
 private const val WARMUP_OPERATIONS = 100_000
 private const val MEASURED_OPERATIONS = 100_000
@@ -123,14 +121,14 @@ private suspend fun kotlinx.coroutines.CoroutineScope.runObserverScenario(
 private fun kotlinx.coroutines.CoroutineScope.newStore(
   observers: List<StoreObserver> = emptyList(),
 ) =
-  ekamStore<CounterState, Increment>(
+  createStateStore<CounterState, Increment>(
     name = "ekam-throughput-baseline",
     initialState = CounterState(),
     scope = this,
     runtime = EkamRuntime(observers = observers),
   ) {
     on<Increment> {
-      reduce { copy(count = count + 1L) }
+      update { copy(count = count + 1L) }
     }
   }
 

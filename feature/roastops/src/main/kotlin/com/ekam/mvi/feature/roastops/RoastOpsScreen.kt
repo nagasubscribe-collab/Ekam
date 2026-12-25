@@ -67,7 +67,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.ekam.mvi.android.CollectEffects
+import com.ekam.mvi.android.CollectEvents
 import com.ekam.mvi.android.collectState
 import com.ekam.mvi.core.Loadable
 import com.ekam.mvi.platform.UpdateAvailability
@@ -79,7 +79,7 @@ import java.util.Locale
  * Top-level Compose entry point for the RoastOps Specialty Coffee showcase feature.
  *
  * Collects [RoastOpsContract.State] lifecycle-safely via `collectState()`, handles one-shot
- * snackbar effects via `CollectEffects`, intercepts system back navigation when on sub-steps,
+ * snackbar events via `CollectEvents`, intercepts system back navigation when on sub-steps,
  * and routes between Catalog, Bean Detail, Cart, and Order Receipt views.
  *
  * @param holder Feature store holder providing parent and child stores.
@@ -96,16 +96,16 @@ fun RoastOpsFeatureRoot(
 ) {
   val state by holder.store.collectState()
 
-  holder.store.CollectEffects { effect ->
-    when (effect) {
-      is RoastOpsContract.Effect.ShowSnackbar -> snackbarHostState.showSnackbar(effect.message)
-      is RoastOpsContract.Effect.OrderCompletedHaptic -> Unit
+  holder.store.CollectEvents { event ->
+    when (event) {
+      is RoastOpsContract.Event.ShowSnackbar -> snackbarHostState.showSnackbar(event.message)
+      is RoastOpsContract.Event.OrderCompletedHaptic -> Unit
     }
   }
 
   if (state.step != RoastOpsScreenStep.Catalog) {
     BackHandler {
-      holder.store.dispatch(RoastOpsContract.Intent.BackToCatalog)
+      holder.store.dispatch(RoastOpsContract.Action.BackToCatalog)
     }
   }
 
@@ -117,12 +117,12 @@ fun RoastOpsFeatureRoot(
       RoastOpsScreenStep.Catalog -> RoastOpsCatalogView(
         state = state,
         assets = assets,
-        onSearch = { holder.store.dispatch(RoastOpsContract.Intent.SearchChanged(it)) },
+        onSearch = { holder.store.dispatch(RoastOpsContract.Action.SearchChanged(it)) },
         onSelectRoast = { holder.selectRoastFilter(it) },
-        onBeanClick = { holder.store.dispatch(RoastOpsContract.Intent.BeanClicked(it)) },
-        onLoadMore = { holder.store.dispatch(RoastOpsContract.Intent.LoadNextPage) },
-        onRetry = { holder.store.dispatch(RoastOpsContract.Intent.RetryCatalog) },
-        onOpenCart = { holder.store.dispatch(RoastOpsContract.Intent.OpenCart) },
+        onBeanClick = { holder.store.dispatch(RoastOpsContract.Action.BeanClicked(it)) },
+        onLoadMore = { holder.store.dispatch(RoastOpsContract.Action.LoadNextPage) },
+        onRetry = { holder.store.dispatch(RoastOpsContract.Action.RetryCatalog) },
+        onOpenCart = { holder.store.dispatch(RoastOpsContract.Action.OpenCart) },
         onStartUpdate = { holder.startUpdate(UpdateMode.Flexible) },
         onCompleteUpdate = { holder.completeUpdate() },
         onDismissUpdate = { holder.dismissUpdate() },
@@ -131,25 +131,25 @@ fun RoastOpsFeatureRoot(
       RoastOpsScreenStep.Detail -> RoastOpsDetailView(
         state = state,
         assets = assets,
-        onBack = { holder.store.dispatch(RoastOpsContract.Intent.BackToCatalog) },
-        onGrindSelect = { holder.store.dispatch(RoastOpsContract.Intent.GrindSelected(it)) },
-        onWeightSelect = { holder.store.dispatch(RoastOpsContract.Intent.WeightSelected(it)) },
-        onAddToCart = { holder.store.dispatch(RoastOpsContract.Intent.AddConfiguredBeanToCart) },
-        onOpenCart = { holder.store.dispatch(RoastOpsContract.Intent.OpenCart) },
-        onRefreshTip = { holder.store.dispatch(RoastOpsContract.Intent.RequestAiBaristaTip) },
+        onBack = { holder.store.dispatch(RoastOpsContract.Action.BackToCatalog) },
+        onGrindSelect = { holder.store.dispatch(RoastOpsContract.Action.GrindSelected(it)) },
+        onWeightSelect = { holder.store.dispatch(RoastOpsContract.Action.WeightSelected(it)) },
+        onAddToCart = { holder.store.dispatch(RoastOpsContract.Action.AddConfiguredBeanToCart) },
+        onOpenCart = { holder.store.dispatch(RoastOpsContract.Action.OpenCart) },
+        onRefreshTip = { holder.store.dispatch(RoastOpsContract.Action.RequestAiBaristaTip) },
       )
 
       RoastOpsScreenStep.Cart -> RoastOpsCartView(
         state = state,
-        onBack = { holder.store.dispatch(RoastOpsContract.Intent.BackToCatalog) },
-        onIncrement = { holder.store.dispatch(RoastOpsContract.Intent.IncrementCartLine(it)) },
-        onDecrement = { holder.store.dispatch(RoastOpsContract.Intent.DecrementCartLine(it)) },
-        onPlaceOrder = { holder.store.dispatch(RoastOpsContract.Intent.PlaceOrderClicked) },
+        onBack = { holder.store.dispatch(RoastOpsContract.Action.BackToCatalog) },
+        onIncrement = { holder.store.dispatch(RoastOpsContract.Action.IncrementCartLine(it)) },
+        onDecrement = { holder.store.dispatch(RoastOpsContract.Action.DecrementCartLine(it)) },
+        onPlaceOrder = { holder.store.dispatch(RoastOpsContract.Action.PlaceOrderClicked) },
       )
 
       RoastOpsScreenStep.Receipt -> RoastOpsReceiptView(
         receipt = state.lastReceipt,
-        onDone = { holder.store.dispatch(RoastOpsContract.Intent.BackToCatalog) },
+        onDone = { holder.store.dispatch(RoastOpsContract.Action.BackToCatalog) },
       )
     }
   }
@@ -679,7 +679,7 @@ private fun RoastOpsCartView(
         Column {
           Text("RoastOps Cart & Checkout", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
           Text(
-            text = "${state.checkoutVariant.badge} • ConcurrencyPolicy.Drop",
+            text = "${state.checkoutVariant.badge} • TaskMode.Drop",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.tertiary,
             modifier = Modifier.testTag("roastops_ab_variant_badge"),

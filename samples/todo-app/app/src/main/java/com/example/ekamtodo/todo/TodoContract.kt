@@ -1,8 +1,5 @@
 package com.example.ekamtodo.todo
 
-import com.ekam.mvi.core.EkamEffect
-import com.ekam.mvi.core.EkamIntent
-import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.StateSaver
 
 enum class TodoFilter { All, Active, Done }
@@ -20,7 +17,7 @@ data class TodoState(
   val isLoading: Boolean = true,
   val pendingMutations: Int = 0,
   val errorMessage: String? = null,
-) : EkamState {
+) {
   val visibleItems: List<TodoItem>
     get() = when (filter) {
       TodoFilter.All -> items
@@ -31,23 +28,17 @@ data class TodoState(
   val isSaving: Boolean get() = pendingMutations > 0
 }
 
-sealed interface TodoIntent : EkamIntent {
-  data object Load : TodoIntent
-  data class DraftChanged(val text: String) : TodoIntent
-  data object AddTodo : TodoIntent
-  data class ToggleTodo(val id: String) : TodoIntent
-  data class DeleteTodo(val id: String) : TodoIntent
-  data class SelectFilter(val filter: TodoFilter) : TodoIntent
-
-  data class Loaded(val items: List<TodoItem>) : TodoIntent
-  data class Created(val todo: TodoItem) : TodoIntent
-  data class Updated(val todo: TodoItem) : TodoIntent
-  data class Deleted(val id: String) : TodoIntent
-  data class OperationFailed(val operation: TodoRepositoryOperation, val message: String) : TodoIntent
+sealed interface TodoAction {
+  data object Load : TodoAction
+  data class DraftChanged(val text: String) : TodoAction
+  data object AddTodo : TodoAction
+  data class ToggleTodo(val id: String) : TodoAction
+  data class DeleteTodo(val id: String) : TodoAction
+  data class SelectFilter(val filter: TodoFilter) : TodoAction
 }
 
-sealed interface TodoEffect : EkamEffect {
-  data class ShowMessage(val text: String) : TodoEffect
+sealed interface TodoEvent {
+  data class ShowMessage(val text: String) : TodoEvent
 }
 
 object TodoStateSaver : StateSaver<TodoState> {

@@ -1,11 +1,13 @@
 package com.example.ekamweather.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
+import com.ekam.mvi.android.collectState
 import com.ekam.mvi.core.DefaultEkamDispatchers
 import com.ekam.mvi.core.EkamError
 import com.ekam.mvi.core.EkamErrorException
@@ -19,11 +21,11 @@ import com.example.ekamweather.domain.DailyForecast
 import com.example.ekamweather.domain.WeatherCity
 import com.example.ekamweather.domain.WeatherReport
 import com.example.ekamweather.domain.WeatherRepository
+import com.example.ekamweather.presentation.WeatherAction
 import com.example.ekamweather.presentation.WeatherFlags
-import com.example.ekamweather.presentation.WeatherIntent
 import com.example.ekamweather.presentation.WeatherPlatformPorts
 import com.example.ekamweather.presentation.WeatherRoute
-import com.example.ekamweather.presentation.createWeatherStore
+import com.example.ekamweather.presentation.WeatherStore
 import com.example.ekamweather.presentation.toWeatherPorts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -145,18 +147,23 @@ class WeatherScreenRobotTest {
         reportFor(city, tempC = if (city.name == "Seattle") 10.0 else 20.0)
     }
     val ports = testWeatherPorts()
-    val store = createWeatherStore(
-      parentScope = scope,
-      repository = repository,
-      ports = ports,
+    val store = WeatherStore(repository = repository, ports = ports).create(
+      scope = scope,
       searchDebounceMs = 0L,
     )
     composeRule.setContent {
       MaterialTheme {
-        WeatherScreen(store = store, ports = ports, navigator = navigator)
+        val state by store.collectState()
+        WeatherScreen(
+          state = state,
+          events = store.events,
+          onAction = store::dispatch,
+          ports = ports,
+          navigator = navigator,
+        )
       }
     }
-    store.dispatch(WeatherIntent.LoadCurrent)
+    store.dispatch(WeatherAction.LoadCurrent)
 
     WeatherScreenRobot(composeRule)
       .given("initial weather loads for San Francisco") {
@@ -191,13 +198,19 @@ class WeatherScreenRobotTest {
       override suspend fun fetchWeather(city: WeatherCity): WeatherReport = reportFor(city, tempC = 18.0)
     }
     val ports = testWeatherPorts()
-    val store = createWeatherStore(parentScope = scope, repository = repository, ports = ports)
+    val store = WeatherStore(repository = repository, ports = ports).create(scope = scope)
     composeRule.setContent {
       MaterialTheme {
-        WeatherScreen(store = store, ports = ports)
+        val state by store.collectState()
+        WeatherScreen(
+          state = state,
+          events = store.events,
+          onAction = store::dispatch,
+          ports = ports,
+        )
       }
     }
-    store.dispatch(WeatherIntent.LoadCurrent)
+    store.dispatch(WeatherAction.LoadCurrent)
 
     WeatherScreenRobot(composeRule)
       .given("initial weather is displayed") {
@@ -228,13 +241,19 @@ class WeatherScreenRobotTest {
       }
     }
     val ports = testWeatherPorts()
-    val store = createWeatherStore(parentScope = scope, repository = repository, ports = ports)
+    val store = WeatherStore(repository = repository, ports = ports).create(scope = scope)
     composeRule.setContent {
       MaterialTheme {
-        WeatherScreen(store = store, ports = ports)
+        val state by store.collectState()
+        WeatherScreen(
+          state = state,
+          events = store.events,
+          onAction = store::dispatch,
+          ports = ports,
+        )
       }
     }
-    store.dispatch(WeatherIntent.LoadCurrent)
+    store.dispatch(WeatherAction.LoadCurrent)
 
     WeatherScreenRobot(composeRule)
       .given("initial load fails and shows the error card") {

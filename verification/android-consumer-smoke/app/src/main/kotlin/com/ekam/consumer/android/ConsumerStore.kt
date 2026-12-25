@@ -5,20 +5,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.SavedStateHandle
+import com.ekam.mvi.android.CollectEvents
 import com.ekam.mvi.android.collectState
 import com.ekam.mvi.android.persist
-import com.ekam.mvi.core.EkamEffect
-import com.ekam.mvi.core.EkamIntent
-import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.EkamStore
 import com.ekam.mvi.core.StateSaver
-import com.ekam.mvi.core.ekamStore
+import com.ekam.mvi.core.createStore
 import kotlinx.coroutines.CoroutineScope
 
-private data class CounterState(val count: Int = 0) : EkamState
+private data class CounterState(val count: Int = 0)
 
-private sealed interface CounterIntent : EkamIntent {
-  data object Increment : CounterIntent
+private sealed interface CounterAction {
+  data object Increment : CounterAction
+}
+
+private sealed interface CounterEvent {
+  data object ReachedTen : CounterEvent
 }
 
 private object CounterStateSaver : StateSaver<CounterState> {
@@ -31,36 +33,38 @@ private object CounterStateSaver : StateSaver<CounterState> {
 private fun createPersistedCounterStore(
   scope: CoroutineScope,
   savedStateHandle: SavedStateHandle,
-): EkamStore<CounterState, CounterIntent, EkamEffect> {
+): EkamStore<CounterState, CounterAction, CounterEvent> {
   val persistence = savedStateHandle.persist(CounterStateSaver)
-  return ekamStore<CounterState, CounterIntent, EkamEffect>(
+  return createStore(
     name = "android-consumer-counter",
     initialState = CounterState(),
     scope = scope,
     persistence = persistence,
   ) {
-    on<CounterIntent.Increment> {
-      reduce { copy(count = count + 1) }
+    on<CounterAction.Increment> {
+      update { copy(count = count + 1) }
+      if (currentState.count == 10) emitEvent(CounterEvent.ReachedTen)
     }
   }
 }
 
 @Composable
-private fun CounterContent(store: EkamStore<CounterState, CounterIntent, EkamEffect>) {
+private fun CounterContent(store: EkamStore<CounterState, CounterAction, CounterEvent>) {
   val state by store.collectState()
+  CollectEvents(store.events) { _ -> }
   Text("Count: ${state.count}")
 }
 
 @Composable
 private fun InvalidStoreCreationDuringComposition() {
   val scope = rememberCoroutineScope()
-  ekamStore<CounterState, CounterIntent, EkamEffect>(
+  createStore<CounterState, CounterAction, CounterEvent>(
     name = "invalid-composable-store",
     initialState = CounterState(),
     scope = scope,
   ) {
-    on<CounterIntent.Increment> {
-      reduce { copy(count = count + 1) }
+    on<CounterAction.Increment> {
+      update { copy(count = count + 1) }
     }
   }
 }

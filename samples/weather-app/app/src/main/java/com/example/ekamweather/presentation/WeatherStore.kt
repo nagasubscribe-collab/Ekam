@@ -6,67 +6,72 @@ import androidx.lifecycle.viewModelScope
 import com.ekam.mvi.android.persist
 import com.ekam.mvi.core.EkamStore
 import com.ekam.mvi.core.StatePersistence
-import com.ekam.mvi.core.ekamStore
+import com.ekam.mvi.core.createStore
 import com.ekam.mvi.platform.createAppUpdateChildStore
 import com.example.ekamweather.domain.WeatherRepository
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 internal const val PREF_UNIT_KEY = "weather_temperature_unit"
 internal const val PREF_BG_SYNC_KEY = "weather_bg_sync_enabled"
 internal const val WEATHER_LOG_TAG = "WeatherStore"
 
 /**
- * Composes the Weather feature store from focused [com.ekam.mvi.core.EkamStoreBuilder] extensions:
- * - [registerWeatherEventSources] — declarative platform [com.ekam.mvi.core.EventSource] streams
- * - [registerForecastHandlers] — forecast loading, debounced city search, and connectivity refresh
+ * Standalone Weather store factory composed from focused [com.ekam.mvi.core.StoreBuilder] extensions:
+ * - [registerWeatherStreams] — declarative platform `observe(...)` streams
+ * - [registerForecastHandlers] — forecast loading, debounced city search, and day-detail navigation
  * - [registerPreferencesAndAiHandlers] — durable preferences, background sync, and on-device AI
- * - [registerPlatformControlHandlers] — QA/session controls and OWNED in-app update child store
+ * - [registerPlatformControlHandlers] — QA/session controls and owned in-app update child store
  */
-fun createWeatherStore(
-  parentScope: CoroutineScope,
-  repository: WeatherRepository,
-  ports: WeatherPlatformPorts,
-  initialState: WeatherState = WeatherState(),
-  persistence: StatePersistence<WeatherState>? = null,
-  searchDebounceMs: Long = 250L,
-  autoCheckUpdates: Boolean = false,
-): EkamStore<WeatherState, WeatherIntent, WeatherEffect> {
-  val updateChild = createAppUpdateChildStore(
-    updater = ports.appUpdater,
-    scope = parentScope,
-    autoCheck = autoCheckUpdates,
-    runtime = ports.runtime,
-  )
-  return ekamStore<WeatherState, WeatherIntent, WeatherEffect>(
-    name = "WeatherStore",
-    initialState = initialState,
-    scope = parentScope,
-    runtime = ports.runtime,
-  ) {
-    persistence?.let { persist(it) }
-    registerWeatherEventSources(ports)
-    registerForecastHandlers(
-      repository = repository,
-      ports = ports,
-      searchDebounceMs = searchDebounceMs,
+class WeatherStore(
+  private val repository: WeatherRepository,
+  private val ports: WeatherPlatformPorts,
+) {
+  fun create(
+    scope: CoroutineScope,
+    initialState: WeatherState = WeatherState(),
+    persistence: StatePersistence<WeatherState>? = null,
+    searchDebounceMs: Long = 250L,
+    autoCheckUpdates: Boolean = false,
+  ): EkamStore<WeatherState, WeatherAction, WeatherEvent> {
+    val updateChild = createAppUpdateChildStore(
+      updater = ports.appUpdater,
+      scope = scope,
+      autoCheck = autoCheckUpdates,
+      runtime = ports.runtime,
     )
-    registerPreferencesAndAiHandlers(ports)
-    registerPlatformControlHandlers(
-      ports = ports,
-      updateChild = updateChild,
-    )
+    return createStore(
+      name = "WeatherStore",
+      initialState = initialState,
+      scope = scope,
+      runtime = ports.runtime,
+      persistence = persistence,
+      onClose = { updateChild.close() },
+    ) {
+      registerWeatherStreams(repository = repository, ports = ports)
+      registerForecastHandlers(
+        repository = repository,
+        ports = ports,
+        searchDebounceMs = searchDebounceMs,
+      )
+      registerPreferencesAndAiHandlers(ports)
+      registerPlatformControlHandlers(
+        ports = ports,
+        updateChild = updateChild,
+      )
+    }
   }
 }
 
+/** Thin Android ViewModel host owning [viewModelScope], SavedStateHandle persistence, and store cleanup. */
 class WeatherViewModel(
-  repository: WeatherRepository,
+  weatherStore: WeatherStore,
   val ports: WeatherPlatformPorts,
   savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
-  val store: EkamStore<WeatherState, WeatherIntent, WeatherEffect> = createWeatherStore(
-    parentScope = viewModelScope,
-    repository = repository,
-    ports = ports,
+  private val store = weatherStore.create(
+    scope = viewModelScope,
     persistence = savedStateHandle.persist(
       saver = WeatherStateSaver,
       dispatcher = ports.runtime.dispatchers.main,
@@ -74,9 +79,16 @@ class WeatherViewModel(
     autoCheckUpdates = true,
   )
 
+  val state: StateFlow<WeatherState> = store.state
+  val events: Flow<WeatherEvent> = store.events
+
   init {
     ports.analytics.trackScreen("WeatherHome")
-    store.dispatch(WeatherIntent.LoadCurrent)
+    store.dispatch(WeatherAction.LoadCurrent)
+  }
+
+  fun onAction(action: WeatherAction) {
+    store.dispatch(action)
   }
 
   override fun onCleared() {

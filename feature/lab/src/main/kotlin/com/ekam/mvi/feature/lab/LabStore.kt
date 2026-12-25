@@ -2,64 +2,51 @@ package com.ekam.mvi.feature.lab
 
 import androidx.lifecycle.SavedStateHandle
 import com.ekam.mvi.android.SavedStateHandleBridge
-import com.ekam.mvi.core.ChildStoreOwnership
-import com.ekam.mvi.core.ConcurrencyPolicy
 import com.ekam.mvi.core.EkamExperimentalApi
-import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.EkamResult
-import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.EkamStore
+import com.ekam.mvi.core.ObserveMode
 import com.ekam.mvi.core.StoreObserver
 import com.ekam.mvi.core.TaskLifecycleEvent
 import com.ekam.mvi.core.TaskLifecycleOutcome
-import com.ekam.mvi.core.SubscriptionMode
-import com.ekam.mvi.core.ekamStore
-import com.ekam.mvi.core.eventSource
+import com.ekam.mvi.core.TaskMode
+import com.ekam.mvi.core.createStateStore
+import com.ekam.mvi.core.createStore
 import com.ekam.mvi.platform.EkamHttpMethod
 import com.ekam.mvi.platform.EkamHttpRequest
 import com.ekam.mvi.platform.EkamPlatform
-import com.ekam.mvi.platform.toEkamRuntime
 import com.ekam.mvi.platform.EkamWorkRequest
-import com.ekam.mvi.platform.OnDeviceAiContract
 import com.ekam.mvi.platform.ReviewPromptResult
 import com.ekam.mvi.platform.createOnDeviceAiChildStore
-import kotlinx.coroutines.CancellationException
+import com.ekam.mvi.platform.toEkamRuntime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.time.Duration.Companion.milliseconds
 
-/** State for the Lab's child store demonstrating explicit 2.0 state projection. */
-data class LabMetricChildState(val metric: Int = 42) : EkamState
+/** State for the Lab's metric child store. */
+data class LabMetricChildState(val metric: Int = 42)
 
-/** Intents accepted by [LabStoreHolder.metricChildStore]. */
-sealed interface LabMetricChildIntent : EkamIntent {
-  /** Increments the child metric by 5. */
-  data object Bump : LabMetricChildIntent
-
-  /** Resets the child metric to 0. */
-  data object Reset : LabMetricChildIntent
+/** Actions accepted by [LabStoreHolder.metricChildStore]. */
+sealed interface LabMetricChildAction {
+  data object Bump : LabMetricChildAction
+  data object Reset : LabMetricChildAction
 }
 
-/** State for the Lab's child store demonstrating tag selection projection. */
-data class LabFilterChildState(val activeTag: String = "All") : EkamState
+/** State for the Lab's filter tag child store. */
+data class LabFilterChildState(val activeTag: String = "All")
 
-/** Intents accepted by [LabStoreHolder.filterChildStore]. */
-sealed interface LabFilterChildIntent : EkamIntent {
-  /** Selects a new filter [tag]. */
-  data class SelectTag(val tag: String) : LabFilterChildIntent
+/** Actions accepted by [LabStoreHolder.filterChildStore]. */
+sealed interface LabFilterChildAction {
+  data class SelectTag(val tag: String) : LabFilterChildAction
 }
 
 /**
- * Holds and wires the `EkamLabStore` parent together with three composable child stores
- * (`metricChildStore`, `filterChildStore`, and `onDeviceAiStore`) plus a `WhileSubscribed` ticker
- * `EventSource` and a custom `StoreObserver` tracking dropped jobs.
- *
- * @property platform Shared [EkamPlatform] container used by the 15-port diagnostics bench.
- * @param scope Parent [CoroutineScope] controlling the lifetime of the parent and child stores.
+ * Holds and wires `EkamLabStore` together with three composable child stores (`metricChildStore`,
+ * `filterChildStore`, and `onDeviceAiStore`) using `observe` + `onClose`.
  */
 @OptIn(EkamExperimentalApi::class)
 class LabStoreHolder(
@@ -70,27 +57,24 @@ class LabStoreHolder(
   private val runtime = platform.toEkamRuntime(additionalObservers = observers)
   private val simulatedHandle = SavedStateHandle()
 
-  /** Tier-1 `SimpleEkamStore` child store projecting numeric metric updates to [store]. */
-  val metricChildStore = ekamStore<LabMetricChildState, LabMetricChildIntent>(
+  val metricChildStore = createStateStore<LabMetricChildState, LabMetricChildAction>(
     name = "LabMetricChild",
     initialState = LabMetricChildState(),
     scope = scope,
     runtime = runtime,
   ) {
-    on<LabMetricChildIntent.Bump> { reduce { copy(metric = metric + 5) } }
-    on<LabMetricChildIntent.Reset> { reduce { copy(metric = 0) } }
+    on<LabMetricChildAction.Bump> { update { copy(metric = metric + 5) } }
+    on<LabMetricChildAction.Reset> { update { copy(metric = 0) } }
   }
 
-  /** Tier-1 `SimpleEkamStore` child store projecting filter tag selections to [store]. */
-  val filterChildStore = ekamStore<LabFilterChildState, LabFilterChildIntent>(
+  val filterChildStore = createStateStore<LabFilterChildState, LabFilterChildAction>(
     name = "LabFilterChild",
     initialState = LabFilterChildState(),
     scope = scope,
   ) {
-    on<LabFilterChildIntent.SelectTag> { intent -> reduce { copy(activeTag = intent.tag) } }
+    on<LabFilterChildAction.SelectTag> { action -> update { copy(activeTag = action.tag) } }
   }
 
-  /** Drop-in On-Device AI child store powering the Lab's AI Playground bench. */
   val onDeviceAiStore = createOnDeviceAiChildStore(
     ai = platform.onDeviceAi,
     scope = scope,
@@ -98,203 +82,199 @@ class LabStoreHolder(
     runtime = runtime,
   )
 
-
   private val pendingTaskJobIds = ConcurrentLinkedQueue<Int>()
   private val taskJobIds = ConcurrentHashMap<String, Int>()
 
-  val store: EkamStore<LabContract.State, LabContract.Intent, LabContract.Effect> =
-    ekamStore<LabContract.State, LabContract.Intent, LabContract.Effect>(
+  val store: EkamStore<LabContract.State, LabContract.Action, LabContract.Event> =
+    createStore(
       name = "EkamLabStore",
       initialState = LabContract.State(),
       scope = scope,
       runtime = runtime,
-      eventSources = listOf(
-        eventSource("lab_while_subscribed_ticker", SubscriptionMode.WhileSubscribed(1_500L)) {
-          flow {
-            var tick = 0
-            while (true) {
-              delay(1_200L)
-              emit(LabContract.Intent.TickerBeat(++tick))
-            }
+      onStatePersisted = { next -> SavedStateHandleBridge.save(simulatedHandle, ProcessDeathDraftSaver, next.draft) },
+      onClose = {
+        metricChildStore.close()
+        filterChildStore.close()
+        onDeviceAiStore.close()
+      },
+    ) {
+      observe(
+        flow = flow {
+          var tick = 0
+          while (true) {
+            delay(1_200L)
+            emit(++tick)
           }
         },
-      ),
-      onStatePersisted = { next -> SavedStateHandleBridge.save(simulatedHandle, ProcessDeathDraftSaver, next.draft) },
-    ) {
-      on<LabContract.Intent.SelectBench> { intent ->
-        reduce { copy(activeBench = intent.bench) }
+        name = "lab_while_subscribed_ticker",
+        mode = ObserveMode.WhileSubscribed(1_500.milliseconds),
+      ) {
+        if (currentState.tickerEnabled) update { copy(tickerCount = tickerCount + 1) }
       }
-      on<LabContract.Intent.SelectPolicy> { intent ->
-        reduce { copy(selectedPolicy = intent.policy) }
+
+      observe(metricChildStore.state, name = "metric_child") { childState ->
+        update {
+          copy(
+            childMetricValue = childState.metric,
+            childEventLog = (childEventLog + "MetricChild -> ${childState.metric}").takeLast(8),
+          )
+        }
       }
-      on<LabContract.Intent.FireSingleJob> {
-        val id = state.nextJobId
-        val policy = state.selectedPolicy
+
+      observe(filterChildStore.state, name = "filter_child") { childState ->
+        update {
+          copy(
+            childFilterTag = childState.activeTag,
+            childEventLog = (childEventLog + "FilterChild -> ${childState.activeTag}").takeLast(8),
+          )
+        }
+      }
+
+      observe(onDeviceAiStore.state, name = "on_device_ai_child") { childState ->
+        update { copy(aiState = childState) }
+      }
+
+      on<LabContract.Action.SelectBench> { action ->
+        update { copy(activeBench = action.bench) }
+      }
+      on<LabContract.Action.SelectMode> { action ->
+        update { copy(selectedMode = action.mode) }
+      }
+      on<LabContract.Action.FireSingleJob> {
+        val id = currentState.nextJobId
+        val mode = currentState.selectedMode
         pendingTaskJobIds.add(id)
-        reduce {
+        update {
           copy(
             nextJobId = id + 1,
             runs = (runs + ConcurrencyRunItem(
-              id, policy, JobRunStatus.Running, "Started (${policy.name})",
+              id, mode, JobRunStatus.Running, "Started (${mode.name})",
             )).takeLast(14),
           )
         }
-        runAsync(key = "lab_track_${policy.name}", policy = policy) {
-          val workMs = when (policy) {
-            ConcurrencyPolicy.Latest -> 450L
-            ConcurrencyPolicy.Sequential -> 260L
-            ConcurrencyPolicy.Drop -> 520L
-            ConcurrencyPolicy.Concurrent -> 320L
+        task(key = "lab_track_${mode.name}", mode = mode) {
+          val workMs = when (mode) {
+            TaskMode.Latest -> 450L
+            TaskMode.Sequential -> 260L
+            TaskMode.Drop -> 520L
+            TaskMode.Concurrent -> 320L
           }
           delay(workMs)
-          send(LabContract.Intent.JobFinished(
-            jobId = id,
-            policy = policy,
-            status = JobRunStatus.Completed,
-            note = "Completed in ${workMs}ms",
-          ))
+          update {
+            copy(runs = runs.map { item ->
+              if (item.id == id) item.copy(status = JobRunStatus.Completed, note = "Completed in ${workMs}ms") else item
+            })
+          }
         }
       }
-      on<LabContract.Intent.FireBurstFiveJobs> {
-        val policy = state.selectedPolicy
-        val firstId = state.nextJobId
+      on<LabContract.Action.FireBurstFiveJobs> {
+        val mode = currentState.selectedMode
+        val firstId = currentState.nextJobId
         val ids = (firstId until firstId + 5).toList()
         ids.forEach { pendingTaskJobIds.add(it) }
-        reduce {
+        update {
           copy(
             nextJobId = firstId + 5,
             runs = (runs + ids.map { id ->
-              ConcurrencyRunItem(id, policy, JobRunStatus.Running, "Burst #$id queued")
+              ConcurrencyRunItem(id, mode, JobRunStatus.Running, "Burst #$id queued")
             }).takeLast(16),
           )
         }
         ids.forEach { id ->
-          runAsync(key = "lab_track_${policy.name}", policy = policy) {
-            val workMs = when (policy) {
-              ConcurrencyPolicy.Latest -> 450L
-              ConcurrencyPolicy.Sequential -> 260L
-              ConcurrencyPolicy.Drop -> 520L
-              ConcurrencyPolicy.Concurrent -> 320L
+          task(key = "lab_track_${mode.name}", mode = mode) {
+            val workMs = when (mode) {
+              TaskMode.Latest -> 450L
+              TaskMode.Sequential -> 260L
+              TaskMode.Drop -> 520L
+              TaskMode.Concurrent -> 320L
             }
             delay(workMs)
-            send(LabContract.Intent.JobFinished(
-              jobId = id,
-              policy = policy,
-              status = JobRunStatus.Completed,
-              note = "Completed in ${workMs}ms",
-            ))
+            update {
+              copy(runs = runs.map { item ->
+                if (item.id == id) item.copy(status = JobRunStatus.Completed, note = "Completed in ${workMs}ms") else item
+              })
+            }
           }
         }
       }
-      on<LabContract.Intent.ClearRuns> { reduce { copy(runs = emptyList()) } }
-      on<LabContract.Intent.JobFinished> { intent ->
-        reduce {
+      on<LabContract.Action.ClearRuns> { update { copy(runs = emptyList()) } }
+      on<LabContract.Action.JobFinished> { action ->
+        update {
           copy(runs = runs.map { item ->
-            if (item.id == intent.jobId) item.copy(status = intent.status, note = intent.note) else item
+            if (item.id == action.jobId) item.copy(status = action.status, note = action.note) else item
           })
         }
       }
-      on<LabContract.Intent.UpdateDraftTitle> { intent ->
-        reduce { copy(draft = draft.copy(draftTitle = intent.title)) }
+      on<LabContract.Action.UpdateDraftTitle> { action ->
+        update { copy(draft = draft.copy(draftTitle = action.title)) }
       }
-      on<LabContract.Intent.IncrementDraftCounter> {
-        reduce { copy(draft = draft.copy(persistedCounter = draft.persistedCounter + 1)) }
+      on<LabContract.Action.IncrementDraftCounter> {
+        update { copy(draft = draft.copy(persistedCounter = draft.persistedCounter + 1)) }
       }
-      on<LabContract.Intent.IncrementTransientTicks> {
-        reduce {
+      on<LabContract.Action.IncrementTransientTicks> {
+        update {
           copy(draft = draft.copy(
             transientSessionTicks = draft.transientSessionTicks + 1,
             transientBannerVisible = true,
           ))
         }
       }
-      on<LabContract.Intent.SimulateProcessDeath> {
-        val draftSnapshot = state.draft
+      on<LabContract.Action.SimulateProcessDeath> {
+        val draftSnapshot = currentState.draft
         SavedStateHandleBridge.save(simulatedHandle, ProcessDeathDraftSaver, draftSnapshot)
         val savedKeys = ProcessDeathDraftSaver.save(draftSnapshot).keys.toList()
         val restored = SavedStateHandleBridge.restore(
           simulatedHandle, ProcessDeathDraftSaver, ProcessDeathDraftState(),
         )
-        reduce { copy(draft = restored, lastSavedBundleKeys = savedKeys) }
-        effect(LabContract.Effect.ShowMessage(
+        update { copy(draft = restored, lastSavedBundleKeys = savedKeys) }
+        emitEvent(LabContract.Event.ShowMessage(
           "Process killed & restored! Persisted draft kept; transient ticks reset to 0.",
         ))
       }
-      on<LabContract.Intent.ChildMetricUpdated> { intent ->
-        reduce {
-          copy(
-            childMetricValue = intent.value,
-            childEventLog = (childEventLog + "MetricChild -> ${intent.value}").takeLast(8),
+      on<LabContract.Action.ToggleTicker> { update { copy(tickerEnabled = !tickerEnabled) } }
+      on<LabContract.Action.RunHttpProbe> {
+        update { copy(lastNetworkTestResult = "Executing EkamHttpClient request...") }
+        task(
+          key = "lab_http_probe",
+          onError = { failure ->
+            update { copy(lastNetworkTestResult = "Crash safely recovered: ${failure.message}") }
+          },
+        ) {
+          val response = platform.httpClient.execute(
+            EkamHttpRequest(url = "ekam://lab/ping", method = EkamHttpMethod.GET),
           )
-        }
-      }
-      on<LabContract.Intent.ChildFilterUpdated> { intent ->
-        reduce {
-          copy(
-            childFilterTag = intent.tag,
-            childEventLog = (childEventLog + "FilterChild -> ${intent.tag}").takeLast(8),
-          )
-        }
-      }
-      on<LabContract.Intent.ToggleTicker> { reduce { copy(tickerEnabled = !tickerEnabled) } }
-      on<LabContract.Intent.TickerBeat> {
-        if (state.tickerEnabled) reduce { copy(tickerCount = tickerCount + 1) }
-      }
-      on<LabContract.Intent.RunHttpProbe> {
-        reduce { copy(lastNetworkTestResult = "Executing EkamHttpClient request...") }
-        runAsync(key = "lab_http_probe") {
-          try {
-            val response = platform.httpClient.execute(
-              EkamHttpRequest(url = "ekam://lab/ping", method = EkamHttpMethod.GET),
-            )
-            val summary = when (response) {
-              is EkamResult.Success -> "HTTP ${response.value.statusCode} OK (${response.value.latencyMs}ms) • ${response.value.body}"
-              is EkamResult.Failure -> "FAILED [${response.error.code}]: ${response.error.message}"
-            }
-            platform.logger.i("LabHttpProbe", summary)
-            send(LabContract.Intent.HttpProbeResult(summary))
-          } catch (cancelled: CancellationException) {
-            throw cancelled
-          } catch (failure: Exception) {
-            send(LabContract.Intent.HttpProbeResult(
-              "Crash safely recovered: ${failure.message}",
-            ))
+          val summary = when (response) {
+            is EkamResult.Success -> "HTTP ${response.value.statusCode} OK (${response.value.latencyMs}ms) • ${response.value.body}"
+            is EkamResult.Failure -> "FAILED [${response.error.code}]: ${response.error.message}"
           }
+          platform.logger.i("LabHttpProbe", summary)
+          update { copy(lastNetworkTestResult = summary) }
         }
       }
-      on<LabContract.Intent.HttpProbeResult> { intent ->
-        reduce { copy(lastNetworkTestResult = intent.summary) }
-      }
-      on<LabContract.Intent.TriggerHandledCrash> {
-        runAsync(key = "lab_handled_crash") {
-          try {
-            error("Simulated async failure (captured by task failure observer)")
-          } catch (cancelled: CancellationException) {
-            throw cancelled
-          } catch (failure: Exception) {
-            send(LabContract.Intent.HttpProbeResult(
-              "Crash safely recovered: ${failure.message}",
-            ))
-          }
+      on<LabContract.Action.TriggerHandledCrash> {
+        task(
+          key = "lab_handled_crash",
+          onError = { failure ->
+            update { copy(lastNetworkTestResult = "Crash safely recovered: ${failure.message}") }
+          },
+        ) {
+          error("Simulated async failure (captured by task failure observer)")
         }
       }
-      on<LabContract.Intent.TriggerReviewCheck> {
-        runAsync(key = "lab_review_check") {
+      on<LabContract.Action.TriggerReviewCheck> {
+        task(key = "lab_review_check") {
           val result = platform.appReviewer.recordQualifyingAction("lab_manual_trigger")
           val summary = when (result) {
             is ReviewPromptResult.Triggered -> "Review Prompt Triggered! (${result.totalQualifyingActions} actions)"
             is ReviewPromptResult.ThrottledMinActions -> "Throttled: needs ${result.requiredActions} actions (${result.currentActions}/${result.requiredActions})"
             is ReviewPromptResult.ThrottledCooldown -> "Throttled: cooldown active (${result.remainingHours}h remaining)"
           }
-          send(LabContract.Intent.ReviewCheckResult(summary))
+          update { copy(lastReviewStatus = summary) }
+          emitEvent(LabContract.Event.ShowMessage(summary))
         }
       }
-      on<LabContract.Intent.ReviewCheckResult> { intent ->
-        reduce { copy(lastReviewStatus = intent.summary) }
-        effect(LabContract.Effect.ShowMessage(intent.summary))
-      }
-      on<LabContract.Intent.EnqueueBackgroundSync> {
-        runAsync(key = "lab_background_sync") {
+      on<LabContract.Action.EnqueueBackgroundSync> {
+        task(key = "lab_background_sync") {
           val id = "lab_sync_${platform.clock.nowEpochMillis() % 10000L}"
           platform.workScheduler.enqueueUnique(
             EkamWorkRequest(
@@ -305,47 +285,22 @@ class LabStoreHolder(
           )
         }
       }
-      on<LabContract.Intent.TriggerStrictModeCheck> {
+      on<LabContract.Action.TriggerStrictModeCheck> {
         val message =
           "Strict-mode checks are provided by the optional inspector runtime. Open Inspector to review state warnings."
-        reduce { copy(lastStrictModeWarning = message) }
-        effect(LabContract.Effect.ShowMessage("Strict-mode diagnostics are available in Inspector."))
+        update { copy(lastStrictModeWarning = message) }
+        emitEvent(LabContract.Event.ShowMessage("Strict-mode diagnostics are available in Inspector."))
       }
-      on<LabContract.Intent.StrictModeDetected> { intent ->
-        reduce { copy(lastStrictModeWarning = intent.message) }
+      on<LabContract.Action.ClassifyInputChanged> { action ->
+        update { copy(classifyInput = action.text) }
       }
-      on<LabContract.Intent.AiStateChanged> { intent ->
-        reduce { copy(aiState = intent.aiState) }
-      }
-      on<LabContract.Intent.ClassifyInputChanged> { intent ->
-        reduce { copy(classifyInput = intent.text) }
-      }
-    }.also { parent ->
-      parent.connectChildStore(
-        child = metricChildStore,
-        ownership = ChildStoreOwnership.OWNED,
-        mapStateToParentIntent = { LabContract.Intent.ChildMetricUpdated(it.metric) },
-        mapEffectToParentIntent = { null },
-      )
-      parent.connectChildStore(
-        child = filterChildStore,
-        ownership = ChildStoreOwnership.OWNED,
-        mapStateToParentIntent = { LabContract.Intent.ChildFilterUpdated(it.activeTag) },
-        mapEffectToParentIntent = { null },
-      )
-      parent.connectChildStore(
-        child = onDeviceAiStore,
-        ownership = ChildStoreOwnership.OWNED,
-        mapStateToParentIntent = { LabContract.Intent.AiStateChanged(it) },
-        mapEffectToParentIntent = { null },
-      )
     }
 
   private val taskLifecycleJob = scope.launch {
-    store.events.collect { event ->
-      if (event !is TaskLifecycleEvent || !event.taskType.startsWith("lab_track_")) return@collect
-      val policy = runCatching {
-        ConcurrencyPolicy.valueOf(event.taskType.removePrefix("lab_track_"))
+    store.diagnostics.collect { event ->
+      if (event !is TaskLifecycleEvent || !event.taskName.startsWith("lab_track_")) return@collect
+      val mode = runCatching {
+        TaskMode.valueOf(event.taskName.removePrefix("lab_track_"))
       }.getOrNull() ?: return@collect
       when (event.outcome) {
         TaskLifecycleOutcome.SCHEDULED -> pendingTaskJobIds.poll()?.let { taskJobIds[event.taskId] = it }
@@ -359,9 +314,9 @@ class LabStoreHolder(
             else -> JobRunStatus.Failed
           }
           store.dispatch(
-            LabContract.Intent.JobFinished(
+            LabContract.Action.JobFinished(
               jobId = jobId,
-              policy = policy,
+              mode = mode,
               status = status,
               note = when (event.outcome) {
                 TaskLifecycleOutcome.DROPPED -> "Dropped duplicate tap while busy"
@@ -377,7 +332,9 @@ class LabStoreHolder(
     }
   }
 
-
-  /** Closes `EkamLabStore` along with all connected child stores and event sources. */
-  fun close() { taskLifecycleJob.cancel(); store.close() }
+  /** Closes `EkamLabStore` along with all owned child stores and observed streams. */
+  fun close() {
+    taskLifecycleJob.cancel()
+    store.close()
+  }
 }

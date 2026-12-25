@@ -1,92 +1,69 @@
 package com.example.ekamweather.presentation
 
-import com.ekam.mvi.core.EkamStoreBuilder
-import com.ekam.mvi.core.EventSource
-import com.ekam.mvi.core.SubscriptionMode
+import com.ekam.mvi.core.ObserveMode
+import com.ekam.mvi.core.StoreBuilder
 import com.ekam.mvi.platform.ConnectivityStatus
 import com.ekam.mvi.platform.EkamSession
-import kotlinx.coroutines.flow.Flow
+import com.example.ekamweather.domain.WeatherRepository
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlin.time.Duration.Companion.seconds
 
 /**
- * Wires declarative Ekam 1.0 [EventSource] streams (Connectivity, Feature Flags, Experiments,
- * Session) and their corresponding state-projection handlers.
+ * Wires declarative Ekam `observe(...)` streams (Connectivity, Feature Flags, Experiments,
+ * Session) directly into state updates.
  */
-internal fun EkamStoreBuilder<WeatherState, WeatherIntent, WeatherEffect>.registerWeatherEventSources(
+internal fun StoreBuilder<WeatherState, WeatherAction, WeatherEvent>.registerWeatherStreams(
+  repository: WeatherRepository,
   ports: WeatherPlatformPorts,
 ) {
-  source(
-    object : EventSource<WeatherIntent> {
-      override val name: String = "connectivity"
-      override val mode: SubscriptionMode = SubscriptionMode.WhileSubscribed(5_000L)
-      override fun observe(): Flow<WeatherIntent> =
-        ports.connectivity.status
-          .map { it is ConnectivityStatus.Offline }
-          .distinctUntilChanged()
-          .map { WeatherIntent.ConnectivityChanged(it) }
-    },
-  )
+  val mode = ObserveMode.WhileSubscribed(5.seconds)
 
-  source(
-    object : EventSource<WeatherIntent> {
-      override val name: String = "flag_ai_briefing"
-      override val mode: SubscriptionMode = SubscriptionMode.WhileSubscribed(5_000L)
-      override fun observe(): Flow<WeatherIntent> =
-        ports.featureFlags.observeFlag(WeatherFlags.AiBriefing)
-          .distinctUntilChanged()
-          .map { WeatherIntent.AiBriefingFlagChanged(it) }
-    },
-  )
-
-  source(
-    object : EventSource<WeatherIntent> {
-      override val name: String = "flag_five_day"
-      override val mode: SubscriptionMode = SubscriptionMode.WhileSubscribed(5_000L)
-      override fun observe(): Flow<WeatherIntent> =
-        ports.featureFlags.observeFlag(WeatherFlags.FiveDayForecast)
-          .distinctUntilChanged()
-          .map { WeatherIntent.FiveDayFlagChanged(it) }
-    },
-  )
-
-  source(
-    object : EventSource<WeatherIntent> {
-      override val name: String = "experiment_hero_layout"
-      override val mode: SubscriptionMode = SubscriptionMode.WhileSubscribed(5_000L)
-      override fun observe(): Flow<WeatherIntent> =
-        ports.experiments.observe(WeatherExperiments.HeroLayout, trackExposure = true)
-          .map { it.variant }
-          .distinctUntilChanged()
-          .map { WeatherIntent.HeroVariantChanged(it) }
-    },
-  )
-
-  source(
-    object : EventSource<WeatherIntent> {
-      override val name: String = "session"
-      override val mode: SubscriptionMode = SubscriptionMode.WhileSubscribed(5_000L)
-      override fun observe(): Flow<WeatherIntent> =
-        ports.sessionProvider.session
-          .map { (it as? EkamSession.Authenticated)?.displayName }
-          .distinctUntilChanged()
-          .map { WeatherIntent.SessionChanged(it) }
-    },
-  )
-
-  on<WeatherIntent.AiBriefingFlagChanged> { change ->
-    reduce { copy(aiBriefingEnabled = change.enabled) }
+  observe(
+    flow = ports.connectivity.status.map { it is ConnectivityStatus.Offline }.distinctUntilChanged(),
+    name = "connectivity",
+    mode = mode,
+  ) { isOffline ->
+    val wasOffline = currentState.isOffline
+    update { copy(isOffline = isOffline) }
+    if (wasOffline && !isOffline) {
+      scheduleWeatherFetch(repository, ports, currentState.selectedCity)
+    }
   }
 
-  on<WeatherIntent.FiveDayFlagChanged> { change ->
-    reduce { copy(fiveDayForecastEnabled = change.enabled) }
+  observe(
+    flow = ports.featureFlags.observeFlag(WeatherFlags.AiBriefing).distinctUntilChanged(),
+    name = "flag_ai_briefing",
+    mode = mode,
+  ) { enabled ->
+    update { copy(aiBriefingEnabled = enabled) }
   }
 
-  on<WeatherIntent.HeroVariantChanged> { change ->
-    reduce { copy(heroVariant = change.variant) }
+  observe(
+    flow = ports.featureFlags.observeFlag(WeatherFlags.FiveDayForecast).distinctUntilChanged(),
+    name = "flag_five_day",
+    mode = mode,
+  ) { enabled ->
+    update { copy(fiveDayForecastEnabled = enabled) }
   }
 
-  on<WeatherIntent.SessionChanged> { change ->
-    reduce { copy(sessionDisplayName = change.displayName) }
+  observe(
+    flow = ports.experiments.observe(WeatherExperiments.HeroLayout, trackExposure = true)
+      .map { it.variant }
+      .distinctUntilChanged(),
+    name = "experiment_hero_layout",
+    mode = mode,
+  ) { variant ->
+    update { copy(heroVariant = variant) }
+  }
+
+  observe(
+    flow = ports.sessionProvider.session
+      .map { (it as? EkamSession.Authenticated)?.displayName }
+      .distinctUntilChanged(),
+    name = "session",
+    mode = mode,
+  ) { displayName ->
+    update { copy(sessionDisplayName = displayName) }
   }
 }

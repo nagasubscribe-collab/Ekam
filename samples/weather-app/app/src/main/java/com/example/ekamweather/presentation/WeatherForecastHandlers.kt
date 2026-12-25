@@ -1,96 +1,111 @@
 package com.example.ekamweather.presentation
 
-import com.ekam.mvi.core.ConcurrencyPolicy
-import com.ekam.mvi.core.EkamStoreBuilder
-import com.ekam.mvi.core.RetryPolicy
-import com.ekam.mvi.core.TransitionScope
+import com.ekam.mvi.core.HandlerScope
+import com.ekam.mvi.core.StoreBuilder
+import com.ekam.mvi.core.TaskMode
+import com.ekam.mvi.core.TaskRetryPolicy
 import com.ekam.mvi.platform.ReviewPromptResult
 import com.example.ekamweather.domain.WeatherCity
 import com.example.ekamweather.domain.WeatherRepository
 import com.example.ekamweather.domain.parseTemperatureUnit
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 
-private val WeatherFetchRetryPolicy = RetryPolicy(
+private val WeatherFetchRetryPolicy = TaskRetryPolicy(
   maxAttempts = 2,
-  initialDelayMs = 250L,
+  initialDelay = 250.milliseconds,
   backoffMultiplier = 2.0,
 )
 
+internal fun HandlerScope<WeatherState, WeatherAction, WeatherEvent>.scheduleWeatherFetch(
+  repository: WeatherRepository,
+  ports: WeatherPlatformPorts,
+  city: WeatherCity,
+) {
+  task(
+    key = "weather_fetch",
+    mode = TaskMode.Latest,
+    retry = WeatherFetchRetryPolicy,
+    onError = { failure ->
+      ports.logger.w(WEATHER_LOG_TAG, "Forecast fetch failed for ${city.name}", failure)
+      ports.crashReporter.recordException(failure, mapOf("city" to city.name, "op" to "fetchWeather"))
+      val message = failure.message ?: "Unable to fetch weather"
+      update { copy(isLoading = false, errorMessage = message) }
+      emitEvent(WeatherEvent.ShowMessage(message))
+    },
+  ) {
+    ports.logger.d(WEATHER_LOG_TAG, "Fetching Open-Meteo forecast for ${city.displayName}")
+    val report = repository.fetchWeather(city)
+    update { copy(report = report, isLoading = false, errorMessage = null) }
+  }
+}
+
 /**
- * Registers forecast loading, debounced city search, city selection, connectivity-triggered
- * refresh, and day-detail navigation handlers.
+ * Registers forecast loading, debounced city search, city selection, and day-detail navigation.
  */
-internal fun EkamStoreBuilder<WeatherState, WeatherIntent, WeatherEffect>.registerForecastHandlers(
+internal fun StoreBuilder<WeatherState, WeatherAction, WeatherEvent>.registerForecastHandlers(
   repository: WeatherRepository,
   ports: WeatherPlatformPorts,
   searchDebounceMs: Long = 250L,
 ) {
-  fun TransitionScope<WeatherState, WeatherIntent, WeatherEffect>.scheduleWeatherFetch(
-    city: WeatherCity,
-  ) {
-    runAsync(
-      key = "weather_fetch",
-      policy = ConcurrencyPolicy.Latest,
-      retryPolicy = WeatherFetchRetryPolicy,
-      onFailure = { failure ->
-        ports.logger.w(WEATHER_LOG_TAG, "Forecast fetch failed for ${city.name}", failure)
-        ports.crashReporter.recordException(failure, mapOf("city" to city.name, "op" to "fetchWeather"))
-        WeatherIntent.WeatherLoadFailed(failure.message ?: "Unable to fetch weather")
-      },
-    ) {
-      ports.logger.d(WEATHER_LOG_TAG, "Fetching Open-Meteo forecast for ${city.displayName}")
-      val report = repository.fetchWeather(city)
-      send(WeatherIntent.WeatherLoaded(report))
-    }
-  }
-
-  on<WeatherIntent.LoadCurrent> {
-    reduce { copy(isLoading = true, errorMessage = null) }
+  on<WeatherAction.LoadCurrent> {
+    update { copy(isLoading = true, errorMessage = null) }
     // Port 7 (Key-Value Store): restore durable preferences alongside initial forecast fetch.
-    runAsync(key = "restore_prefs", policy = ConcurrencyPolicy.Drop) {
+    task(key = "restore_prefs", mode = TaskMode.Drop) {
       val restoredUnit = parseTemperatureUnit(ports.keyValueStore.getString(PREF_UNIT_KEY, ""))
       val bgSync = ports.keyValueStore.getBoolean(PREF_BG_SYNC_KEY, false)
-      send(WeatherIntent.PreferencesRestored(unit = restoredUnit, backgroundSyncEnabled = bgSync))
+      update {
+        copy(
+          unit = restoredUnit ?: unit,
+          backgroundSyncEnabled = bgSync,
+        )
+      }
     }
-    scheduleWeatherFetch(state.selectedCity)
+    scheduleWeatherFetch(repository, ports, currentState.selectedCity)
   }
 
-  on<WeatherIntent.Refresh> {
-    reduce { copy(isLoading = true, errorMessage = null) }
-    scheduleWeatherFetch(state.selectedCity)
+  on<WeatherAction.Refresh> {
+    update { copy(isLoading = true, errorMessage = null) }
+    scheduleWeatherFetch(repository, ports, currentState.selectedCity)
   }
 
-  on<WeatherIntent.SearchQueryChanged> { intent ->
-    val query = intent.query
+  on<WeatherAction.SearchQueryChanged> { action ->
+    val query = action.query
     val trimmed = query.trim()
     if (trimmed.length < 2) {
-      reduce { copy(searchQuery = query, searchResults = emptyList(), isSearching = false) }
+      update { copy(searchQuery = query, searchResults = emptyList(), isSearching = false) }
     } else {
-      reduce { copy(searchQuery = query, isSearching = true) }
-      runAsync(key = "city_search", policy = ConcurrencyPolicy.Latest) {
-        if (searchDebounceMs > 0L) delay(searchDebounceMs)
-        try {
-          val matches = repository.searchCities(trimmed)
-          send(WeatherIntent.SearchResultsLoaded(query = trimmed, results = matches))
-        } catch (cancelled: CancellationException) {
-          throw cancelled
-        } catch (failure: Exception) {
+      update { copy(searchQuery = query, isSearching = true) }
+      task(
+        key = "city_search",
+        mode = TaskMode.Latest,
+        debounce = searchDebounceMs.milliseconds,
+        onError = { failure ->
           ports.logger.w(WEATHER_LOG_TAG, "City search failed for '$trimmed'", failure)
-          send(WeatherIntent.SearchFailed(failure.message ?: "City search failed"))
+          val message = failure.message ?: "City search failed"
+          update { copy(isSearching = false, searchResults = emptyList()) }
+          emitEvent(WeatherEvent.ShowMessage(message))
+        },
+      ) {
+        val matches = repository.searchCities(trimmed)
+        update {
+          if (searchQuery.trim() == trimmed) {
+            copy(searchResults = matches, isSearching = false)
+          } else {
+            copy(isSearching = false)
+          }
         }
       }
     }
   }
 
-  on<WeatherIntent.ClearSearch> {
-    reduce { copy(searchQuery = "", searchResults = emptyList(), isSearching = false) }
+  on<WeatherAction.ClearSearch> {
+    update { copy(searchQuery = "", searchResults = emptyList(), isSearching = false) }
   }
 
-  on<WeatherIntent.SelectCity> { intent ->
-    reduce {
+  on<WeatherAction.SelectCity> { action ->
+    update {
       copy(
-        selectedCity = intent.city,
+        selectedCity = action.city,
         searchQuery = "",
         searchResults = emptyList(),
         isSearching = false,
@@ -99,9 +114,9 @@ internal fun EkamStoreBuilder<WeatherState, WeatherIntent, WeatherEffect>.regist
         errorMessage = null,
       )
     }
-    scheduleWeatherFetch(intent.city)
+    scheduleWeatherFetch(repository, ports, action.city)
     // Port 13 (Throttled In-App Review): record positive city-exploration milestone.
-    runAsync(key = "app_review_check", policy = ConcurrencyPolicy.Sequential) {
+    task(key = "app_review_check", mode = TaskMode.Sequential) {
       val result = ports.appReviewer.recordQualifyingAction("weather_city_explored")
       val label = when (result) {
         is ReviewPromptResult.Triggered -> "Review prompt triggered (${result.totalQualifyingActions} actions)"
@@ -110,46 +125,12 @@ internal fun EkamStoreBuilder<WeatherState, WeatherIntent, WeatherEffect>.regist
         is ReviewPromptResult.ThrottledCooldown ->
           "Review cooldown (${result.remainingHours}h remaining)"
       }
-      send(WeatherIntent.ReviewEvaluated(label))
+      update { copy(reviewStatusLabel = label) }
     }
   }
 
-  // Port 11 (Navigator): emit one-shot navigation effect handled by ComposeEkamNavigator.
-  on<WeatherIntent.OpenDayDetail> { intent ->
-    effect(WeatherEffect.NavigateToDay(intent.dateIso))
-  }
-
-  on<WeatherIntent.SearchResultsLoaded> { result ->
-    if (state.searchQuery.trim() == result.query) {
-      reduce { copy(searchResults = result.results, isSearching = false) }
-    } else {
-      reduce { copy(isSearching = false) }
-    }
-  }
-
-  on<WeatherIntent.SearchFailed> { failure ->
-    reduce { copy(isSearching = false, searchResults = emptyList()) }
-    effect(WeatherEffect.ShowMessage(failure.message))
-  }
-
-  on<WeatherIntent.WeatherLoaded> { result ->
-    reduce { copy(report = result.report, isLoading = false, errorMessage = null) }
-  }
-
-  on<WeatherIntent.WeatherLoadFailed> { failure ->
-    reduce { copy(isLoading = false, errorMessage = failure.message) }
-    effect(WeatherEffect.ShowMessage(failure.message))
-  }
-
-  on<WeatherIntent.ConnectivityChanged> { change ->
-    val wasOffline = state.isOffline
-    reduce { copy(isOffline = change.isOffline) }
-    if (wasOffline && !change.isOffline) {
-      scheduleWeatherFetch(state.selectedCity)
-    }
-  }
-
-  on<WeatherIntent.ReviewEvaluated> { eval ->
-    reduce { copy(reviewStatusLabel = eval.label) }
+  // Port 11 (Navigator): emit one-shot navigation event handled by ComposeEkamNavigator.
+  on<WeatherAction.OpenDayDetail> { action ->
+    emitEvent(WeatherEvent.NavigateToDay(action.dateIso))
   }
 }

@@ -45,9 +45,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.ekam.mvi.android.CollectEffects
-import com.ekam.mvi.android.collectState
-import com.ekam.mvi.core.EkamStore
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ekam.mvi.android.CollectEvents
 import com.ekam.mvi.platform.EkamNavigator
 import com.ekam.mvi.platform.NoOpEkamNavigator
 import com.example.ekamweather.domain.DailyForecast
@@ -56,29 +55,48 @@ import com.example.ekamweather.domain.TemperatureUnit
 import com.example.ekamweather.domain.WeatherReport
 import com.example.ekamweather.domain.describeWmoWeatherCode
 import com.example.ekamweather.domain.formatTemperature
-import com.example.ekamweather.presentation.WeatherEffect
+import com.example.ekamweather.presentation.WeatherAction
+import com.example.ekamweather.presentation.WeatherEvent
 import com.example.ekamweather.presentation.WeatherFlags
 import com.example.ekamweather.presentation.WeatherHeroVariant
-import com.example.ekamweather.presentation.WeatherIntent
 import com.example.ekamweather.presentation.WeatherPlatformPorts
-import com.example.ekamweather.presentation.WeatherRoute
+import com.example.ekamweather.presentation.WeatherRoute as WeatherNavRoute
 import com.example.ekamweather.presentation.WeatherState
+import com.example.ekamweather.presentation.WeatherViewModel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlin.math.round
+
+@Composable
+fun WeatherRoute(
+  viewModel: WeatherViewModel,
+  navigator: EkamNavigator = NoOpEkamNavigator(),
+) {
+  val state by viewModel.state.collectAsStateWithLifecycle()
+  WeatherScreen(
+    state = state,
+    events = viewModel.events,
+    onAction = viewModel::onAction,
+    ports = viewModel.ports,
+    navigator = navigator,
+  )
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WeatherScreen(
-  store: EkamStore<WeatherState, WeatherIntent, WeatherEffect>,
+  state: WeatherState,
+  onAction: (WeatherAction) -> Unit,
+  events: Flow<WeatherEvent> = emptyFlow(),
   ports: WeatherPlatformPorts? = null,
   navigator: EkamNavigator = NoOpEkamNavigator(),
 ) {
-  val state by store.collectState()
   val snackbarHostState = remember { SnackbarHostState() }
 
-  store.CollectEffects { effect ->
-    when (effect) {
-      is WeatherEffect.ShowMessage -> snackbarHostState.showSnackbar(effect.message)
-      is WeatherEffect.NavigateToDay -> navigator.navigate(WeatherRoute.DayDetail(effect.dateIso))
+  CollectEvents(events) { event ->
+    when (event) {
+      is WeatherEvent.ShowMessage -> snackbarHostState.showSnackbar(event.message)
+      is WeatherEvent.NavigateToDay -> navigator.navigate(WeatherNavRoute.DayDetail(event.dateIso))
     }
   }
 
@@ -86,8 +104,8 @@ fun WeatherScreen(
     PlatformPortsDialog(
       state = state,
       ports = ports,
-      onDispatch = { store.dispatch(it) },
-      onDismiss = { store.dispatch(WeatherIntent.SetPortsSheetOpen(false)) },
+      onAction = onAction,
+      onDismiss = { onAction(WeatherAction.SetPortsSheetOpen(false)) },
     )
   }
 
@@ -108,19 +126,19 @@ fun WeatherScreen(
         },
         actions = {
           TextButton(
-            onClick = { store.dispatch(WeatherIntent.ToggleUnit) },
+            onClick = { onAction(WeatherAction.ToggleUnit) },
             modifier = Modifier.testTag("weather_unit_toggle"),
           ) {
             Text(state.unit.symbol, fontWeight = FontWeight.Bold)
           }
           IconButton(
-            onClick = { store.dispatch(WeatherIntent.Refresh) },
+            onClick = { onAction(WeatherAction.Refresh) },
             modifier = Modifier.testTag("weather_refresh_button"),
           ) {
             Icon(Icons.Default.Refresh, contentDescription = "Refresh weather")
           }
           IconButton(
-            onClick = { store.dispatch(WeatherIntent.SetPortsSheetOpen(true)) },
+            onClick = { onAction(WeatherAction.SetPortsSheetOpen(true)) },
             modifier = Modifier.testTag("weather_ports_button"),
           ) {
             Icon(Icons.Default.Settings, contentDescription = "Platform ports")
@@ -183,15 +201,15 @@ fun WeatherScreen(
                 modifier = Modifier.weight(1f),
               )
               if (state.updateReadyToInstall) {
-                TextButton(onClick = { store.dispatch(WeatherIntent.CompleteAppUpdate) }) {
+                TextButton(onClick = { onAction(WeatherAction.CompleteAppUpdate) }) {
                   Text("Install")
                 }
               } else if (state.updateProgressPercent == null) {
-                TextButton(onClick = { store.dispatch(WeatherIntent.StartAppUpdate) }) {
+                TextButton(onClick = { onAction(WeatherAction.StartAppUpdate) }) {
                   Text("Update")
                 }
               }
-              TextButton(onClick = { store.dispatch(WeatherIntent.DismissUpdateBanner) }) {
+              TextButton(onClick = { onAction(WeatherAction.DismissUpdateBanner) }) {
                 Text("Dismiss")
               }
             }
@@ -202,7 +220,7 @@ fun WeatherScreen(
       item {
         OutlinedTextField(
           value = state.searchQuery,
-          onValueChange = { store.dispatch(WeatherIntent.SearchQueryChanged(it)) },
+          onValueChange = { onAction(WeatherAction.SearchQueryChanged(it)) },
           modifier = Modifier
             .fillMaxWidth()
             .testTag("weather_search_input"),
@@ -211,7 +229,7 @@ fun WeatherScreen(
           leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
           trailingIcon = {
             if (state.searchQuery.isNotEmpty()) {
-              IconButton(onClick = { store.dispatch(WeatherIntent.ClearSearch) }) {
+              IconButton(onClick = { onAction(WeatherAction.ClearSearch) }) {
                 Icon(Icons.Default.Clear, contentDescription = "Clear search")
               }
             }
@@ -232,7 +250,7 @@ fun WeatherScreen(
                   modifier = Modifier
                     .fillMaxWidth()
                     .testTag("weather_search_result_${city.name}")
-                    .clickable { store.dispatch(WeatherIntent.SelectCity(city)) }
+                    .clickable { onAction(WeatherAction.SelectCity(city)) }
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 ) {
                   Text(city.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
@@ -252,7 +270,7 @@ fun WeatherScreen(
           items(PresetCities, key = { it.displayName }) { city ->
             FilterChip(
               selected = state.selectedCity.name == city.name,
-              onClick = { store.dispatch(WeatherIntent.SelectCity(city)) },
+              onClick = { onAction(WeatherAction.SelectCity(city)) },
               label = { Text(city.name) },
               modifier = Modifier.testTag("weather_city_chip_${city.name}"),
             )
@@ -285,7 +303,7 @@ fun WeatherScreen(
                 modifier = Modifier.weight(1f),
               )
               TextButton(
-                onClick = { store.dispatch(WeatherIntent.Refresh) },
+                onClick = { onAction(WeatherAction.Refresh) },
                 modifier = Modifier.testTag("weather_retry_button"),
               ) {
                 Text("Retry")
@@ -305,7 +323,7 @@ fun WeatherScreen(
             aiTip = state.aiTip,
             aiTipEngine = state.aiTipEngine,
             isGeneratingAiTip = state.isGeneratingAiTip,
-            onRequestAiTip = { store.dispatch(WeatherIntent.GenerateAiTip) },
+            onRequestAiTip = { onAction(WeatherAction.GenerateAiTip) },
           )
         }
 
@@ -321,7 +339,7 @@ fun WeatherScreen(
             DailyForecastRow(
               day = day,
               unit = state.unit,
-              onClick = { store.dispatch(WeatherIntent.OpenDayDetail(day.dateIso)) },
+              onClick = { onAction(WeatherAction.OpenDayDetail(day.dateIso)) },
             )
           }
         }
@@ -455,7 +473,7 @@ private fun DailyForecastRow(
 private fun PlatformPortsDialog(
   state: WeatherState,
   ports: WeatherPlatformPorts?,
-  onDispatch: (WeatherIntent) -> Unit,
+  onAction: (WeatherAction) -> Unit,
   onDismiss: () -> Unit,
 ) {
   AlertDialog(
@@ -468,25 +486,25 @@ private fun PlatformPortsDialog(
           label = "AI Outfit Tip Flag",
           checked = state.aiBriefingEnabled,
           tag = "port_toggle_ai_flag",
-          onCheckedChange = { onDispatch(WeatherIntent.SetFeatureFlag(WeatherFlags.AiBriefing.key, it)) },
+          onCheckedChange = { onAction(WeatherAction.SetFeatureFlag(WeatherFlags.AiBriefing.key, it)) },
         )
         PortToggleRow(
           label = "5-Day Forecast Flag",
           checked = state.fiveDayForecastEnabled,
           tag = "port_toggle_5day_flag",
-          onCheckedChange = { onDispatch(WeatherIntent.SetFeatureFlag(WeatherFlags.FiveDayForecast.key, it)) },
+          onCheckedChange = { onAction(WeatherAction.SetFeatureFlag(WeatherFlags.FiveDayForecast.key, it)) },
         )
         PortToggleRow(
           label = "Simulate Offline (Connectivity)",
           checked = state.isOffline,
           tag = "port_toggle_offline",
-          onCheckedChange = { onDispatch(WeatherIntent.ToggleSimulatedOffline) },
+          onCheckedChange = { onAction(WeatherAction.ToggleSimulatedOffline) },
         )
         PortToggleRow(
           label = "Background Sync (WorkManager)",
           checked = state.backgroundSyncEnabled,
           tag = "port_toggle_bg_sync",
-          onCheckedChange = { onDispatch(WeatherIntent.ToggleBackgroundSync) },
+          onCheckedChange = { onAction(WeatherAction.ToggleBackgroundSync) },
         )
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -495,7 +513,7 @@ private fun PlatformPortsDialog(
         ) {
           Text("Hero A/B: ${state.heroVariant.name}", style = MaterialTheme.typography.bodyMedium)
           TextButton(
-            onClick = { onDispatch(WeatherIntent.CycleHeroVariant) },
+            onClick = { onAction(WeatherAction.CycleHeroVariant) },
             modifier = Modifier.testTag("port_cycle_experiment"),
           ) {
             Text("Switch")
@@ -511,7 +529,7 @@ private fun PlatformPortsDialog(
             style = MaterialTheme.typography.bodyMedium,
           )
           TextButton(
-            onClick = { onDispatch(WeatherIntent.ToggleSession) },
+            onClick = { onAction(WeatherAction.ToggleSession) },
             modifier = Modifier.testTag("port_toggle_session"),
           ) {
             Text(if (state.sessionDisplayName != null) "Sign Out" else "Sign In")

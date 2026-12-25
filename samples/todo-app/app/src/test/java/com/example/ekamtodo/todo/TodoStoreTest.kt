@@ -2,13 +2,12 @@ package com.example.ekamtodo.todo
 
 import com.ekam.mvi.testing.TestEkamDispatchers
 import com.ekam.mvi.testing.test
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -24,71 +23,69 @@ class TodoStoreTest {
       idGenerator = { "id_${++nextId}" },
     )
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val store = createTodoStore(
-      parentScope = this,
+    val store = TodoStore(
       repository = repository,
       dispatchers = TestEkamDispatchers(dispatcher),
-    )
+    ).create(scope = this)
 
     store.test(this) {
-      send(TodoIntent.Load)
+      send(TodoAction.Load)
       advanceUntilIdle()
       assertState { !it.isLoading && it.items.isEmpty() }
 
-      send(TodoIntent.DraftChanged("Buy coffee beans"))
-      send(TodoIntent.AddTodo)
+      send(TodoAction.DraftChanged("Buy coffee beans"))
+      send(TodoAction.AddTodo)
       advanceUntilIdle()
       assertState {
         it.items.size == 1 && it.items.first().title == "Buy coffee beans" &&
           it.draft.isEmpty() && !it.isSaving
       }
-      assertEffects(TodoEffect.ShowMessage("Added \"Buy coffee beans\""))
+      assertEvents(TodoEvent.ShowMessage("Added \"Buy coffee beans\""))
 
-      send(TodoIntent.ToggleTodo("id_1"))
+      send(TodoAction.ToggleTodo("id_1"))
       advanceUntilIdle()
       assertState { it.items.single().done }
 
-      send(TodoIntent.SelectFilter(TodoFilter.Active))
+      send(TodoAction.SelectFilter(TodoFilter.Active))
       assertState { it.visibleItems.isEmpty() }
 
-      send(TodoIntent.SelectFilter(TodoFilter.Done))
+      send(TodoAction.SelectFilter(TodoFilter.Done))
       assertState { it.visibleItems.size == 1 }
 
-      send(TodoIntent.DeleteTodo("id_1"))
+      send(TodoAction.DeleteTodo("id_1"))
       advanceUntilIdle()
       assertState { it.items.isEmpty() && !it.isSaving }
-      assertEffects(TodoEffect.ShowMessage("Task deleted"))
+      assertEvents(TodoEvent.ShowMessage("Task deleted"))
     }
 
     assertTrue(repository.getTodos().isEmpty())
   }
 
   @Test
-  fun `repository failures become state and effects without crashing the store`() = runTest {
+  fun `repository failures become state and events without crashing the store`() = runTest {
     val repository = InMemoryTodoRepository().apply {
       failNext(TodoRepositoryOperation.LOAD, IllegalStateException("load unavailable"))
     }
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val store = createTodoStore(
-      parentScope = this,
+    val store = TodoStore(
       repository = repository,
       dispatchers = TestEkamDispatchers(dispatcher),
-    )
+    ).create(scope = this)
 
     store.test(this) {
-      send(TodoIntent.Load)
+      send(TodoAction.Load)
       advanceUntilIdle()
       assertState { !it.isLoading && it.errorMessage == "load unavailable" }
-      assertEffects(TodoEffect.ShowMessage("load unavailable"))
+      assertEvents(TodoEvent.ShowMessage("load unavailable"))
 
       repository.failNext(TodoRepositoryOperation.CREATE, IllegalStateException("write unavailable"))
-      send(TodoIntent.DraftChanged("Task"))
-      send(TodoIntent.AddTodo)
+      send(TodoAction.DraftChanged("Task"))
+      send(TodoAction.AddTodo)
       advanceUntilIdle()
       assertState {
         it.items.isEmpty() && !it.isSaving && it.errorMessage == "write unavailable"
       }
-      assertEffects(TodoEffect.ShowMessage("write unavailable"))
+      assertEvents(TodoEvent.ShowMessage("write unavailable"))
     }
   }
 
@@ -109,23 +106,22 @@ class TodoStoreTest {
     var nextId = 0
     val repository = InMemoryTodoRepository(idGenerator = { "id_${++nextId}" })
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val store = createTodoStore(
-      parentScope = this,
+    val store = TodoStore(
       repository = repository,
       dispatchers = TestEkamDispatchers(dispatcher),
-    )
+    ).create(scope = this)
 
     store.test(this) {
-      send(TodoIntent.DraftChanged("First"))
-      send(TodoIntent.AddTodo)
-      send(TodoIntent.DraftChanged("Second"))
-      send(TodoIntent.AddTodo)
+      send(TodoAction.DraftChanged("First"))
+      send(TodoAction.AddTodo)
+      send(TodoAction.DraftChanged("Second"))
+      send(TodoAction.AddTodo)
       advanceUntilIdle()
 
       assertState { it.items.map(TodoItem::title) == listOf("Second", "First") }
-      assertEffects(
-        TodoEffect.ShowMessage("Added \"First\""),
-        TodoEffect.ShowMessage("Added \"Second\""),
+      assertEvents(
+        TodoEvent.ShowMessage("Added \"First\""),
+        TodoEvent.ShowMessage("Added \"Second\""),
       )
     }
     assertEquals(listOf("Second", "First"), repository.getTodos().map(TodoItem::title))
@@ -150,22 +146,20 @@ class TodoStoreTest {
       override suspend fun deleteTodo(id: String) = error("Not used")
     }
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val store = createTodoStore(
-      parentScope = this,
+    val store = TodoStore(
       repository = repository,
       dispatchers = TestEkamDispatchers(dispatcher),
-    )
+    ).create(scope = this)
 
     store.test(this) {
-      send(TodoIntent.Load)
+      send(TodoAction.Load)
       runCurrent()
       assertTrue(operationStarted.isCompleted)
 
       store.close()
       runCurrent()
       assertTrue(operationCancelled.isCompleted)
-      assertNoEffects()
+      assertNoEvents()
     }
   }
-
 }
