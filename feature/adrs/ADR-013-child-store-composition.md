@@ -1,60 +1,76 @@
-# ADR-013: 1.0-native child-store composition
+# ADR-013: Native child-store composition via `observe` and `onClose`
 
-- **Status:** Accepted for Ekam 1.0 implementation
-- **Date:** 2026-12-16
+- **Status:** Accepted for Ekam 1.0 implementation (revised for the Unified 6-Verb MVI DSL)
+- **Date:** 2026-12-16 (revised 2026-12-25)
 - **Decision owner:** Project owner
-- **Scope:** Core composition contract; no 1.0 compatibility requirement
+- **Scope:** Core composition pattern; no 1.0 compatibility requirement
 
 ## Context
 
-Ekam 1.0 retains child-store composition as a first-class capability, but does not carry forward an undocumented or implicit connectChild contract. Composition must make state projection, intent routing, effect mapping, ownership, cancellation, and disconnection explicit.
+Ekam 1.0 retains child-store composition as a first-class capability so complex screens can decompose state machines cleanly without turning into monolithic "god" stores. Earlier 1.0 prototypes introduced a separate `EkamChildConnection` / `ChildStoreOwnership` / `connectChildStore` API surface alongside `ekamStore`.
+
+When Ekam 1.0 unified around the **6-Verb MVI DSL** (`on`, `onStart`, `observe`, `update`, `task`, `emitEvent`), `observe(flow, name, mode)` and `createStore(..., onClose = { ... })` already expressed every guarantee of child composition directly—without adding a seventh verb or a parallel connection lifecycle API.
 
 ## Decision
 
-Introduce an explicit, closeable child-store connection contract in core. A connection is a unidirectional bridge between an owning parent scope and one child store:
+Compose child stores natively using `observe(...)` and `onClose` rather than a separate `EkamChildConnection` / `ChildStoreOwnership` API:
 
-1. Child state is observed as a read-only stream and explicitly projected to a parent intent; the connection never mutates either store's state directly.
-2. Child effects are observed through the child's single-consumer effect stream and explicitly mapped to a parent intent. Returning null intentionally consumes and filters that effect; there is no implicit effect collector or default mapper.
-3. The connection does not route parent intents into the child. Callers that need to send child intents must use the child's normal serialized `dispatch`/`send` path; reducers are never invoked directly.
-4. A connection has one owner and one child. A child store cannot be attached to multiple active owners through the same connection.
-5. Closing a connection is idempotent, stops forwarding and collection, and cancels only connection-owned jobs.
-6. Child-store closure is governed by an explicit ownership policy. OWNED closes the child when the connection closes; BORROWED only detaches. No implicit ownership.
-7. Parent/connection cancellation is cooperative. No blocking joins occur on the caller's thread; an explicit suspending close-and-join operation is provided where deterministic completion is required.
-8. State and effect forwarding are lifecycle-bound to the supplied parent scope. Child task/source failures remain isolated by the child's supervisor and are surfaced through the configured failure callback; they do not silently cancel the parent.
-9. Persistence and time travel remain owned by the individual stores. A connection does not merge snapshots or create a shared persistence namespace.
+1. **Read-only state projection:** A parent observes `child.state` via `observe(child.state, name = "child-state") { childState -> update { copy(...) } }`. Updates route strictly through the parent's single-writer FIFO actor; neither store mutates the other's state directly.
+2. **Single-consumer event forwarding:** A parent observes `child.events` via `observe(child.events, name = "child-events") { childEvent -> ... }` and explicitly decides whether to forward (`emitEvent(...)`), absorb into parent state (`update { ... }`), or ignore a child event.
+3. **Explicit child action dispatch:** Parent handlers that need to drive a child store invoke `child.dispatch(childAction)` (or `child.send(...)` inside a `task`) through the child's normal serialized actor—never calling handlers directly.
+4. **Explicit ownership via `onClose`:**
+   - **Owned child:** Pass `onClose = { child.close() }` to the parent's `createStore(...)` (or construct the child on a scope tied to the parent's lifecycle). Closing the parent closes the owned child idempotently.
+   - **Borrowed / shared child:** Omit `child.close()` from `onClose`. Closing the parent cancels the parent's `observe(...)` collectors while leaving the shared child store running for other consumers.
+5. **Lifecycle & failure isolation:** `observe(...)` collection is bound to the parent's `storeJob` (and supports `ObserveMode.AlwaysActive` and `ObserveMode.WhileSubscribed`). Child task/stream failures remain isolated inside the child's `SupervisorJob` and never crash or cancel the parent.
+6. **Independent persistence & diagnostics:** Persistence (`StatePersistence<S>`) and runtime diagnostics / time-travel remain owned by each individual store; composition does not merge snapshots or persistence namespaces.
 
-The initial public surface will be a small core contract (EkamChildConnection, ChildStoreOwnership, and a factory/binding API) rather than a DSL-only child declaration. DSL sugar may be added only after the primitive contract is proven.
+### Canonical Example
+
+```kotlin
+fun createParentStore(
+  scope: CoroutineScope,
+  child: EkamStore<ChildState, ChildAction, ChildEvent>,
+): EkamStore<ParentState, ParentAction, ParentEvent> = createStore(
+  name = "ParentStore",
+  initialState = ParentState(child = child.state.value),
+  scope = scope,
+  onClose = { child.close() }, // omit for a borrowed/shared child
+) {
+  observe(child.state, name = "child-state") { childState ->
+    update { copy(child = childState) }
+  }
+
+  observe(child.events, name = "child-events") { childEvent ->
+    when (childEvent) {
+      is ChildEvent.Notify -> emitEvent(ParentEvent.ShowSnackbar(childEvent.message))
+    }
+  }
+
+  on<ParentAction.Child> { action ->
+    child.dispatch(action.nested)
+  }
+}
+```
 
 ## Required tests
 
-- parent cancellation closes connection and its collectors;
-- OWNED closes child; BORROWED leaves child usable;
-- repeated close is safe;
-- close-and-join waits for connection jobs and owned child shutdown;
-- child-state projection updates the parent through its serialized intent actor without mutating either store directly;
-- explicit child-intent dispatch preserves the child's serialized actor ordering;
-- mapped effects preserve order and are delivered at most once through the configured route;
-- a null effect mapping intentionally consumes the child effect without forwarding it;
-- effect mapper/handler failure is isolated and reported;
-- child task/source failure does not cancel parent;
-- parent cancellation closes the connection and its forwarding jobs;
-- cancellation during state/effect forwarding does not leak jobs;
-- child completion automatically detaches the connection;
-- duplicate attachment/ownership misuse is rejected;
-- failed attachment does not transfer ownership or close the child;
-- time travel and persistence remain local to each store.
+- Owned child closes when parent closes (`onClose = { child.close() }`); borrowed child remains usable after parent closes.
+- Repeated `close()` / `closeAndJoin()` on parent and child is idempotent.
+- Observing `child.state` updates the parent strictly through the parent's single-writer actor without direct state mutation.
+- Forwarding `child.events` preserves order and delivers at most once; unforwarded events are consumed cleanly.
+- Parent cancellation stops child-stream observation without leaking coroutines.
+- Child task or observe-stream failure remains isolated and does not cancel the parent.
+- Persistence and diagnostics remain local to each store.
 
 ## Consequences
 
-- Child composition remains in the 1.0 capability set with explicit lifecycle semantics.
-- The old implicit connectChild behavior is not preserved as a compatibility shim.
-- Core remains platform-neutral; no Android lifecycle dependency is introduced.
-- Exact Kotlin factory signatures must be compile-tested for inference and JVM erasure before stabilization.
-- Documentation and sample coverage are required before the capability is considered complete.
+- Zero additional DSL verbs or wrapper interfaces (`EkamChildConnection`, `ChildStoreOwnership`, `connectChildStore` are removed).
+- Core remains platform-neutral with no Android lifecycle dependency.
+- Developers and LLMs reuse the exact same `observe(...)` + `onClose` primitives they already know from the 6-verb DSL.
 
 ## Alternatives considered
 
-- Exclude child composition from 1.0: rejected because the project owner explicitly requested a new native contract.
-- Implicitly close every child: rejected because it makes borrowed/shared ownership unsafe.
-- Automatically broadcast child effects: rejected because effects are one-shot and must have a single explicit delivery route.
-- Merge parent and child persistence/time-travel histories: rejected as ambiguous and outside the connection's responsibility.
+- Retain dedicated `EkamChildConnection` / `ChildStoreOwnership` / `connectChildStore` APIs: rejected as redundant ceremony once `observe(...)` and `onClose` provide identical single-writer routing and explicit ownership.
+- Implicitly close every observed child: rejected because it breaks borrowed/shared child stores.
+- Broadcast child events automatically: rejected because `EkamStore.events` is intentionally single-consumer, at-most-once.
+- Merge parent and child persistence/time-travel histories: rejected as ambiguous and outside composition's responsibility.

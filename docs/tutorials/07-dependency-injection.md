@@ -1,6 +1,6 @@
 # Tutorial 7: Dependency Injection in Ekam 1.0
 
-Ekam core does not require a dependency-injection framework. Construct the runtime explicitly or provide it through Hilt, Koin, or your application's composition root.
+Ekam core does not require a dependency-injection framework. Construct `EkamRuntime` explicitly or provide it through Hilt, Koin, or your application's composition root.
 
 ## 1. What should be injected?
 
@@ -12,38 +12,70 @@ The main shared runtime is `EkamRuntime`. It captures an immutable snapshot of:
 
 Each store can additionally receive an immutable `EkamStoreConfig`.
 
-## 2. Hilt integration
+## 2. Hilt integration (Standalone Store + Thin `@HiltViewModel`)
 
-The `:ekam-hilt` module provides platform ports and assembles the canonical runtime from the resolved platform dispatchers, clock, and observer multibindings.
+The `:ekam-hilt` module provides platform ports and assembles the canonical `EkamRuntime` from the resolved platform dispatchers, clock, and `Set<StoreObserver>` multibindings.
 
-Inject the runtime into a ViewModel or feature factory:
+Inject `EkamRuntime` and repositories into a **standalone store factory** (pure JVM, directly unit-testable with `StoreTestHarness`), then host it inside a **thin `@HiltViewModel`**:
 
 ```kotlin
-@HiltViewModel
-class TasksViewModel @Inject constructor(
-  runtime: EkamRuntime,
-  repository: TaskRepository,
-  savedStateHandle: SavedStateHandle,
-) : ViewModel() {
-  val store = ekamStore<TasksState, TasksIntent, TasksEffect>(
+class TasksStore @Inject constructor(
+  private val repository: TaskRepository,
+  private val runtime: EkamRuntime = EkamRuntime(),
+) {
+  fun create(
+    scope: CoroutineScope,
+    persistence: StatePersistence<TasksState>? = null,
+  ): EkamStore<TasksState, TasksAction, TasksEvent> = createStore(
     name = "TasksStore",
     initialState = TasksState(),
-    scope = viewModelScope,
+    scope = scope,
     runtime = runtime,
+    persistence = persistence,
   ) {
-    on<TasksIntent.Load> {
-      runAsync(key = "load-tasks", policy = ConcurrencyPolicy.Latest) {
-        send(TasksIntent.Loaded(repository.load()))
+    onStart {
+      update { copy(isLoading = true) }
+      task(
+        key = "load-tasks",
+        mode = TaskMode.Latest,
+        onError = { failure ->
+          val msg = failure.message ?: "Unable to load tasks"
+          update { copy(isLoading = false, errorMessage = msg) }
+          emitEvent(TasksEvent.ShowSnackbar(msg))
+        },
+      ) {
+        val loaded = repository.load()
+        update { copy(tasks = loaded, isLoading = false, errorMessage = null) }
       }
     }
-    on<TasksIntent.Loaded> { result ->
-      reduce { copy(tasks = result.tasks, isLoading = false) }
+
+    on<TasksAction.Refresh> {
+      update { copy(isLoading = true) }
+      task(key = "load-tasks", mode = TaskMode.Latest) {
+        val loaded = repository.load()
+        update { copy(tasks = loaded, isLoading = false) }
+      }
     }
   }
 }
+
+@HiltViewModel
+class TasksViewModel @Inject constructor(
+  tasksStore: TasksStore,
+  savedStateHandle: SavedStateHandle,
+) : ViewModel() {
+  private val store = tasksStore.create(
+    scope = viewModelScope,
+    persistence = savedStateHandle.persist("tasks_draft", TasksStateSaver),
+  )
+  val state: StateFlow<TasksState> = store.state
+  val events: Flow<TasksEvent> = store.events
+  fun onAction(action: TasksAction) { store.dispatch(action) }
+  override fun onCleared() { store.close(); super.onCleared() }
+}
 ```
 
-The example illustrates runtime injection and the 1.0 DSL; wire persistence through the platform-neutral persistence contract and the Android SavedState adapter when the feature needs process-death restoration.
+This keeps all store logic pure JVM while confining Android's `SavedStateHandle` and `viewModelScope` strictly to the thin `ViewModel` shell.
 
 ## 3. Add application observers
 
@@ -60,7 +92,7 @@ object AppStoreObservers {
 }
 ```
 
-Ekam's default observers and application-provided observers are combined into the injected `EkamRuntime`. Observer callbacks are diagnostic hooks; failures must not change reducer/task execution.
+Ekam's default observers and application-provided observers are combined into the injected `EkamRuntime`. Observer callbacks run off the actor on a bounded asynchronous queue (lifecycle callbacks are synchronous); failures are isolated and never affect state transitions or tasks.
 
 ## 4. Add network interceptors
 
@@ -97,10 +129,10 @@ Pass the same runtime to stores that should share those resources and observers.
 
 ## 6. Koin and other containers
 
-Bind `EkamRuntime` as an application-scoped singleton using the same constructor arguments. The core runtime has no Koin or Hilt dependency. Keep platform-specific objects in platform/Android modules rather than adding them to core.
+Bind `EkamRuntime` as an application-scoped singleton using the same constructor arguments. The core runtime has no Koin or Hilt dependency. Keep platform-specific objects in `:ekam-platform` / `:ekam-android` rather than adding them to `:ekam-core`.
 
 ## 7. Verify your DI graph
 
-The Hilt integration test verifies singleton port bindings, runtime clock/dispatcher/observer assembly, and that an application-contributed network interceptor reaches the default local HTTP client. Add a component-level test for any application-specific multibindings or runtime overrides.
+The `:ekam-hilt` integration test verifies singleton port bindings, runtime clock/dispatcher/observer assembly, and that an application-contributed network interceptor reaches the default local HTTP client. Add a component-level test for any application-specific multibindings or runtime overrides.
 
-See [Ekam 1.0 Getting Started](../ekam-1.0.md) for the store API and the [acceptance matrix](../architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md) for release status.
+See [Hilt Integration](../integrations/hilt.md), [Ekam 1.0 Getting Started](../ekam-1.0.md), and the [Acceptance Matrix](../architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md).

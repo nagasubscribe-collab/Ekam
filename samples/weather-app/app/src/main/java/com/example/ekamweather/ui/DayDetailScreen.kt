@@ -18,27 +18,21 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.ekam.mvi.android.collectState
-import com.ekam.mvi.core.EkamStore
 import com.example.ekamweather.domain.describeWmoWeatherCode
 import com.example.ekamweather.domain.formatTemperature
-import com.example.ekamweather.presentation.WeatherEffect
-import com.example.ekamweather.presentation.WeatherIntent
 import com.example.ekamweather.presentation.WeatherState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DayDetailScreen(
   dateIso: String,
-  store: EkamStore<WeatherState, WeatherIntent, WeatherEffect>,
+  state: WeatherState,
   onBack: () -> Unit,
 ) {
-  val state by store.collectState()
   val day = state.report?.dailyForecast?.firstOrNull { it.dateIso == dateIso }
 
   Scaffold(

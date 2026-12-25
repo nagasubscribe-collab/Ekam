@@ -51,9 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ekam.mvi.core.EkamExperimentalApi
 import com.ekam.mvi.inspector.EkamInspectorRegistry
-import com.ekam.mvi.core.CommandTraceEvent
-import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.StateDiffCalculator
+import com.ekam.mvi.core.TaskTraceEvent
 import com.ekam.mvi.core.TraceEntry
 import com.ekam.mvi.inspector.EkamToolingRuntime
 import com.ekam.mvi.flow.FlowGraph
@@ -65,7 +64,7 @@ import kotlin.math.roundToInt
 private enum class InspectorTab(val label: String) {
   TimeTravel("Time-Travel"),
   State("State"),
-  Commands("Commands"),
+  Tasks("Tasks"),
   Flow("State Flow"),
   Analytics("Analytics & A/B"),
   LogsPerf("Logs & Perf"),
@@ -167,13 +166,13 @@ fun InspectorFeatureRoot(
           }
         }
 
-        InspectorTab.Commands -> {
+        InspectorTab.Tasks -> {
           item {
             if (activeHandle == null) {
               Text("No active EkamStore registered yet.", style = MaterialTheme.typography.bodyMedium)
             } else {
-              val commandEvents by activeHandle.observer.commandEvents.collectAsStateWithLifecycle()
-              CommandTimelineCard(commandEvents)
+              val taskEvents by activeHandle.observer.taskEvents.collectAsStateWithLifecycle()
+              TaskTimelineCard(taskEvents)
             }
           }
         }
@@ -418,7 +417,7 @@ private fun FlowGraphCard(graph: FlowGraph, droppedEventCount: Long) {
 }
 
 @Composable
-private fun StateSnapshotCard(state: EkamState?) {
+private fun StateSnapshotCard(state: Any?) {
   Card(
     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     modifier = Modifier.fillMaxWidth().testTag("inspector_state_snapshot"),
@@ -446,15 +445,15 @@ private fun StateSnapshotCard(state: EkamState?) {
 }
 
 @Composable
-private fun CommandTimelineCard(events: List<CommandTraceEvent>) {
+private fun TaskTimelineCard(events: List<TaskTraceEvent>) {
   Card(
     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    modifier = Modifier.fillMaxWidth().testTag("inspector_command_timeline"),
+    modifier = Modifier.fillMaxWidth().testTag("inspector_task_timeline"),
   ) {
     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      Text("Command Lifecycle (${events.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+      Text("Task Lifecycle (${events.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
       if (events.isEmpty()) {
-        Text("No command activity recorded for this store.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("No task activity recorded for this store.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       } else {
         events.asReversed().take(100).forEach { event ->
           Surface(
@@ -468,11 +467,11 @@ private fun CommandTimelineCard(events: List<CommandTraceEvent>) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
               ) {
-                Text(event.commandName, style = MaterialTheme.typography.labelLarge, fontFamily = FontFamily.Monospace)
+                Text(event.taskName, style = MaterialTheme.typography.labelLarge, fontFamily = FontFamily.Monospace)
                 Text(event.outcome.name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
               }
-              Text("ID: ${event.commandId}", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              Text("${event.policy.name} · key=${event.key}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Text("ID: ${event.taskId}", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
+              Text("${event.mode.name} · key=${event.key}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               if (event.attempt != null || event.durationMillis != null) {
                 Text(
                   listOfNotNull(event.attempt?.let { "attempt $it" }, event.durationMillis?.let { "${it} ms" }).joinToString(" · "),
@@ -578,13 +577,13 @@ private fun TraceEntryCard(
     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(
-          "#${entry.index} ${entry.intentSummary.take(44)}",
+          "#${entry.index} ${entry.actionSummary.take(44)}",
           style = MaterialTheme.typography.labelLarge,
           fontFamily = FontFamily.Monospace,
           color = MaterialTheme.colorScheme.primary,
           modifier = Modifier.weight(1f),
         )
-        Text("${entry.reducerDurationMicros}µs", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("${entry.handlerDurationMicros}µs", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
       if (entry.diffs.isNotEmpty()) {
         entry.diffs.take(4).forEach { diff ->
@@ -596,17 +595,17 @@ private fun TraceEntryCard(
           )
         }
       }
-      if (entry.commands.isNotEmpty()) {
+      if (entry.tasks.isNotEmpty()) {
         Text(
-          "Cmd: ${entry.commands.joinToString()}",
+          "Task: ${entry.tasks.joinToString()}",
           style = MaterialTheme.typography.labelSmall,
           fontFamily = FontFamily.Monospace,
           color = MaterialTheme.colorScheme.secondary,
         )
       }
-      if (entry.effects.isNotEmpty()) {
+      if (entry.events.isNotEmpty()) {
         Text(
-          "Effect: ${entry.effects.joinToString()}",
+          "Event: ${entry.events.joinToString()}",
           style = MaterialTheme.typography.labelSmall,
           fontFamily = FontFamily.Monospace,
           color = MaterialTheme.colorScheme.tertiary,

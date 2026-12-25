@@ -34,24 +34,36 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import com.ekam.mvi.android.CollectEffects
-import com.ekam.mvi.android.collectState
-import com.ekam.mvi.core.EkamStore
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ekam.mvi.android.CollectEvents
+
+@Composable
+fun TodoRoute(
+  viewModel: TodoViewModel,
+) {
+  val state by viewModel.state.collectAsStateWithLifecycle()
+  val snackbarHostState = remember { SnackbarHostState() }
+
+  CollectEvents(viewModel.events) { event ->
+    when (event) {
+      is TodoEvent.ShowMessage -> snackbarHostState.showSnackbar(event.text)
+    }
+  }
+
+  TodoScreen(
+    state = state,
+    onAction = viewModel::onAction,
+    snackbarHostState = snackbarHostState,
+  )
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodoScreen(
-  store: EkamStore<TodoState, TodoIntent, TodoEffect>,
+  state: TodoState,
+  onAction: (TodoAction) -> Unit,
+  snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
-  val state by store.collectState()
-  val snackbarHostState = remember { SnackbarHostState() }
-
-  store.CollectEffects { effect ->
-    when (effect) {
-      is TodoEffect.ShowMessage -> snackbarHostState.showSnackbar(effect.text)
-    }
-  }
-
   Scaffold(
     topBar = { TopAppBar(title = { Text("Ekam Todo") }) },
     snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -69,7 +81,7 @@ fun TodoScreen(
       ) {
         OutlinedTextField(
           value = state.draft,
-          onValueChange = { store.dispatch(TodoIntent.DraftChanged(it)) },
+          onValueChange = { onAction(TodoAction.DraftChanged(it)) },
           label = { Text("New task") },
           singleLine = true,
           enabled = !state.isSaving,
@@ -78,7 +90,7 @@ fun TodoScreen(
             .testTag("todo_input"),
         )
         IconButton(
-          onClick = { store.dispatch(TodoIntent.AddTodo) },
+          onClick = { onAction(TodoAction.AddTodo) },
           enabled = !state.isSaving,
           modifier = Modifier.testTag("todo_add_button"),
         ) {
@@ -92,7 +104,7 @@ fun TodoScreen(
         TodoFilter.entries.forEach { filter ->
           FilterChip(
             selected = state.filter == filter,
-            onClick = { store.dispatch(TodoIntent.SelectFilter(filter)) },
+            onClick = { onAction(TodoAction.SelectFilter(filter)) },
             enabled = !state.isSaving,
             label = { Text(filter.name) },
             modifier = Modifier.testTag("todo_filter_${filter.name.lowercase()}"),
@@ -139,7 +151,7 @@ fun TodoScreen(
           ) {
             Checkbox(
               checked = item.done,
-              onCheckedChange = { store.dispatch(TodoIntent.ToggleTodo(item.id)) },
+              onCheckedChange = { onAction(TodoAction.ToggleTodo(item.id)) },
               enabled = !state.isSaving,
             )
             Text(
@@ -150,7 +162,7 @@ fun TodoScreen(
               modifier = Modifier.weight(1f),
             )
             IconButton(
-              onClick = { store.dispatch(TodoIntent.DeleteTodo(item.id)) },
+              onClick = { onAction(TodoAction.DeleteTodo(item.id)) },
               enabled = !state.isSaving,
             ) {
               Icon(Icons.Filled.Delete, contentDescription = "Delete task")

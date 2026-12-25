@@ -1,16 +1,13 @@
 package com.ekam.mvi.platform
 
 import android.os.Build
-import com.ekam.mvi.core.ConcurrencyPolicy
-import com.ekam.mvi.core.EkamEffect
 import com.ekam.mvi.core.EkamError
 import com.ekam.mvi.core.EkamExperimentalApi
-import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.EkamResult
-import com.ekam.mvi.core.EkamState
-import com.ekam.mvi.core.EkamStore
 import com.ekam.mvi.core.EkamRuntime
-import com.ekam.mvi.core.ekamStore
+import com.ekam.mvi.core.EkamStore
+import com.ekam.mvi.core.TaskMode
+import com.ekam.mvi.core.createStore
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.prompt.Generation
@@ -568,10 +565,10 @@ object OnDeviceAiContract {
     val summaryBullets: List<String> = emptyList(),
     val classification: OnDeviceClassification? = null,
     val errorMessage: String? = null,
-  ) : EkamState
+  )
 
-  /** User actions and internal async results handled by the on-device AI child store. */
-  sealed interface Intent : EkamIntent {
+  /** User actions handled by [createOnDeviceAiChildStore]. */
+  sealed interface Intent {
     /** Re-checks engine availability and hardware AICore status. */
     data object CheckAvailability : Intent
 
@@ -586,25 +583,10 @@ object OnDeviceAiContract {
 
     /** Requests zero-shot classification of [text] across [labels]. */
     data class ClassifyText(val text: String, val labels: List<String>) : Intent
-
-    /** Internal result emitted after [Command.CheckStatus] completes. */
-    data class StatusResolved(val status: OnDeviceAiStatus, val hardwareNote: String) : Intent
-
-    /** Internal result emitted for each [OnDeviceStreamChunk] produced by [Command.StreamPrompt]. */
-    data class StreamChunkReceived(val chunk: OnDeviceStreamChunk) : Intent
-
-    /** Internal result emitted when [Command.RunSummarize] succeeds. */
-    data class SummaryReady(val bullets: List<String>) : Intent
-
-    /** Internal result emitted when [Command.RunClassify] succeeds. */
-    data class ClassificationReady(val result: OnDeviceClassification) : Intent
-
-    /** Internal error intent emitted when any AI command fails. */
-    data class Failed(val message: String) : Intent
   }
 
-  /** One-shot effects emitted by the on-device AI child store. */
-  sealed interface Effect : EkamEffect {
+  /** One-shot events emitted by the on-device AI child store. */
+  sealed interface Effect {
     /** Emitted once a streaming generation finishes with the full accumulated [output]. */
     data class GenerationCompleted(val output: String) : Effect
   }
@@ -612,16 +594,6 @@ object OnDeviceAiContract {
 
 /**
  * Creates a reusable drop-in [EkamStore] for on-device AI streaming, summarization, and classification.
- *
- * The store bootstraps with [OnDeviceAiContract.Intent.CheckAvailability] and closes the underlying
- * [ai] engine after its tasks have completed cancellation cleanup. Use `closeAndJoin()` when the
- * caller must await that cleanup. Attach it to a parent feature store via `connectChildStore` or
- * observe it directly from Compose.
- *
- * @param ai On-device AI engine implementation (e.g., [HybridOnDeviceAi] or [LocalOnDeviceNlpAi]).
- * @param scope Parent [CoroutineScope] governing the child store's lifecycle.
- * @param name Diagnostic store name shown in Ekam Inspector traces.
- * @return A configured [EkamStore] managing [OnDeviceAiContract.State].
  */
 @EkamExperimentalApi
 fun createOnDeviceAiChildStore(
@@ -629,39 +601,48 @@ fun createOnDeviceAiChildStore(
   scope: CoroutineScope,
   name: String = "OnDeviceAiStore",
   runtime: EkamRuntime = EkamRuntime(),
-): EkamStore<OnDeviceAiContract.State, OnDeviceAiContract.Intent, OnDeviceAiContract.Effect> {
-  val store = ekamStore<OnDeviceAiContract.State, OnDeviceAiContract.Intent, OnDeviceAiContract.Effect>(
-    name = name,
+): EkamStore<OnDeviceAiContract.State, OnDeviceAiContract.Intent, OnDeviceAiContract.Effect> =
+  createStore(
     initialState = OnDeviceAiContract.State(),
     scope = scope,
+    name = name,
     runtime = runtime,
     onClose = { ai.close() },
   ) {
-    on<OnDeviceAiContract.Intent.CheckAvailability> {
-      runAsync(key = "ai_status", policy = ConcurrencyPolicy.Drop) {
-        try {
-          val status = ai.checkAvailability()
-          val hardwareNote = if (ai is HybridOnDeviceAi) {
-            when (val hardware = ai.inspectPrimaryStatus()) {
-              is OnDeviceAiStatus.Available -> "Gemini Nano Ready (AICore)"
-              is OnDeviceAiStatus.Downloadable -> "Gemini Nano Downloadable"
-              is OnDeviceAiStatus.Downloading -> "Gemini Nano Downloading"
-              is OnDeviceAiStatus.Unavailable -> "AICore Unavailable (" + hardware.reason + ") -> Using Local NLP"
-            }
-          } else {
-            status.engineName
+    fun com.ekam.mvi.core.HandlerScope<OnDeviceAiContract.State, OnDeviceAiContract.Intent, OnDeviceAiContract.Effect>.scheduleStatusCheck() {
+      task(
+        key = "ai_status",
+        mode = TaskMode.Drop,
+        onError = { failure ->
+          update { copy(isStreaming = false, errorMessage = failure.message ?: "Unable to inspect on-device AI") }
+        },
+      ) {
+        val status = ai.checkAvailability()
+        val hardwareNote = if (ai is HybridOnDeviceAi) {
+          when (val hardware = ai.inspectPrimaryStatus()) {
+            is OnDeviceAiStatus.Available -> "Gemini Nano Ready (AICore)"
+            is OnDeviceAiStatus.Downloadable -> "Gemini Nano Downloadable"
+            is OnDeviceAiStatus.Downloading -> "Gemini Nano Downloading"
+            is OnDeviceAiStatus.Unavailable -> "AICore Unavailable (${hardware.reason}) -> Using Local NLP"
           }
-          send(OnDeviceAiContract.Intent.StatusResolved(status, hardwareNote))
-        } catch (cancelled: CancellationException) {
-          throw cancelled
-        } catch (failure: Exception) {
-          send(OnDeviceAiContract.Intent.Failed(failure.message ?: "Unable to inspect on-device AI"))
+        } else {
+          status.engineName
+        }
+        update {
+          copy(
+            status = status,
+            primaryHardwareStatus = hardwareNote,
+            activeEngine = status.engineName,
+          )
         }
       }
     }
-    on<OnDeviceAiContract.Intent.PromptChanged> { intent -> reduce { copy(promptInput = intent.text) } }
+
+    onStart { scheduleStatusCheck() }
+    on<OnDeviceAiContract.Intent.CheckAvailability> { scheduleStatusCheck() }
+    on<OnDeviceAiContract.Intent.PromptChanged> { intent -> update { copy(promptInput = intent.text) } }
     on<OnDeviceAiContract.Intent.GenerateStream> { request ->
-      reduce {
+      update {
         copy(
           promptInput = request.prompt,
           streamedOutput = "",
@@ -669,77 +650,58 @@ fun createOnDeviceAiChildStore(
           errorMessage = null,
         )
       }
-      runAsync(key = "ai_stream", policy = ConcurrencyPolicy.Latest) {
-        try {
-          ai.generateTextStream(OnDevicePromptRequest(request.prompt)).collect {
-            send(OnDeviceAiContract.Intent.StreamChunkReceived(it))
+      task(
+        key = "ai_stream",
+        mode = TaskMode.Latest,
+        onError = { failure ->
+          update { copy(isStreaming = false, errorMessage = failure.message ?: "On-device generation failed") }
+        },
+      ) {
+        ai.generateTextStream(OnDevicePromptRequest(request.prompt)).collect { chunk ->
+          var completedText: String? = null
+          update {
+            val nextText = streamedOutput + chunk.deltaText
+            if (chunk.isFinal) completedText = nextText
+            copy(
+              streamedOutput = nextText,
+              isStreaming = !chunk.isFinal,
+              activeEngine = chunk.engineName,
+            )
           }
-        } catch (cancelled: CancellationException) {
-          throw cancelled
-        } catch (failure: Exception) {
-          send(OnDeviceAiContract.Intent.Failed(failure.message ?: "On-device generation failed"))
+          completedText?.let { emitEvent(OnDeviceAiContract.Effect.GenerationCompleted(it)) }
         }
       }
     }
     on<OnDeviceAiContract.Intent.SummarizeText> { request ->
-      reduce { copy(errorMessage = null) }
-      runAsync(key = "ai_summarize", policy = ConcurrencyPolicy.Latest) {
-        try {
-          when (val result = ai.summarize(request.text)) {
-            is EkamResult.Success -> send(OnDeviceAiContract.Intent.SummaryReady(result.value))
-            is EkamResult.Failure -> send(OnDeviceAiContract.Intent.Failed(result.error.message))
-          }
-        } catch (cancelled: CancellationException) {
-          throw cancelled
-        } catch (failure: Exception) {
-          send(OnDeviceAiContract.Intent.Failed(failure.message ?: "On-device summarization failed"))
+      update { copy(errorMessage = null) }
+      task(
+        key = "ai_summarize",
+        mode = TaskMode.Latest,
+        onError = { failure ->
+          update { copy(isStreaming = false, errorMessage = failure.message ?: "On-device summarization failed") }
+        },
+      ) {
+        when (val result = ai.summarize(request.text)) {
+          is EkamResult.Success -> update { copy(summaryBullets = result.value) }
+          is EkamResult.Failure -> update { copy(errorMessage = result.error.message) }
         }
       }
     }
     on<OnDeviceAiContract.Intent.ClassifyText> { request ->
-      reduce { copy(errorMessage = null) }
-      runAsync(key = "ai_classify", policy = ConcurrencyPolicy.Latest) {
-        try {
-          when (val result = ai.classify(request.text, request.labels)) {
-            is EkamResult.Success -> send(OnDeviceAiContract.Intent.ClassificationReady(result.value))
-            is EkamResult.Failure -> send(OnDeviceAiContract.Intent.Failed(result.error.message))
+      update { copy(errorMessage = null) }
+      task(
+        key = "ai_classify",
+        mode = TaskMode.Latest,
+        onError = { failure ->
+          update { copy(isStreaming = false, errorMessage = failure.message ?: "On-device classification failed") }
+        },
+      ) {
+        when (val result = ai.classify(request.text, request.labels)) {
+          is EkamResult.Success -> update {
+            copy(classification = result.value, activeEngine = result.value.engineName)
           }
-        } catch (cancelled: CancellationException) {
-          throw cancelled
-        } catch (failure: Exception) {
-          send(OnDeviceAiContract.Intent.Failed(failure.message ?: "On-device classification failed"))
+          is EkamResult.Failure -> update { copy(errorMessage = result.error.message) }
         }
       }
     }
-    on<OnDeviceAiContract.Intent.StatusResolved> { result ->
-      reduce {
-        copy(
-          status = result.status,
-          primaryHardwareStatus = result.hardwareNote,
-          activeEngine = result.status.engineName,
-        )
-      }
-    }
-    on<OnDeviceAiContract.Intent.StreamChunkReceived> { result ->
-      val nextText = state.streamedOutput + result.chunk.deltaText
-      val done = result.chunk.isFinal
-      reduce {
-        copy(
-          streamedOutput = nextText,
-          isStreaming = !done,
-          activeEngine = result.chunk.engineName,
-        )
-      }
-      if (done) effect(OnDeviceAiContract.Effect.GenerationCompleted(nextText))
-    }
-    on<OnDeviceAiContract.Intent.SummaryReady> { result -> reduce { copy(summaryBullets = result.bullets) } }
-    on<OnDeviceAiContract.Intent.ClassificationReady> { result ->
-      reduce { copy(classification = result.result, activeEngine = result.result.engineName) }
-    }
-    on<OnDeviceAiContract.Intent.Failed> { failure ->
-      reduce { copy(isStreaming = false, errorMessage = failure.message) }
-    }
   }
-  store.dispatch(OnDeviceAiContract.Intent.CheckAvailability)
-  return store
-}

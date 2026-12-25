@@ -4,12 +4,12 @@
 
 ## Recommended learning path
 
-1. [Core Concepts](core-concepts.md) — Store, State, Intent, Task, Effect, and the MVI mental model.
-2. [Ekam 1.0 Getting Started](ekam-1.0.md) — build a canonical store with the progressive DSL.
+1. [Core Concepts](core-concepts.md) — Store, State, Action, Event, and the 6-verb MVI mental model.
+2. [Ekam 1.0 Getting Started](ekam-1.0.md) — build a canonical store with the Unified 6-Verb `@EkamDsl`.
 3. [Build Your First Feature](tutorials/01-first-feature.md) — implement a complete feature.
 4. [Production Android Application Structure](guides/production-android-structure.md) — business-logic ownership, domain/use cases, repositories, stores, DI, persistence, and navigation.
-5. [Lifecycle and Concurrency](architecture/lifecycle-and-concurrency.md) — dispatch, tasks, cancellation, shutdown, and child ownership.
-6. [Testing Cookbook](testing/cookbook.md) — reducers, tasks, retries, cancellation, persistence, effects, and children.
+5. [Lifecycle and Concurrency](architecture/lifecycle-and-concurrency.md) — dispatch, tasks, debounce, cancellation, shutdown, and child composition.
+6. [Testing Cookbook](testing/cookbook.md) — handlers, tasks, debounce, retries, cancellation, persistence, events, and child stores.
 7. [Troubleshooting](troubleshooting.md) — symptom-led diagnosis and fixes.
 8. [Architecture Overview](architecture/overview.md) — actual module boundaries and runtime flow.
 9. [Public API Reference](api-reference.md) — lookup index for public contracts and ABI snapshots.

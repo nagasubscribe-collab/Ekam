@@ -4,19 +4,19 @@ This guide explains when a store accepts work, how state transitions are seriali
 
 ## Store lifecycle at a glance
 
-A store is owned by a feature or ViewModel scope. It is not owned by a composable invocation. Create it once at the feature boundary, expose its state to UI, and close it when that owner ends.
+A store is owned by a feature or thin `ViewModel` scope. It is not owned by a composable invocation. Create it once at the feature boundary, expose its `state` and `events` to UI, and close it when that owner ends.
 
 ~~~mermaid
 stateDiagram-v2
   [*] --> Created
-  Created --> Active: initialized / restored
+  Created --> Active: restored + onStart + observe
   Active --> Closing: close()
   Active --> Closing: owner scope cancelled
-  Closing --> Closed: jobs and connections cancelled
+  Closing --> Closed: channels closed, queues drained, onClose
   Closed --> [*]
 ~~~
 
-**close()** initiates shutdown and cancellation. **closeAndJoin()** additionally suspends until tracked work and owned-child cleanup have completed. Prefer the latter when a test or owner needs deterministic cleanup.
+**`close()`** initiates idempotent shutdown and cancellation. **`closeAndJoin()`** additionally suspends until tracked tasks, persistence/observer drains, and `onClose` have completed. Prefer `closeAndJoin()` when a test or owner needs deterministic cleanup.
 
 ## Dispatch-to-transition sequence
 
@@ -24,129 +24,127 @@ stateDiagram-v2
 sequenceDiagram
   autonumber
   participant UI as UI / feature
-  participant Q as Bounded intent queue
+  participant Q as Bounded action queue
   participant A as Serialized actor
   participant S as StateFlow
-  participant E as Effect queue
-  UI->>Q: dispatch(intent) or send(intent)
-  alt queue accepts intent
-    Q->>A: next intent
-    A->>A: run matching synchronous handler
-    A->>A: reduce { ... } / effect(...)
+  participant E as Bounded event queue
+  UI->>Q: dispatch(action) or send(action)
+  alt queue accepts action
+    Q->>A: next action
+    A->>A: run matching synchronous on<Action> handler
+    A->>A: update { ... } / emitEvent(...) / task(...)
     A->>S: publish committed state
-    A->>E: enqueue one-shot effect (if emitted)
-    A-->>UI: send() completes after transition
+    A->>E: enqueue ephemeral UI event (if emitted)
+    A-->>UI: send() completes after commit
   else closed or queue full
-    Q-->>UI: dispatch() returns false / send() fails
+    Q-->>UI: dispatch() returns false / send() throws
   end
 ~~~
 
 Important distinctions:
 
-- **dispatch(intent)** is non-suspending. **true** means the bounded queue accepted the intent, not that the transition has already committed. **false** means the store is closed or the queue cannot accept it.
-- **send(intent)** suspends until the synchronous transition commits. It does not wait for asynchronous tasks or UI effect handling.
-- Handlers are serialized. Keep them short and deterministic: read current state, call **reduce**, enqueue effects, and schedule work.
+- **`dispatch(action): Boolean`** is non-suspending. `true` means the bounded queue accepted the action, not that the transition has committed. `false` means the store is closed or the queue is full (emitting `ActionDroppedEvent` when open).
+- **`send(action)`** suspends until the synchronous transition commits on the actor (or throws on closure/cancellation/handler failure). It does not wait for asynchronous `task(...)` work or UI event handling.
+- Handlers are serialized and guarded by `@EkamDsl`. Keep them short and deterministic: read `currentState`, call `update { ... }`, call `emitEvent(...)`, and schedule `task(...)`.
 - Never perform network/database I/O, block a thread, suspend, or launch an untracked coroutine inside a handler.
 
-## Async task lifecycle
+## Async task lifecycle (`task(...)`)
 
 ~~~mermaid
 sequenceDiagram
   autonumber
-  participant H as Intent handler
-  participant T as Task scheduler
-  participant R as Repository / platform
+  participant H as on<Action> / onStart / observe
+  participant T as Keyed task scheduler
+  participant R as Repository / domain
   participant A as Store actor
-  H->>T: runAsync(key, policy) { ... }
-  Note over H,A: Current transition commits first
-  T->>R: execute suspend work
-  R-->>T: result / failure
-  T->>A: send(typed result intent)
-  A->>A: handle result and reduce state
+  H->>T: task(key, mode, debounce, retry, onError) { ... }
+  Note over H,A: Current synchronous transition commits first
+  T->>R: optional debounce -> execute suspend work (with retry)
+  alt success
+    T->>A: TaskScope.update / TaskScope.emitEvent (actor message)
+    A->>A: verify taskJob.isActive under stateLock & commit
+  else non-cancellation failure
+    T->>A: ActorMessage.TaskError (actor message)
+    A->>A: verify taskJob.isActive, release admission, run onError
+  end
 ~~~
 
-Tasks are tracked by the store. Their result must re-enter the actor through a typed intent. This preserves one transition path and makes task outcomes testable.
+Tasks are tracked by the store. Inside a `task(...)` block, `TaskScope.update`, `TaskScope.emitEvent`, and `onError` all route back through the single-writer actor queue so no coroutine ever mutates state off-actor. Before committing, the actor checks `taskJob.isActive` under `stateLock` so superseded or cancelled tasks can never ghost-write.
 
-### Concurrency policy is scoped by task key
+### `TaskMode` is scoped by task key
 
-| Policy | Same-key behavior | Good fit |
+| `TaskMode` | Same-key behavior | Good fit |
 |---|---|---|
-| **Latest** | Cancel the previous active task and start the newest | Search query, refresh, live validation |
-| **Drop** | Reject new work while a same-key task is active | Duplicate submit tap |
-| **Sequential** | Queue same-key work in FIFO order | Ordered writes or mutations |
-| **Concurrent** | Allow same-key work to overlap | Independent reads or uploads |
+| **`Latest`** | Cancel the previous active task and start the newest | Search query, refresh, live validation |
+| **`Drop`** | Reject new work while a same-key task is active | Duplicate submit tap |
+| **`Sequential`** | Queue same-key work in FIFO order on a synchronized lane | Ordered writes or mutations |
+| **`Concurrent`** | Allow same-key work to overlap | Independent reads or uploads |
 
-Use stable, domain-meaningful keys. Different keys are separate scheduling lanes. Do not use **Latest** for operations that must all complete, and do not use **Concurrent** for mutations whose order matters.
+Use stable, domain-meaningful keys. Different keys are independent scheduling lanes.
 
-### Cancellation and retries
+### Debounce, cancellation, and retries
 
-- **Latest** cancels older same-key work cooperatively. Cancellation is not a retryable failure.
-- Store shutdown cancels tracked tasks and event-source collectors.
-- Retry only explicitly recoverable failures and only when repeating the operation is safe.
-- Use idempotency keys for writes that may be retried after uncertain network outcomes.
-- If external I/O completed but routing the result intent fails because the store is closing, Ekam does not replay that I/O operation.
-- A task that calls blocking, non-cancellable code can delay shutdown. Use cancellable APIs or isolate blocking work appropriately.
+- **`debounce`** runs before task execution using virtual-time-compatible `delay(...)`. Cancelling during debounce reports `TaskLifecycleOutcome.CANCELLED` and never invokes the task body or `onError`.
+- **`CancellationException`** always propagates—it is never swallowed, retried, or routed to `onError`.
+- **`Latest` / `Drop` `onError` admission:** Admission locks are released inside `stateLock` only after the liveness check passes and immediately before executing `onError`, so a superseded task cannot ghost-write and a failing task's `onError` can safely schedule a recovery task under the same key without the failing task's `finally` releasing the new task's lock.
+- **`Sequential` teardown:** Lane lookup, liveness verification, lazy worker creation, `invokeOnCompletion` cleanup, and `trySend` are synchronized under a single lock so a finishing worker never strands a newly enqueued task.
+- **`TaskRetryPolicy`** is opt-in and bounded. Retry only idempotent, explicitly recoverable failures.
 
-## Event-source lifecycle
+## Continuous stream observation (`observe(...)`)
 
-An **eventSource** converts an external flow into typed intents:
+Use `observe(flow, name, mode, retry, onError) { value -> ... }` to collect external `Flow`s safely on the store scope:
 
-- **SubscriptionMode.AlwaysActive** follows the store lifetime.
-- **SubscriptionMode.WhileSubscribed(stopTimeoutMs)** follows subscriptions to the store's state flow and stops after the configured timeout.
+- **`ObserveMode.AlwaysActive`** collects for the full store lifetime.
+- **`ObserveMode.WhileSubscribed(stopTimeoutMs)`** collects only while `store.state` has active subscribers, stopping after the configured timeout.
+- **`ObserveRetryPolicy`** is separate from `TaskRetryPolicy` because stream and task lifecycles differ.
+- Both `onEach` and `onError` suspend on `queue.send(...)` + actor acknowledgement so stream values and error recovery are never silently dropped under actor queue backpressure.
 
-Use **WhileSubscribed** for streams useful only while the feature is observed, such as connectivity or feature-flag projections. Use **AlwaysActive** when the source must keep feature state current independent of UI collection. Event-source retry is separate from task retry.
-
-## Child-store ownership and shutdown
+## Native child-store composition (`observe` + `onClose`)
 
 ~~~mermaid
 sequenceDiagram
   participant P as Parent store
   participant C as Child store
-  participant F as Forwarding job
-  P->>C: connectChildStore(ownership, mappings)
-  C->>F: observe child state/effects
-  F->>P: send mapped parent intent
-  P->>F: close connection
-  alt OWNED
-    P->>C: close child
-    P->>F: join forwarding and child cleanup
-  else BORROWED
-    P->>F: detach forwarding only
-    Note over C: Child remains active
+  P->>C: observe(child.state) / observe(child.events)
+  C-->>P: state snapshots & events routed through parent actor
+  P->>C: child.dispatch(childAction)
+  P->>P: close() / closeAndJoin()
+  alt Owned child (onClose = { child.close() })
+    P->>C: child.close()
+  else Borrowed child (no child.close() in onClose)
+    Note over C: Parent stops observing; child remains active
   end
 ~~~
 
-A child can have one active parent connection. Define state and effect mappings explicitly; returning **null** from a mapping intentionally ignores that child update/effect. **OWNED** means the parent closes the child. **BORROWED** means the parent only detaches it. A parent close must not accidentally shut down a borrowed child.
+Per [ADR-013](../../feature/adrs/ADR-013-child-store-composition.md), child stores compose using `observe(child.state)`, `observe(child.events)`, and `onClose = { child.close() }`:
+- **Owned child:** close the child in the parent's `onClose` callback.
+- **Borrowed / shared child:** omit `child.close()` from `onClose` so closing the parent only cancels its observers.
+- Child task and observe failures remain isolated inside the child's `SupervisorJob`.
 
-Avoid creating a child store during recomposition. Construct it in the owning feature/ViewModel and attach it once. Close the parent with **closeAndJoin()** when deterministic teardown is required.
+## Events, diagnostics, observers, and backpressure
 
-## Effects, observers, and backpressure
-
-- **state** is a **StateFlow**; collectors observe the latest state.
-- **effects** is bounded and single-consumer. Multiple collectors compete for items; they do not receive broadcast copies. Install one lifecycle-aware UI collector.
-- Runtime **events** are also single-consumer diagnostics. Do not use them as a broadcast telemetry bus.
-- **StoreObserver** callbacks are the cross-cutting observation mechanism. Notifications are delivered in order on a bounded background queue, so slow callbacks do not block the transition actor. Overflow is counted and diagnosed.
-- Store creation/close registration hooks are synchronous lifecycle callbacks; keep them short.
-- Intent, effect, task, observer, and persistence capacities are deliberate backpressure boundaries. Check return values and dropped counters/events rather than assuming queues are unbounded.
+- **`state: StateFlow<S>`** exposes the latest committed snapshot.
+- **`events: Flow<E>`** is bounded and single-consumer (at-most-once UI cues). Install one `CollectEvents(viewModel.events)` collector per store.
+- **`diagnostics: Flow<StoreEvent>`** is a separate per-store bounded single-consumer diagnostic stream.
+- **`StoreObserver`** callbacks provide cross-cutting observation across stores. Transition, task, observe, and persistence notifications run in order on a bounded asynchronous queue (slow observers never block the actor; overflow increments `droppedObserverNotificationCount`). Lifecycle callbacks (`onStoreCreated`, `onStoreClosed`) are synchronous and exception-isolated.
+- Action, UI event, diagnostic, sequential task, observer, and persistence queues are bounded by `EkamStoreConfig`.
 
 ## Persistence lifecycle
 
-Core restores through **StatePersistence.restore(defaultState)** before exposing the store. After commits, persistence runs asynchronously on the runtime IO dispatcher. The persistence queue is conflated: if storage is slow, intermediate snapshots may be skipped and the latest state is retained. It is a state snapshot mechanism, not an audit log.
+Core restores synchronously through `StatePersistence.restore(initialState)` before `createStore` returns (and before `onStart`). After state commits, persistence writes run asynchronously on `runtime.dispatchers.io` via a conflated queue so slow storage never blocks transitions.
 
-On Android, **SavedStateHandle.persist(...)** from **:ekam-android** supplies the adapter. Keep AndroidX types out of core.
+On Android, `SavedStateHandle.persist(key, saver)` from `:ekam-android` supplies the adapter while keeping AndroidX types out of `:ekam-core`.
 
 ## Lifecycle checklist
 
-- [ ] Store is constructed once by a stable feature/ViewModel owner.
-- [ ] UI observes **state** with lifecycle-aware collection.
-- [ ] Exactly one active collector handles one-shot **effects**.
-- [ ] Every coroutine performing feature work is tracked by **runAsync** or an explicitly owned external component.
-- [ ] Task keys and policies match product semantics.
-- [ ] Event-source mode matches whether the feature must remain current off-screen.
-- [ ] Child ownership is explicit; no child is attached to two parents.
-- [ ] Shutdown uses **closeAndJoin()** where cleanup must be awaited.
-- [ ] Retry is bounded, recoverable, and safe for the operation.
-- [ ] Persistence stores durable state and handles conflation.
-- [ ] Queue rejection and dropped diagnostics are handled.
+- [ ] Store is constructed once by a standalone factory hosted in a thin `ViewModel`, never in a composable.
+- [ ] UI observes `state` with `collectAsStateWithLifecycle()`.
+- [ ] Exactly one `CollectEvents` collector handles ephemeral `events`.
+- [ ] All async work uses `task(...)` or `observe(...)`; `update { ... }` stays pure and synchronous.
+- [ ] Task keys, `TaskMode`, `debounce`, and `TaskRetryPolicy` match product semantics.
+- [ ] `ObserveMode` matches whether the stream should stay active off-screen.
+- [ ] Owned children close in `onClose`; borrowed children do not.
+- [ ] Shutdown calls `store.close()` in `onCleared()` (or `closeAndJoin()` in tests/deterministic owners).
+- [ ] Persistence stores compact durable state only.
 
-For practical tests of these contracts, see the [testing cookbook](../testing/cookbook.md).
+For deterministic tests of these contracts, see the [testing cookbook](../testing/cookbook.md).

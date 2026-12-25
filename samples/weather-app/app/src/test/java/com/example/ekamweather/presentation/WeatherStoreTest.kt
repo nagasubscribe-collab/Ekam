@@ -19,7 +19,6 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -68,23 +67,21 @@ class WeatherStoreTest {
     }
     val dispatcher = StandardTestDispatcher(testScheduler)
     val ports = testWeatherPorts(TestEkamDispatchers(dispatcher))
-    val store = createWeatherStore(
-      parentScope = this,
-      repository = repository,
-      ports = ports,
+    val store = WeatherStore(repository = repository, ports = ports).create(
+      scope = this,
       searchDebounceMs = 0L,
     )
 
     store.test(this) {
-      send(WeatherIntent.LoadCurrent)
+      send(WeatherAction.LoadCurrent)
       advanceUntilIdle()
       assertState { !it.isLoading && it.report?.city == PresetCities.first() && it.errorMessage == null }
 
-      send(WeatherIntent.SearchQueryChanged("sea"))
+      send(WeatherAction.SearchQueryChanged("sea"))
       advanceUntilIdle()
       assertState { !it.isSearching && it.searchResults == listOf(seattle) }
 
-      send(WeatherIntent.SelectCity(seattle))
+      send(WeatherAction.SelectCity(seattle))
       advanceUntilIdle()
       assertState {
         it.selectedCity == seattle &&
@@ -94,14 +91,14 @@ class WeatherStoreTest {
           it.reviewStatusLabel != null
       }
 
-      send(WeatherIntent.ToggleUnit)
+      send(WeatherAction.ToggleUnit)
       advanceUntilIdle()
       assertState { it.unit == TemperatureUnit.Fahrenheit }
       assertEquals("48°F", formatTemperature(9.0, TemperatureUnit.Fahrenheit))
       assertEquals("Fahrenheit", ports.keyValueStore.getString("weather_temperature_unit"))
       assertTrue(ports.analytics.recentEvents.value.any { it.name == "weather_city_selected" })
       assertTrue(ports.analytics.recentEvents.value.any { it.name == "weather_unit_toggled" })
-      assertNoEffects()
+      assertNoEvents()
     }
   }
 
@@ -118,46 +115,44 @@ class WeatherStoreTest {
     }
     val dispatcher = StandardTestDispatcher(testScheduler)
     val ports = testWeatherPorts(TestEkamDispatchers(dispatcher))
-    val store = createWeatherStore(
-      parentScope = this,
-      repository = repository,
-      ports = ports,
+    val store = WeatherStore(repository = repository, ports = ports).create(
+      scope = this,
       autoCheckUpdates = true,
     )
-    // Attach a collector so WhileSubscribed EventSources (connectivity, flags, experiments, session) activate.
+    // Attach a collector so WhileSubscribed observe streams activate.
     val stateCollector = backgroundScope.launch(dispatcher) { store.state.collect() }
 
     store.test(this) {
-      send(WeatherIntent.LoadCurrent)
+      send(WeatherAction.LoadCurrent)
       advanceUntilIdle()
       assertEquals(1, fetchCount)
       assertNotNull(currentState.updateAvailableVersion)
 
       // Port 15: On-Device AI
-      send(WeatherIntent.GenerateAiTip)
+      send(WeatherAction.GenerateAiTip)
       advanceUntilIdle()
       assertState { !it.isGeneratingAiTip && !it.aiTip.isNullOrBlank() && !it.aiTipEngine.isNullOrBlank() }
 
       // Port 14: WorkManager background sync
-      send(WeatherIntent.ToggleBackgroundSync)
+      send(WeatherAction.ToggleBackgroundSync)
       advanceUntilIdle()
       assertState { it.backgroundSyncEnabled }
       assertEquals(EkamWorkState.Succeeded, ports.workScheduler.jobs.value.single().state)
 
-      // Port 10: Connectivity EventSource offline -> online triggers auto-refresh
-      send(WeatherIntent.ToggleSimulatedOffline)
+      // Port 10: Connectivity observe stream offline -> online triggers auto-refresh
+      send(WeatherAction.ToggleSimulatedOffline)
       advanceUntilIdle()
       assertState { it.isOffline }
-      send(WeatherIntent.ToggleSimulatedOffline)
+      send(WeatherAction.ToggleSimulatedOffline)
       advanceUntilIdle()
       assertState { !it.isOffline }
       assertEquals(2, fetchCount)
 
       // Port 8 & 9 & 5: Feature flag, Experiment override, Session sign-in
       val initialVariant = currentState.heroVariant
-      send(WeatherIntent.SetFeatureFlag(WeatherFlags.FiveDayForecast.key, false))
-      send(WeatherIntent.CycleHeroVariant)
-      send(WeatherIntent.ToggleSession)
+      send(WeatherAction.SetFeatureFlag(WeatherFlags.FiveDayForecast.key, false))
+      send(WeatherAction.CycleHeroVariant)
+      send(WeatherAction.ToggleSession)
       advanceUntilIdle()
       assertState {
         !it.fiveDayForecastEnabled &&
@@ -165,11 +160,11 @@ class WeatherStoreTest {
           it.sessionDisplayName == "Maya Lin"
       }
 
-      // Port 11: Navigation effect
-      send(WeatherIntent.OpenDayDetail("2026-12-18"))
-      assertEffects(
-        WeatherEffect.ShowMessage("Background sync scheduled for San Francisco"),
-        WeatherEffect.NavigateToDay("2026-12-18"),
+      // Port 11: Navigation event
+      send(WeatherAction.OpenDayDetail("2026-12-18"))
+      assertEvents(
+        WeatherEvent.ShowMessage("Background sync scheduled for San Francisco"),
+        WeatherEvent.NavigateToDay("2026-12-18"),
       )
     }
     stateCollector.cancel()
@@ -187,26 +182,27 @@ class WeatherStoreTest {
       override suspend fun fetchWeather(city: WeatherCity): WeatherReport = sampleReport(city)
     }
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val store = createWeatherStore(
-      parentScope = this,
+    val store = WeatherStore(
       repository = repository,
       ports = testWeatherPorts(TestEkamDispatchers(dispatcher)),
+    ).create(
+      scope = this,
       searchDebounceMs = 0L,
     )
 
     store.test(this) {
-      send(WeatherIntent.SearchQueryChanged("s"))
+      send(WeatherAction.SearchQueryChanged("s"))
       advanceUntilIdle()
       assertEquals(0, searchCalls)
       assertState { it.searchQuery == "s" && !it.isSearching && it.searchResults.isEmpty() }
 
-      send(WeatherIntent.SearchQueryChanged("seattle"))
+      send(WeatherAction.SearchQueryChanged("seattle"))
       advanceUntilIdle()
       assertEquals(1, searchCalls)
       assertState { !it.isSearching && it.searchResults.isEmpty() }
-      assertEffects(WeatherEffect.ShowMessage("Geocoding offline"))
+      assertEvents(WeatherEvent.ShowMessage("Geocoding offline"))
 
-      send(WeatherIntent.ClearSearch)
+      send(WeatherAction.ClearSearch)
       assertState { it.searchQuery.isEmpty() && it.searchResults.isEmpty() && !it.isSearching }
     }
   }
@@ -228,18 +224,17 @@ class WeatherStoreTest {
       }
     }
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val store = createWeatherStore(
-      parentScope = this,
+    val store = WeatherStore(
       repository = repository,
       ports = testWeatherPorts(TestEkamDispatchers(dispatcher)),
-    )
+    ).create(scope = this)
 
     store.test(this) {
-      send(WeatherIntent.LoadCurrent)
+      send(WeatherAction.LoadCurrent)
       advanceUntilIdle()
       assertEquals(2, attempts)
       assertState { !it.isLoading && it.report?.temperatureC == 21.0 && it.errorMessage == null }
-      assertNoEffects()
+      assertNoEvents()
     }
   }
 
@@ -260,28 +255,24 @@ class WeatherStoreTest {
     }
     val dispatcher = StandardTestDispatcher(testScheduler)
     val ports = testWeatherPorts(TestEkamDispatchers(dispatcher))
-    val store = createWeatherStore(
-      parentScope = this,
-      repository = repository,
-      ports = ports,
-    )
+    val store = WeatherStore(repository = repository, ports = ports).create(scope = this)
 
     store.test(this) {
-      send(WeatherIntent.LoadCurrent)
+      send(WeatherAction.LoadCurrent)
       advanceUntilIdle()
       assertState { !it.isLoading && it.errorMessage == "Invalid coordinates" }
       assertTrue(ports.crashReporter.recentCrashes.value.isNotEmpty())
-      assertEffects(WeatherEffect.ShowMessage("Invalid coordinates"))
+      assertEvents(WeatherEvent.ShowMessage("Invalid coordinates"))
 
       shouldFail = false
-      send(WeatherIntent.Refresh)
+      send(WeatherAction.Refresh)
       advanceUntilIdle()
       assertState { !it.isLoading && it.errorMessage == null && it.report?.temperatureC == 23.0 }
     }
   }
 
   @Test
-  fun `selecting a new city cancels an in-flight weather request via ConcurrencyPolicy Latest`() = runTest {
+  fun `selecting a new city cancels an in-flight weather request via TaskMode Latest`() = runTest {
     val firstStarted = CompletableDeferred<Unit>()
     val firstCancelled = CompletableDeferred<Unit>()
     val repository = object : WeatherRepository {
@@ -300,18 +291,17 @@ class WeatherStoreTest {
       }
     }
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val store = createWeatherStore(
-      parentScope = this,
+    val store = WeatherStore(
       repository = repository,
       ports = testWeatherPorts(TestEkamDispatchers(dispatcher)),
-    )
+    ).create(scope = this)
 
     store.test(this) {
-      send(WeatherIntent.LoadCurrent)
+      send(WeatherAction.LoadCurrent)
       runCurrent()
       assertTrue(firstStarted.isCompleted)
 
-      send(WeatherIntent.SelectCity(tokyo))
+      send(WeatherAction.SelectCity(tokyo))
       advanceUntilIdle()
       assertTrue(firstCancelled.isCompleted)
       assertState { it.selectedCity == tokyo && it.report?.city == tokyo && !it.isLoading }
@@ -335,21 +325,20 @@ class WeatherStoreTest {
       }
     }
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val store = createWeatherStore(
-      parentScope = this,
+    val store = WeatherStore(
       repository = repository,
       ports = testWeatherPorts(TestEkamDispatchers(dispatcher)),
-    )
+    ).create(scope = this)
 
     store.test(this) {
-      send(WeatherIntent.LoadCurrent)
+      send(WeatherAction.LoadCurrent)
       runCurrent()
       assertTrue(started.isCompleted)
 
       store.close()
       runCurrent()
       assertTrue(cancelled.isCompleted)
-      assertNoEffects()
+      assertNoEvents()
     }
   }
 

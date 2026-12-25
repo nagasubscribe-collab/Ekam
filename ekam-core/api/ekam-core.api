@@ -1,65 +1,52 @@
-public final class com/ekam/mvi/core/ChildStoreOwnership : java/lang/Enum {
-	public static final field BORROWED Lcom/ekam/mvi/core/ChildStoreOwnership;
-	public static final field OWNED Lcom/ekam/mvi/core/ChildStoreOwnership;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ekam/mvi/core/ChildStoreOwnership;
-	public static fun values ()[Lcom/ekam/mvi/core/ChildStoreOwnership;
-}
-
-public final class com/ekam/mvi/core/CommandOutcome : java/lang/Enum {
-	public static final field Cancelled Lcom/ekam/mvi/core/CommandOutcome;
-	public static final field CancelledByLatest Lcom/ekam/mvi/core/CommandOutcome;
-	public static final field DroppedWhileBusy Lcom/ekam/mvi/core/CommandOutcome;
-	public static final field Executed Lcom/ekam/mvi/core/CommandOutcome;
-	public static final field Failed Lcom/ekam/mvi/core/CommandOutcome;
-	public static final field Retried Lcom/ekam/mvi/core/CommandOutcome;
-	public static final field Scheduled Lcom/ekam/mvi/core/CommandOutcome;
-	public static final field Started Lcom/ekam/mvi/core/CommandOutcome;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ekam/mvi/core/CommandOutcome;
-	public static fun values ()[Lcom/ekam/mvi/core/CommandOutcome;
-}
-
-public final class com/ekam/mvi/core/CommandTraceEvent {
-	public fun <init> (Ljava/lang/String;JLjava/lang/String;Lcom/ekam/mvi/core/ConcurrencyPolicy;Ljava/lang/String;Lcom/ekam/mvi/core/CommandOutcome;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Long;Ljava/lang/String;)V
-	public synthetic fun <init> (Ljava/lang/String;JLjava/lang/String;Lcom/ekam/mvi/core/ConcurrencyPolicy;Ljava/lang/String;Lcom/ekam/mvi/core/CommandOutcome;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Long;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+public final class com/ekam/mvi/core/ActionAcceptedEvent : com/ekam/mvi/core/StoreEvent {
+	public fun <init> (Ljava/lang/String;JLjava/lang/String;)V
 	public final fun component1 ()Ljava/lang/String;
-	public final fun component10 ()Ljava/lang/Long;
-	public final fun component11 ()Ljava/lang/String;
 	public final fun component2 ()J
 	public final fun component3 ()Ljava/lang/String;
-	public final fun component4 ()Lcom/ekam/mvi/core/ConcurrencyPolicy;
-	public final fun component5 ()Ljava/lang/String;
-	public final fun component6 ()Lcom/ekam/mvi/core/CommandOutcome;
-	public final fun component7 ()Ljava/lang/String;
-	public final fun component8 ()Ljava/lang/String;
-	public final fun component9 ()Ljava/lang/Integer;
-	public final fun copy (Ljava/lang/String;JLjava/lang/String;Lcom/ekam/mvi/core/ConcurrencyPolicy;Ljava/lang/String;Lcom/ekam/mvi/core/CommandOutcome;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Long;Ljava/lang/String;)Lcom/ekam/mvi/core/CommandTraceEvent;
-	public static synthetic fun copy$default (Lcom/ekam/mvi/core/CommandTraceEvent;Ljava/lang/String;JLjava/lang/String;Lcom/ekam/mvi/core/ConcurrencyPolicy;Ljava/lang/String;Lcom/ekam/mvi/core/CommandOutcome;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Long;Ljava/lang/String;ILjava/lang/Object;)Lcom/ekam/mvi/core/CommandTraceEvent;
+	public final fun copy (Ljava/lang/String;JLjava/lang/String;)Lcom/ekam/mvi/core/ActionAcceptedEvent;
+	public static synthetic fun copy$default (Lcom/ekam/mvi/core/ActionAcceptedEvent;Ljava/lang/String;JLjava/lang/String;ILjava/lang/Object;)Lcom/ekam/mvi/core/ActionAcceptedEvent;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getAttempt ()Ljava/lang/Integer;
-	public final fun getCommandId ()Ljava/lang/String;
-	public final fun getCommandName ()Ljava/lang/String;
-	public final fun getDetail ()Ljava/lang/String;
-	public final fun getDurationMillis ()Ljava/lang/Long;
-	public final fun getKey ()Ljava/lang/String;
-	public final fun getOutcome ()Lcom/ekam/mvi/core/CommandOutcome;
-	public final fun getPolicy ()Lcom/ekam/mvi/core/ConcurrencyPolicy;
-	public final fun getStoreId ()Ljava/lang/String;
-	public final fun getStoreName ()Ljava/lang/String;
-	public final fun getTimestampMs ()J
+	public final fun getActionType ()Ljava/lang/String;
+	public fun getOccurredAtEpochMs ()J
+	public fun getStoreName ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ekam/mvi/core/ConcurrencyPolicy : java/lang/Enum {
-	public static final field Concurrent Lcom/ekam/mvi/core/ConcurrencyPolicy;
-	public static final field Drop Lcom/ekam/mvi/core/ConcurrencyPolicy;
-	public static final field Latest Lcom/ekam/mvi/core/ConcurrencyPolicy;
-	public static final field Sequential Lcom/ekam/mvi/core/ConcurrencyPolicy;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ekam/mvi/core/ConcurrencyPolicy;
-	public static fun values ()[Lcom/ekam/mvi/core/ConcurrencyPolicy;
+public final class com/ekam/mvi/core/ActionDroppedEvent : com/ekam/mvi/core/StoreEvent {
+	public fun <init> (Ljava/lang/String;JLjava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()J
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;JLjava/lang/String;)Lcom/ekam/mvi/core/ActionDroppedEvent;
+	public static synthetic fun copy$default (Lcom/ekam/mvi/core/ActionDroppedEvent;Ljava/lang/String;JLjava/lang/String;ILjava/lang/Object;)Lcom/ekam/mvi/core/ActionDroppedEvent;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getActionType ()Ljava/lang/String;
+	public fun getOccurredAtEpochMs ()J
+	public fun getStoreName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ekam/mvi/core/ActionHandler {
+	public abstract fun handle (Lcom/ekam/mvi/core/HandlerScope;Ljava/lang/Object;)V
+}
+
+public final class com/ekam/mvi/core/ActionProcessingFailedEvent : com/ekam/mvi/core/StoreEvent {
+	public fun <init> (Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()J
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;)Lcom/ekam/mvi/core/ActionProcessingFailedEvent;
+	public static synthetic fun copy$default (Lcom/ekam/mvi/core/ActionProcessingFailedEvent;Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ekam/mvi/core/ActionProcessingFailedEvent;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getActionType ()Ljava/lang/String;
+	public final fun getMessage ()Ljava/lang/String;
+	public fun getOccurredAtEpochMs ()J
+	public fun getStoreName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ekam/mvi/core/DefaultEkamDispatchers : com/ekam/mvi/core/EkamDispatchers {
@@ -75,12 +62,6 @@ public final class com/ekam/mvi/core/Ekam {
 	public static synthetic fun configure$default (Lcom/ekam/mvi/core/Ekam;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/ekam/mvi/core/EkamRuntime;
 }
 
-public final class com/ekam/mvi/core/EkamChildConnection : java/lang/AutoCloseable {
-	public fun close ()V
-	public final fun closeAndJoin (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun isClosed ()Z
-}
-
 public abstract interface class com/ekam/mvi/core/EkamClock {
 	public abstract fun nowEpochMillis ()J
 }
@@ -91,7 +72,7 @@ public abstract interface class com/ekam/mvi/core/EkamDispatchers {
 	public abstract fun getMain ()Lkotlinx/coroutines/CoroutineDispatcher;
 }
 
-public abstract interface class com/ekam/mvi/core/EkamEffect {
+public abstract interface annotation class com/ekam/mvi/core/EkamDsl : java/lang/annotation/Annotation {
 }
 
 public final class com/ekam/mvi/core/EkamError {
@@ -120,14 +101,7 @@ public final class com/ekam/mvi/core/EkamErrorException : java/lang/RuntimeExcep
 public abstract interface annotation class com/ekam/mvi/core/EkamExperimentalApi : java/lang/annotation/Annotation {
 }
 
-public abstract interface class com/ekam/mvi/core/EkamIntent {
-}
-
 public final class com/ekam/mvi/core/EkamPrimitivesKt {
-	public static final fun eventSource (Ljava/lang/String;Lcom/ekam/mvi/core/SubscriptionMode;Lkotlin/jvm/functions/Function1;Lcom/ekam/mvi/core/EventSourceRetryPolicy;Lkotlin/jvm/functions/Function0;)Lcom/ekam/mvi/core/EventSource;
-	public static final fun eventSource (Ljava/lang/String;Lcom/ekam/mvi/core/SubscriptionMode;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;)Lcom/ekam/mvi/core/EventSource;
-	public static synthetic fun eventSource$default (Ljava/lang/String;Lcom/ekam/mvi/core/SubscriptionMode;Lkotlin/jvm/functions/Function1;Lcom/ekam/mvi/core/EventSourceRetryPolicy;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Lcom/ekam/mvi/core/EventSource;
-	public static synthetic fun eventSource$default (Ljava/lang/String;Lcom/ekam/mvi/core/SubscriptionMode;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Lcom/ekam/mvi/core/EventSource;
 	public static final fun toFailure (Lcom/ekam/mvi/core/Loadable;Lcom/ekam/mvi/core/EkamError;)Lcom/ekam/mvi/core/Loadable$Failure;
 	public static final fun toLoading (Lcom/ekam/mvi/core/Loadable;)Lcom/ekam/mvi/core/Loadable$Loading;
 }
@@ -205,34 +179,18 @@ public final class com/ekam/mvi/core/EkamRuntimeBuilder {
 	public final fun setDispatchers (Lcom/ekam/mvi/core/EkamDispatchers;)V
 }
 
-public abstract interface class com/ekam/mvi/core/EkamState {
-}
-
-public final class com/ekam/mvi/core/EkamStore : java/lang/AutoCloseable {
-	public fun close ()V
-	public final fun closeAndJoin (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun connectChildStore (Lcom/ekam/mvi/core/EkamStore;Lcom/ekam/mvi/core/ChildStoreOwnership;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Lcom/ekam/mvi/core/EkamChildConnection;
-	public static synthetic fun connectChildStore$default (Lcom/ekam/mvi/core/EkamStore;Lcom/ekam/mvi/core/EkamStore;Lcom/ekam/mvi/core/ChildStoreOwnership;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/ekam/mvi/core/EkamChildConnection;
-	public final fun dispatch (Lcom/ekam/mvi/core/EkamIntent;)Z
-	public final fun getDroppedEffectCount ()Lkotlinx/coroutines/flow/StateFlow;
-	public final fun getDroppedEventCount ()Lkotlinx/coroutines/flow/StateFlow;
-	public final fun getDroppedObserverNotificationCount ()Lkotlinx/coroutines/flow/StateFlow;
-	public final fun getEffects ()Lkotlinx/coroutines/flow/Flow;
-	public final fun getEvents ()Lkotlinx/coroutines/flow/Flow;
-	public final fun getName ()Ljava/lang/String;
-	public final fun getState ()Lkotlinx/coroutines/flow/StateFlow;
-	public final fun send (Lcom/ekam/mvi/core/EkamIntent;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public final class com/ekam/mvi/core/EkamStoreBuilder {
-	public fun <init> ()V
-	public final fun child (Lcom/ekam/mvi/core/EkamStore;Lcom/ekam/mvi/core/ChildStoreOwnership;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V
-	public static synthetic fun child$default (Lcom/ekam/mvi/core/EkamStoreBuilder;Lcom/ekam/mvi/core/EkamStore;Lcom/ekam/mvi/core/ChildStoreOwnership;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
-	public final fun getHandlers ()Ljava/util/LinkedHashMap;
-	public final fun onStart (Lkotlin/jvm/functions/Function1;)V
-	public final fun persist (Lcom/ekam/mvi/core/StatePersistence;Lkotlin/jvm/functions/Function1;)V
-	public static synthetic fun persist$default (Lcom/ekam/mvi/core/EkamStoreBuilder;Lcom/ekam/mvi/core/StatePersistence;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
-	public final fun source (Lcom/ekam/mvi/core/EventSource;)V
+public abstract interface class com/ekam/mvi/core/EkamStore : java/lang/AutoCloseable {
+	public abstract fun close ()V
+	public abstract fun closeAndJoin (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun dispatch (Ljava/lang/Object;)Z
+	public abstract fun getDiagnostics ()Lkotlinx/coroutines/flow/Flow;
+	public abstract fun getDroppedDiagnosticCount ()Lkotlinx/coroutines/flow/StateFlow;
+	public abstract fun getDroppedEventCount ()Lkotlinx/coroutines/flow/StateFlow;
+	public abstract fun getDroppedObserverNotificationCount ()Lkotlinx/coroutines/flow/StateFlow;
+	public abstract fun getEvents ()Lkotlinx/coroutines/flow/Flow;
+	public abstract fun getName ()Ljava/lang/String;
+	public abstract fun getState ()Lkotlinx/coroutines/flow/StateFlow;
+	public abstract fun send (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ekam/mvi/core/EkamStoreConfig {
@@ -248,10 +206,10 @@ public final class com/ekam/mvi/core/EkamStoreConfig {
 	public final fun copy (ZIIIII)Lcom/ekam/mvi/core/EkamStoreConfig;
 	public static synthetic fun copy$default (Lcom/ekam/mvi/core/EkamStoreConfig;ZIIIIIILjava/lang/Object;)Lcom/ekam/mvi/core/EkamStoreConfig;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getEffectBufferCapacity ()I
+	public final fun getActionBufferCapacity ()I
+	public final fun getDiagnosticBufferCapacity ()I
 	public final fun getEventBufferCapacity ()I
-	public final fun getFailOnUnhandledIntent ()Z
-	public final fun getIntentBufferCapacity ()I
+	public final fun getFailOnUnhandledAction ()Z
 	public final fun getObserverBufferCapacity ()I
 	public final fun getTaskBufferCapacity ()I
 	public fun hashCode ()I
@@ -259,110 +217,18 @@ public final class com/ekam/mvi/core/EkamStoreConfig {
 }
 
 public final class com/ekam/mvi/core/EkamStoreKt {
-	public static final fun ekamStore (Ljava/lang/String;Lcom/ekam/mvi/core/EkamState;Lkotlinx/coroutines/CoroutineScope;Lcom/ekam/mvi/core/EkamRuntime;Lcom/ekam/mvi/core/EkamStoreConfig;Ljava/util/List;Lcom/ekam/mvi/core/StatePersistence;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)Lcom/ekam/mvi/core/EkamStore;
-	public static synthetic fun ekamStore$default (Ljava/lang/String;Lcom/ekam/mvi/core/EkamState;Lkotlinx/coroutines/CoroutineScope;Lcom/ekam/mvi/core/EkamRuntime;Lcom/ekam/mvi/core/EkamStoreConfig;Ljava/util/List;Lcom/ekam/mvi/core/StatePersistence;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/ekam/mvi/core/EkamStore;
-	public static final fun ekamStoreWithoutEffects (Ljava/lang/String;Lcom/ekam/mvi/core/EkamState;Lkotlinx/coroutines/CoroutineScope;Lcom/ekam/mvi/core/EkamRuntime;Lcom/ekam/mvi/core/EkamStoreConfig;Ljava/util/List;Lcom/ekam/mvi/core/StatePersistence;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)Lcom/ekam/mvi/core/EkamStore;
-	public static synthetic fun ekamStoreWithoutEffects$default (Ljava/lang/String;Lcom/ekam/mvi/core/EkamState;Lkotlinx/coroutines/CoroutineScope;Lcom/ekam/mvi/core/EkamRuntime;Lcom/ekam/mvi/core/EkamStoreConfig;Ljava/util/List;Lcom/ekam/mvi/core/StatePersistence;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/ekam/mvi/core/EkamStore;
+	public static final fun createStateStore (Ljava/lang/Object;Lkotlinx/coroutines/CoroutineScope;Ljava/lang/String;Lcom/ekam/mvi/core/EkamRuntime;Lcom/ekam/mvi/core/EkamStoreConfig;Lcom/ekam/mvi/core/StatePersistence;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)Lcom/ekam/mvi/core/EkamStore;
+	public static synthetic fun createStateStore$default (Ljava/lang/Object;Lkotlinx/coroutines/CoroutineScope;Ljava/lang/String;Lcom/ekam/mvi/core/EkamRuntime;Lcom/ekam/mvi/core/EkamStoreConfig;Lcom/ekam/mvi/core/StatePersistence;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/ekam/mvi/core/EkamStore;
+	public static final fun createStore (Ljava/lang/Object;Lkotlinx/coroutines/CoroutineScope;Ljava/lang/String;Lcom/ekam/mvi/core/EkamRuntime;Lcom/ekam/mvi/core/EkamStoreConfig;Lcom/ekam/mvi/core/StatePersistence;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)Lcom/ekam/mvi/core/EkamStore;
+	public static synthetic fun createStore$default (Ljava/lang/Object;Lkotlinx/coroutines/CoroutineScope;Ljava/lang/String;Lcom/ekam/mvi/core/EkamRuntime;Lcom/ekam/mvi/core/EkamStoreConfig;Lcom/ekam/mvi/core/StatePersistence;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/ekam/mvi/core/EkamStore;
 }
 
-public abstract interface class com/ekam/mvi/core/EventSource {
-	public fun getMode ()Lcom/ekam/mvi/core/SubscriptionMode;
-	public abstract fun getName ()Ljava/lang/String;
-	public fun getOnError ()Lkotlin/jvm/functions/Function1;
-	public fun getRetryPolicy ()Lcom/ekam/mvi/core/EventSourceRetryPolicy;
-	public abstract fun observe ()Lkotlinx/coroutines/flow/Flow;
-}
-
-public final class com/ekam/mvi/core/EventSource$DefaultImpls {
-	public static fun getMode (Lcom/ekam/mvi/core/EventSource;)Lcom/ekam/mvi/core/SubscriptionMode;
-	public static fun getOnError (Lcom/ekam/mvi/core/EventSource;)Lkotlin/jvm/functions/Function1;
-	public static fun getRetryPolicy (Lcom/ekam/mvi/core/EventSource;)Lcom/ekam/mvi/core/EventSourceRetryPolicy;
-}
-
-public final class com/ekam/mvi/core/EventSourceFailedEvent : com/ekam/mvi/core/StoreEvent {
-	public fun <init> (Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()J
-	public final fun component3 ()Ljava/lang/String;
-	public final fun component4 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;)Lcom/ekam/mvi/core/EventSourceFailedEvent;
-	public static synthetic fun copy$default (Lcom/ekam/mvi/core/EventSourceFailedEvent;Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ekam/mvi/core/EventSourceFailedEvent;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getMessage ()Ljava/lang/String;
-	public fun getOccurredAtEpochMs ()J
-	public final fun getSourceName ()Ljava/lang/String;
-	public fun getStoreName ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ekam/mvi/core/EventSourceRetryPolicy {
-	public fun <init> ()V
-	public fun <init> (IJDJLkotlin/jvm/functions/Function1;)V
-	public synthetic fun <init> (IJDJLkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()I
-	public final fun component2 ()J
-	public final fun component3 ()D
-	public final fun component4 ()J
-	public final fun component5 ()Lkotlin/jvm/functions/Function1;
-	public final fun computeDelayMs (I)J
-	public final fun copy (IJDJLkotlin/jvm/functions/Function1;)Lcom/ekam/mvi/core/EventSourceRetryPolicy;
-	public static synthetic fun copy$default (Lcom/ekam/mvi/core/EventSourceRetryPolicy;IJDJLkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/ekam/mvi/core/EventSourceRetryPolicy;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getBackoffMultiplier ()D
-	public final fun getInitialDelayMs ()J
-	public final fun getMaxAttempts ()I
-	public final fun getMaxDelayMs ()J
-	public final fun getShouldRetry ()Lkotlin/jvm/functions/Function1;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ekam/mvi/core/IntentAcceptedEvent : com/ekam/mvi/core/StoreEvent {
-	public fun <init> (Ljava/lang/String;JLjava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()J
-	public final fun component3 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;JLjava/lang/String;)Lcom/ekam/mvi/core/IntentAcceptedEvent;
-	public static synthetic fun copy$default (Lcom/ekam/mvi/core/IntentAcceptedEvent;Ljava/lang/String;JLjava/lang/String;ILjava/lang/Object;)Lcom/ekam/mvi/core/IntentAcceptedEvent;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getIntentType ()Ljava/lang/String;
-	public fun getOccurredAtEpochMs ()J
-	public fun getStoreName ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ekam/mvi/core/IntentDroppedEvent : com/ekam/mvi/core/StoreEvent {
-	public fun <init> (Ljava/lang/String;JLjava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()J
-	public final fun component3 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;JLjava/lang/String;)Lcom/ekam/mvi/core/IntentDroppedEvent;
-	public static synthetic fun copy$default (Lcom/ekam/mvi/core/IntentDroppedEvent;Ljava/lang/String;JLjava/lang/String;ILjava/lang/Object;)Lcom/ekam/mvi/core/IntentDroppedEvent;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getIntentType ()Ljava/lang/String;
-	public fun getOccurredAtEpochMs ()J
-	public fun getStoreName ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ekam/mvi/core/IntentProcessingFailedEvent : com/ekam/mvi/core/StoreEvent {
-	public fun <init> (Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()J
-	public final fun component3 ()Ljava/lang/String;
-	public final fun component4 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;)Lcom/ekam/mvi/core/IntentProcessingFailedEvent;
-	public static synthetic fun copy$default (Lcom/ekam/mvi/core/IntentProcessingFailedEvent;Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ekam/mvi/core/IntentProcessingFailedEvent;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getIntentType ()Ljava/lang/String;
-	public final fun getMessage ()Ljava/lang/String;
-	public fun getOccurredAtEpochMs ()J
-	public fun getStoreName ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
+public final class com/ekam/mvi/core/HandlerScope {
+	public final fun emitEvent (Ljava/lang/Object;)V
+	public final fun getCurrentState ()Ljava/lang/Object;
+	public final fun task-WPi__2c (Ljava/lang/String;Lcom/ekam/mvi/core/TaskMode;JLcom/ekam/mvi/core/TaskRetryPolicy;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;)V
+	public static synthetic fun task-WPi__2c$default (Lcom/ekam/mvi/core/HandlerScope;Ljava/lang/String;Lcom/ekam/mvi/core/TaskMode;JLcom/ekam/mvi/core/TaskRetryPolicy;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+	public final fun update (Lkotlin/jvm/functions/Function1;)V
 }
 
 public abstract interface class com/ekam/mvi/core/Loadable {
@@ -435,6 +301,68 @@ public final class com/ekam/mvi/core/Loadable$Success : com/ekam/mvi/core/Loadab
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ekam/mvi/core/ObserveFailedEvent : com/ekam/mvi/core/StoreEvent {
+	public fun <init> (Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()J
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;)Lcom/ekam/mvi/core/ObserveFailedEvent;
+	public static synthetic fun copy$default (Lcom/ekam/mvi/core/ObserveFailedEvent;Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ekam/mvi/core/ObserveFailedEvent;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMessage ()Ljava/lang/String;
+	public fun getOccurredAtEpochMs ()J
+	public final fun getSourceName ()Ljava/lang/String;
+	public fun getStoreName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ekam/mvi/core/ObserveMode {
+}
+
+public final class com/ekam/mvi/core/ObserveMode$AlwaysActive : com/ekam/mvi/core/ObserveMode {
+	public static final field INSTANCE Lcom/ekam/mvi/core/ObserveMode$AlwaysActive;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ekam/mvi/core/ObserveMode$WhileSubscribed : com/ekam/mvi/core/ObserveMode {
+	public fun <init> ()V
+	public synthetic fun <init> (JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun copy-LRDsOJo (J)Lcom/ekam/mvi/core/ObserveMode$WhileSubscribed;
+	public static synthetic fun copy-LRDsOJo$default (Lcom/ekam/mvi/core/ObserveMode$WhileSubscribed;JILjava/lang/Object;)Lcom/ekam/mvi/core/ObserveMode$WhileSubscribed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getStopTimeout-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ekam/mvi/core/ObserveRetryPolicy {
+	public fun <init> ()V
+	public synthetic fun <init> (IJDJLkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (IJDJLkotlin/jvm/functions/Function1;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2-UwyO8pc ()J
+	public final fun component3 ()D
+	public final fun component4-UwyO8pc ()J
+	public final fun component5 ()Lkotlin/jvm/functions/Function1;
+	public final fun computeDelay-5sfh64U (I)J
+	public final fun copy-7Q0yyfQ (IJDJLkotlin/jvm/functions/Function1;)Lcom/ekam/mvi/core/ObserveRetryPolicy;
+	public static synthetic fun copy-7Q0yyfQ$default (Lcom/ekam/mvi/core/ObserveRetryPolicy;IJDJLkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/ekam/mvi/core/ObserveRetryPolicy;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBackoffMultiplier ()D
+	public final fun getInitialDelay-UwyO8pc ()J
+	public final fun getMaxAttempts ()I
+	public final fun getMaxDelay-UwyO8pc ()J
+	public final fun getShouldRetry ()Lkotlin/jvm/functions/Function1;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ekam/mvi/core/ObserverNotificationDroppedEvent : com/ekam/mvi/core/StoreEvent {
 	public fun <init> (Ljava/lang/String;JJ)V
 	public final fun component1 ()Ljava/lang/String;
@@ -477,35 +405,10 @@ public final class com/ekam/mvi/core/PagedState {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ekam/mvi/core/RetryPolicy {
-	public fun <init> ()V
-	public fun <init> (IJDJDLkotlin/jvm/functions/Function1;)V
-	public synthetic fun <init> (IJDJDLkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()I
-	public final fun component2 ()J
-	public final fun component3 ()D
-	public final fun component4 ()J
-	public final fun component5 ()D
-	public final fun component6 ()Lkotlin/jvm/functions/Function1;
-	public final fun computeDelayMs (JD)J
-	public static synthetic fun computeDelayMs$default (Lcom/ekam/mvi/core/RetryPolicy;JDILjava/lang/Object;)J
-	public final fun copy (IJDJDLkotlin/jvm/functions/Function1;)Lcom/ekam/mvi/core/RetryPolicy;
-	public static synthetic fun copy$default (Lcom/ekam/mvi/core/RetryPolicy;IJDJDLkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/ekam/mvi/core/RetryPolicy;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getBackoffMultiplier ()D
-	public final fun getInitialDelayMs ()J
-	public final fun getJitterFactor ()D
-	public final fun getMaxAttempts ()I
-	public final fun getMaxDelayMs ()J
-	public final fun getShouldRetry ()Lkotlin/jvm/functions/Function1;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ekam/mvi/core/StateDiffCalculator {
 	public static final field INSTANCE Lcom/ekam/mvi/core/StateDiffCalculator;
-	public final fun diff (Lcom/ekam/mvi/core/EkamState;Lcom/ekam/mvi/core/EkamState;)Ljava/util/List;
-	public final fun parseFields (Lcom/ekam/mvi/core/EkamState;)Ljava/util/Map;
+	public final fun diff (Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/List;
+	public final fun parseFields (Ljava/lang/Object;)Ljava/util/Map;
 }
 
 public final class com/ekam/mvi/core/StateDiffField {
@@ -524,8 +427,8 @@ public final class com/ekam/mvi/core/StateDiffField {
 }
 
 public abstract interface class com/ekam/mvi/core/StatePersistence {
-	public abstract fun persist (Lcom/ekam/mvi/core/EkamState;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun restore (Lcom/ekam/mvi/core/EkamState;)Lcom/ekam/mvi/core/EkamState;
+	public abstract fun persist (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun restore (Ljava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ekam/mvi/core/StatePersistenceFailedEvent : com/ekam/mvi/core/StoreEvent {
@@ -546,13 +449,24 @@ public final class com/ekam/mvi/core/StatePersistenceFailedEvent : com/ekam/mvi/
 public abstract interface class com/ekam/mvi/core/StateSaver {
 	public fun getSchemaVersion ()I
 	public fun migrate (ILjava/util/Map;)Ljava/util/Map;
-	public abstract fun restore (Ljava/util/Map;Lcom/ekam/mvi/core/EkamState;)Lcom/ekam/mvi/core/EkamState;
-	public abstract fun save (Lcom/ekam/mvi/core/EkamState;)Ljava/util/Map;
+	public abstract fun restore (Ljava/util/Map;Ljava/lang/Object;)Ljava/lang/Object;
+	public abstract fun save (Ljava/lang/Object;)Ljava/util/Map;
 }
 
 public final class com/ekam/mvi/core/StateSaver$DefaultImpls {
 	public static fun getSchemaVersion (Lcom/ekam/mvi/core/StateSaver;)I
 	public static fun migrate (Lcom/ekam/mvi/core/StateSaver;ILjava/util/Map;)Ljava/util/Map;
+}
+
+public final class com/ekam/mvi/core/StoreBuilder {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getHandlers ()Ljava/util/LinkedHashMap;
+	public final fun getStoreName ()Ljava/lang/String;
+	public final fun observe (Lkotlinx/coroutines/flow/Flow;Ljava/lang/String;Lcom/ekam/mvi/core/ObserveMode;Lcom/ekam/mvi/core/ObserveRetryPolicy;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;)V
+	public static synthetic fun observe$default (Lcom/ekam/mvi/core/StoreBuilder;Lkotlinx/coroutines/flow/Flow;Ljava/lang/String;Lcom/ekam/mvi/core/ObserveMode;Lcom/ekam/mvi/core/ObserveRetryPolicy;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+	public final fun onStart (Lkotlin/jvm/functions/Function1;)V
 }
 
 public abstract interface class com/ekam/mvi/core/StoreEvent {
@@ -562,17 +476,17 @@ public abstract interface class com/ekam/mvi/core/StoreEvent {
 
 public abstract interface class com/ekam/mvi/core/StoreObserver {
 	public fun getRequiresTransitionTrace ()Z
-	public fun onCommandEvent (Lcom/ekam/mvi/core/CommandTraceEvent;)V
-	public fun onEffectDropped (Ljava/lang/String;Lcom/ekam/mvi/core/EkamEffect;)V
-	public fun onEventSourceError (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
-	public fun onIntentReceived (Ljava/lang/String;Lcom/ekam/mvi/core/EkamIntent;)V
-	public fun onIntentReceived (Ljava/lang/String;Ljava/lang/String;Lcom/ekam/mvi/core/EkamIntent;)V
+	public fun onActionReceived (Ljava/lang/String;Ljava/lang/Object;)V
+	public fun onActionReceived (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)V
+	public fun onEventDropped (Ljava/lang/String;Ljava/lang/Object;)V
+	public fun onObserveError (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
 	public fun onStatePersistenceError (Ljava/lang/String;Ljava/lang/Throwable;)V
 	public fun onStoreClosed (Ljava/lang/String;)V
 	public fun onStoreClosed (Ljava/lang/String;Ljava/lang/String;)V
-	public fun onStoreCreated (Ljava/lang/String;Lcom/ekam/mvi/core/EkamState;)V
-	public fun onStoreCreated (Ljava/lang/String;Ljava/lang/String;Lcom/ekam/mvi/core/EkamState;)V
+	public fun onStoreCreated (Ljava/lang/String;Ljava/lang/Object;)V
+	public fun onStoreCreated (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)V
 	public fun onStrictModeWarning (Lcom/ekam/mvi/core/StrictModeWarning;)V
+	public fun onTaskEvent (Lcom/ekam/mvi/core/TaskTraceEvent;)V
 	public fun onTaskFailure (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
 	public fun onTransition (Lcom/ekam/mvi/core/TraceEntry;)V
 	public fun onTransitionCommitted (Lcom/ekam/mvi/core/TransitionCommittedEvent;)V
@@ -580,17 +494,17 @@ public abstract interface class com/ekam/mvi/core/StoreObserver {
 
 public final class com/ekam/mvi/core/StoreObserver$DefaultImpls {
 	public static fun getRequiresTransitionTrace (Lcom/ekam/mvi/core/StoreObserver;)Z
-	public static fun onCommandEvent (Lcom/ekam/mvi/core/StoreObserver;Lcom/ekam/mvi/core/CommandTraceEvent;)V
-	public static fun onEffectDropped (Lcom/ekam/mvi/core/StoreObserver;Ljava/lang/String;Lcom/ekam/mvi/core/EkamEffect;)V
-	public static fun onEventSourceError (Lcom/ekam/mvi/core/StoreObserver;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
-	public static fun onIntentReceived (Lcom/ekam/mvi/core/StoreObserver;Ljava/lang/String;Lcom/ekam/mvi/core/EkamIntent;)V
-	public static fun onIntentReceived (Lcom/ekam/mvi/core/StoreObserver;Ljava/lang/String;Ljava/lang/String;Lcom/ekam/mvi/core/EkamIntent;)V
+	public static fun onActionReceived (Lcom/ekam/mvi/core/StoreObserver;Ljava/lang/String;Ljava/lang/Object;)V
+	public static fun onActionReceived (Lcom/ekam/mvi/core/StoreObserver;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)V
+	public static fun onEventDropped (Lcom/ekam/mvi/core/StoreObserver;Ljava/lang/String;Ljava/lang/Object;)V
+	public static fun onObserveError (Lcom/ekam/mvi/core/StoreObserver;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
 	public static fun onStatePersistenceError (Lcom/ekam/mvi/core/StoreObserver;Ljava/lang/String;Ljava/lang/Throwable;)V
 	public static fun onStoreClosed (Lcom/ekam/mvi/core/StoreObserver;Ljava/lang/String;)V
 	public static fun onStoreClosed (Lcom/ekam/mvi/core/StoreObserver;Ljava/lang/String;Ljava/lang/String;)V
-	public static fun onStoreCreated (Lcom/ekam/mvi/core/StoreObserver;Ljava/lang/String;Lcom/ekam/mvi/core/EkamState;)V
-	public static fun onStoreCreated (Lcom/ekam/mvi/core/StoreObserver;Ljava/lang/String;Ljava/lang/String;Lcom/ekam/mvi/core/EkamState;)V
+	public static fun onStoreCreated (Lcom/ekam/mvi/core/StoreObserver;Ljava/lang/String;Ljava/lang/Object;)V
+	public static fun onStoreCreated (Lcom/ekam/mvi/core/StoreObserver;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)V
 	public static fun onStrictModeWarning (Lcom/ekam/mvi/core/StoreObserver;Lcom/ekam/mvi/core/StrictModeWarning;)V
+	public static fun onTaskEvent (Lcom/ekam/mvi/core/StoreObserver;Lcom/ekam/mvi/core/TaskTraceEvent;)V
 	public static fun onTaskFailure (Lcom/ekam/mvi/core/StoreObserver;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
 	public static fun onTransition (Lcom/ekam/mvi/core/StoreObserver;Lcom/ekam/mvi/core/TraceEntry;)V
 	public static fun onTransitionCommitted (Lcom/ekam/mvi/core/StoreObserver;Lcom/ekam/mvi/core/TransitionCommittedEvent;)V
@@ -612,29 +526,6 @@ public final class com/ekam/mvi/core/StrictModeWarning {
 	public final fun getStoreId ()Ljava/lang/String;
 	public final fun getStoreName ()Ljava/lang/String;
 	public final fun getTimestampMs ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class com/ekam/mvi/core/SubscriptionMode {
-}
-
-public final class com/ekam/mvi/core/SubscriptionMode$AlwaysActive : com/ekam/mvi/core/SubscriptionMode {
-	public static final field INSTANCE Lcom/ekam/mvi/core/SubscriptionMode$AlwaysActive;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ekam/mvi/core/SubscriptionMode$WhileSubscribed : com/ekam/mvi/core/SubscriptionMode {
-	public fun <init> ()V
-	public fun <init> (J)V
-	public synthetic fun <init> (JILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()J
-	public final fun copy (J)Lcom/ekam/mvi/core/SubscriptionMode$WhileSubscribed;
-	public static synthetic fun copy$default (Lcom/ekam/mvi/core/SubscriptionMode$WhileSubscribed;JILjava/lang/Object;)Lcom/ekam/mvi/core/SubscriptionMode$WhileSubscribed;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getStopTimeoutMs ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -661,7 +552,7 @@ public final class com/ekam/mvi/core/TaskLifecycleEvent : com/ekam/mvi/core/Stor
 	public final fun getOutcome ()Lcom/ekam/mvi/core/TaskLifecycleOutcome;
 	public fun getStoreName ()Ljava/lang/String;
 	public final fun getTaskId ()Ljava/lang/String;
-	public final fun getTaskType ()Ljava/lang/String;
+	public final fun getTaskName ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -679,37 +570,125 @@ public final class com/ekam/mvi/core/TaskLifecycleOutcome : java/lang/Enum {
 	public static fun values ()[Lcom/ekam/mvi/core/TaskLifecycleOutcome;
 }
 
+public final class com/ekam/mvi/core/TaskMode : java/lang/Enum {
+	public static final field Concurrent Lcom/ekam/mvi/core/TaskMode;
+	public static final field Drop Lcom/ekam/mvi/core/TaskMode;
+	public static final field Latest Lcom/ekam/mvi/core/TaskMode;
+	public static final field Sequential Lcom/ekam/mvi/core/TaskMode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ekam/mvi/core/TaskMode;
+	public static fun values ()[Lcom/ekam/mvi/core/TaskMode;
+}
+
+public final class com/ekam/mvi/core/TaskOutcome : java/lang/Enum {
+	public static final field Cancelled Lcom/ekam/mvi/core/TaskOutcome;
+	public static final field CancelledByLatest Lcom/ekam/mvi/core/TaskOutcome;
+	public static final field DroppedWhileBusy Lcom/ekam/mvi/core/TaskOutcome;
+	public static final field Executed Lcom/ekam/mvi/core/TaskOutcome;
+	public static final field Failed Lcom/ekam/mvi/core/TaskOutcome;
+	public static final field Retried Lcom/ekam/mvi/core/TaskOutcome;
+	public static final field Scheduled Lcom/ekam/mvi/core/TaskOutcome;
+	public static final field Started Lcom/ekam/mvi/core/TaskOutcome;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ekam/mvi/core/TaskOutcome;
+	public static fun values ()[Lcom/ekam/mvi/core/TaskOutcome;
+}
+
+public final class com/ekam/mvi/core/TaskRetryPolicy {
+	public static final field Companion Lcom/ekam/mvi/core/TaskRetryPolicy$Companion;
+	public fun <init> ()V
+	public synthetic fun <init> (IJDJDLkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (IJDJDLkotlin/jvm/functions/Function1;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2-UwyO8pc ()J
+	public final fun component3 ()D
+	public final fun component4-UwyO8pc ()J
+	public final fun component5 ()D
+	public final fun component6 ()Lkotlin/jvm/functions/Function1;
+	public final fun computeDelay-UqaQ4Hc (JD)J
+	public static synthetic fun computeDelay-UqaQ4Hc$default (Lcom/ekam/mvi/core/TaskRetryPolicy;JDILjava/lang/Object;)J
+	public final fun copy-I1UeLSc (IJDJDLkotlin/jvm/functions/Function1;)Lcom/ekam/mvi/core/TaskRetryPolicy;
+	public static synthetic fun copy-I1UeLSc$default (Lcom/ekam/mvi/core/TaskRetryPolicy;IJDJDLkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/ekam/mvi/core/TaskRetryPolicy;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBackoffMultiplier ()D
+	public final fun getInitialDelay-UwyO8pc ()J
+	public final fun getJitterFactor ()D
+	public final fun getMaxAttempts ()I
+	public final fun getMaxDelay-UwyO8pc ()J
+	public final fun getShouldRetry ()Lkotlin/jvm/functions/Function1;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ekam/mvi/core/TaskRetryPolicy$Companion {
+	public final fun getNone ()Lcom/ekam/mvi/core/TaskRetryPolicy;
+}
+
 public final class com/ekam/mvi/core/TaskScope {
-	public final fun send (Lcom/ekam/mvi/core/EkamIntent;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun emitEvent (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getCurrentState ()Ljava/lang/Object;
+	public final fun update (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ekam/mvi/core/TaskTraceEvent {
+	public fun <init> (Ljava/lang/String;JLjava/lang/String;Lcom/ekam/mvi/core/TaskMode;Ljava/lang/String;Lcom/ekam/mvi/core/TaskOutcome;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Long;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;JLjava/lang/String;Lcom/ekam/mvi/core/TaskMode;Ljava/lang/String;Lcom/ekam/mvi/core/TaskOutcome;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Long;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Ljava/lang/Long;
+	public final fun component11 ()Ljava/lang/String;
+	public final fun component2 ()J
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Lcom/ekam/mvi/core/TaskMode;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Lcom/ekam/mvi/core/TaskOutcome;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun component9 ()Ljava/lang/Integer;
+	public final fun copy (Ljava/lang/String;JLjava/lang/String;Lcom/ekam/mvi/core/TaskMode;Ljava/lang/String;Lcom/ekam/mvi/core/TaskOutcome;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Long;Ljava/lang/String;)Lcom/ekam/mvi/core/TaskTraceEvent;
+	public static synthetic fun copy$default (Lcom/ekam/mvi/core/TaskTraceEvent;Ljava/lang/String;JLjava/lang/String;Lcom/ekam/mvi/core/TaskMode;Ljava/lang/String;Lcom/ekam/mvi/core/TaskOutcome;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Long;Ljava/lang/String;ILjava/lang/Object;)Lcom/ekam/mvi/core/TaskTraceEvent;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAttempt ()Ljava/lang/Integer;
+	public final fun getDetail ()Ljava/lang/String;
+	public final fun getDurationMillis ()Ljava/lang/Long;
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getMode ()Lcom/ekam/mvi/core/TaskMode;
+	public final fun getOutcome ()Lcom/ekam/mvi/core/TaskOutcome;
+	public final fun getStoreId ()Ljava/lang/String;
+	public final fun getStoreName ()Ljava/lang/String;
+	public final fun getTaskId ()Ljava/lang/String;
+	public final fun getTaskName ()Ljava/lang/String;
+	public final fun getTimestampMs ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ekam/mvi/core/TraceEntry {
-	public fun <init> (ILjava/lang/String;JLjava/lang/String;Lcom/ekam/mvi/core/EkamState;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;JLjava/lang/String;)V
-	public synthetic fun <init> (ILjava/lang/String;JLjava/lang/String;Lcom/ekam/mvi/core/EkamState;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;JLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (ILjava/lang/String;JLjava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;JLjava/lang/String;)V
+	public synthetic fun <init> (ILjava/lang/String;JLjava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;JLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()I
 	public final fun component10 ()J
 	public final fun component11 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()J
 	public final fun component4 ()Ljava/lang/String;
-	public final fun component5 ()Lcom/ekam/mvi/core/EkamState;
+	public final fun component5 ()Ljava/lang/Object;
 	public final fun component6 ()Ljava/lang/String;
 	public final fun component7 ()Ljava/util/List;
 	public final fun component8 ()Ljava/util/List;
 	public final fun component9 ()Ljava/util/List;
-	public final fun copy (ILjava/lang/String;JLjava/lang/String;Lcom/ekam/mvi/core/EkamState;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;JLjava/lang/String;)Lcom/ekam/mvi/core/TraceEntry;
-	public static synthetic fun copy$default (Lcom/ekam/mvi/core/TraceEntry;ILjava/lang/String;JLjava/lang/String;Lcom/ekam/mvi/core/EkamState;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;JLjava/lang/String;ILjava/lang/Object;)Lcom/ekam/mvi/core/TraceEntry;
+	public final fun copy (ILjava/lang/String;JLjava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;JLjava/lang/String;)Lcom/ekam/mvi/core/TraceEntry;
+	public static synthetic fun copy$default (Lcom/ekam/mvi/core/TraceEntry;ILjava/lang/String;JLjava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;JLjava/lang/String;ILjava/lang/Object;)Lcom/ekam/mvi/core/TraceEntry;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getCommands ()Ljava/util/List;
+	public final fun getActionSummary ()Ljava/lang/String;
 	public final fun getDiffs ()Ljava/util/List;
-	public final fun getEffects ()Ljava/util/List;
+	public final fun getEvents ()Ljava/util/List;
+	public final fun getHandlerDurationMicros ()J
 	public final fun getIndex ()I
-	public final fun getIntentSummary ()Ljava/lang/String;
-	public final fun getReducerDurationMicros ()J
-	public final fun getStateSnapshot ()Lcom/ekam/mvi/core/EkamState;
+	public final fun getStateSnapshot ()Ljava/lang/Object;
 	public final fun getStateSummary ()Ljava/lang/String;
 	public final fun getStoreId ()Ljava/lang/String;
 	public final fun getStoreName ()Ljava/lang/String;
+	public final fun getTasks ()Ljava/util/List;
 	public final fun getTimestampMs ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -726,36 +705,24 @@ public final class com/ekam/mvi/core/TransitionCommittedEvent : com/ekam/mvi/cor
 	public final fun copy (Ljava/lang/String;JJLjava/lang/String;J)Lcom/ekam/mvi/core/TransitionCommittedEvent;
 	public static synthetic fun copy$default (Lcom/ekam/mvi/core/TransitionCommittedEvent;Ljava/lang/String;JJLjava/lang/String;JILjava/lang/Object;)Lcom/ekam/mvi/core/TransitionCommittedEvent;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getIntentType ()Ljava/lang/String;
+	public final fun getActionType ()Ljava/lang/String;
+	public final fun getHandlerDurationMicros ()J
 	public fun getOccurredAtEpochMs ()J
-	public final fun getReducerDurationMicros ()J
 	public fun getStoreName ()Ljava/lang/String;
 	public final fun getTransitionSequence ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ekam/mvi/core/TransitionHandler {
-	public abstract fun handle (Lcom/ekam/mvi/core/TransitionScope;Lcom/ekam/mvi/core/EkamIntent;)V
-}
-
-public final class com/ekam/mvi/core/TransitionScope {
-	public final fun effect (Lcom/ekam/mvi/core/EkamEffect;)V
-	public final fun getState ()Lcom/ekam/mvi/core/EkamState;
-	public final fun reduce (Lkotlin/jvm/functions/Function1;)V
-	public final fun runAsync (Ljava/lang/String;Lcom/ekam/mvi/core/ConcurrencyPolicy;Lcom/ekam/mvi/core/RetryPolicy;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;)V
-	public static synthetic fun runAsync$default (Lcom/ekam/mvi/core/TransitionScope;Ljava/lang/String;Lcom/ekam/mvi/core/ConcurrencyPolicy;Lcom/ekam/mvi/core/RetryPolicy;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
-}
-
-public final class com/ekam/mvi/core/UnhandledIntentEvent : com/ekam/mvi/core/StoreEvent {
+public final class com/ekam/mvi/core/UnhandledActionEvent : com/ekam/mvi/core/StoreEvent {
 	public fun <init> (Ljava/lang/String;JLjava/lang/String;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()J
 	public final fun component3 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;JLjava/lang/String;)Lcom/ekam/mvi/core/UnhandledIntentEvent;
-	public static synthetic fun copy$default (Lcom/ekam/mvi/core/UnhandledIntentEvent;Ljava/lang/String;JLjava/lang/String;ILjava/lang/Object;)Lcom/ekam/mvi/core/UnhandledIntentEvent;
+	public final fun copy (Ljava/lang/String;JLjava/lang/String;)Lcom/ekam/mvi/core/UnhandledActionEvent;
+	public static synthetic fun copy$default (Lcom/ekam/mvi/core/UnhandledActionEvent;Ljava/lang/String;JLjava/lang/String;ILjava/lang/Object;)Lcom/ekam/mvi/core/UnhandledActionEvent;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getIntentType ()Ljava/lang/String;
+	public final fun getActionType ()Ljava/lang/String;
 	public fun getOccurredAtEpochMs ()J
 	public fun getStoreName ()Ljava/lang/String;
 	public fun hashCode ()I

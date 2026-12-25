@@ -1,14 +1,12 @@
 package com.ekam.mvi.inspector
 
-import com.ekam.mvi.core.CommandOutcome
-import com.ekam.mvi.core.CommandTraceEvent
-import com.ekam.mvi.core.ConcurrencyPolicy
 import com.ekam.mvi.core.EkamClock
 import com.ekam.mvi.core.EkamExperimentalApi
-import com.ekam.mvi.core.EkamIntent
-import com.ekam.mvi.core.EkamState
-import com.ekam.mvi.core.TraceEntry
 import com.ekam.mvi.core.StateDiffField
+import com.ekam.mvi.core.TaskMode
+import com.ekam.mvi.core.TaskOutcome
+import com.ekam.mvi.core.TaskTraceEvent
+import com.ekam.mvi.core.TraceEntry
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -145,7 +143,7 @@ class EkamToolingProtocolTest {
       sink = ToolingEventSink { events += it },
     )
 
-    observer.onIntentReceived("SearchStore", "search-store-instance", object : EkamIntent {
+    observer.onActionReceived("SearchStore", "search-store-instance", object {
       override fun toString(): String = "QueryChanged(android)"
     })
     observer.onTransition(
@@ -153,25 +151,25 @@ class EkamToolingProtocolTest {
         index = 0,
         storeName = "SearchStore",
         timestampMs = 21L,
-        intentSummary = "QueryChanged(android)",
-        stateSnapshot = object : EkamState {},
+        actionSummary = "QueryChanged(android)",
+        stateSnapshot = Any(),
         stateSummary = "SearchState",
         diffs = listOf(StateDiffField("query", "", "android")),
-        commands = listOf("Search[Latest]"),
-        effects = emptyList(),
-        reducerDurationMicros = 15L,
+        tasks = listOf("Search[Latest]"),
+        events = emptyList(),
+        handlerDurationMicros = 15L,
         storeId = "search-store-instance",
       ),
     )
-    observer.onCommandEvent(
-      CommandTraceEvent(
+    observer.onTaskEvent(
+      TaskTraceEvent(
         storeName = "SearchStore",
         timestampMs = 22L,
-        commandName = "Search",
-        policy = ConcurrencyPolicy.Latest,
+        taskName = "Search",
+        mode = TaskMode.Latest,
         key = "search",
-        outcome = CommandOutcome.Started,
-        commandId = "SearchStore-command-1",
+        outcome = TaskOutcome.Started,
+        taskId = "SearchStore-command-1",
         attempt = 1,
         storeId = "search-store-instance",
       ),
@@ -200,7 +198,7 @@ class EkamToolingProtocolTest {
       sink = ToolingEventSink { error("transport disconnected") },
     )
 
-    observer.onIntentReceived("SearchStore", object : EkamIntent {})
+    observer.onActionReceived("SearchStore", Any())
     assertTrue(true)
   }
 

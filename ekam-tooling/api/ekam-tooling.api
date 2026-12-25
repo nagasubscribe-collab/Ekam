@@ -12,17 +12,17 @@ public final class com/ekam/mvi/inspector/BoundedToolingEventBuffer : com/ekam/m
 public final class com/ekam/mvi/inspector/CompositeStoreObserver : com/ekam/mvi/core/StoreObserver {
 	public fun <init> (Ljava/util/List;)V
 	public fun getRequiresTransitionTrace ()Z
-	public fun onCommandEvent (Lcom/ekam/mvi/core/CommandTraceEvent;)V
-	public fun onEffectDropped (Ljava/lang/String;Lcom/ekam/mvi/core/EkamEffect;)V
-	public fun onEventSourceError (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
-	public fun onIntentReceived (Ljava/lang/String;Lcom/ekam/mvi/core/EkamIntent;)V
-	public fun onIntentReceived (Ljava/lang/String;Ljava/lang/String;Lcom/ekam/mvi/core/EkamIntent;)V
+	public fun onActionReceived (Ljava/lang/String;Ljava/lang/Object;)V
+	public fun onActionReceived (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)V
+	public fun onEventDropped (Ljava/lang/String;Ljava/lang/Object;)V
+	public fun onObserveError (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
 	public fun onStatePersistenceError (Ljava/lang/String;Ljava/lang/Throwable;)V
 	public fun onStoreClosed (Ljava/lang/String;)V
 	public fun onStoreClosed (Ljava/lang/String;Ljava/lang/String;)V
-	public fun onStoreCreated (Ljava/lang/String;Lcom/ekam/mvi/core/EkamState;)V
-	public fun onStoreCreated (Ljava/lang/String;Ljava/lang/String;Lcom/ekam/mvi/core/EkamState;)V
+	public fun onStoreCreated (Ljava/lang/String;Ljava/lang/Object;)V
+	public fun onStoreCreated (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)V
 	public fun onStrictModeWarning (Lcom/ekam/mvi/core/StrictModeWarning;)V
+	public fun onTaskEvent (Lcom/ekam/mvi/core/TaskTraceEvent;)V
 	public fun onTaskFailure (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
 	public fun onTransition (Lcom/ekam/mvi/core/TraceEntry;)V
 	public fun onTransitionCommitted (Lcom/ekam/mvi/core/TransitionCommittedEvent;)V
@@ -45,17 +45,17 @@ public final class com/ekam/mvi/inspector/EkamToolingObserver : com/ekam/mvi/cor
 	public fun <init> (Lcom/ekam/mvi/inspector/ToolingSession;Lcom/ekam/mvi/core/EkamClock;Lcom/ekam/mvi/inspector/ToolingEventSink;)V
 	public synthetic fun <init> (Lcom/ekam/mvi/inspector/ToolingSession;Lcom/ekam/mvi/core/EkamClock;Lcom/ekam/mvi/inspector/ToolingEventSink;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getRequiresTransitionTrace ()Z
-	public fun onCommandEvent (Lcom/ekam/mvi/core/CommandTraceEvent;)V
-	public fun onEffectDropped (Ljava/lang/String;Lcom/ekam/mvi/core/EkamEffect;)V
-	public fun onEventSourceError (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
-	public fun onIntentReceived (Ljava/lang/String;Lcom/ekam/mvi/core/EkamIntent;)V
-	public fun onIntentReceived (Ljava/lang/String;Ljava/lang/String;Lcom/ekam/mvi/core/EkamIntent;)V
+	public fun onActionReceived (Ljava/lang/String;Ljava/lang/Object;)V
+	public fun onActionReceived (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)V
+	public fun onEventDropped (Ljava/lang/String;Ljava/lang/Object;)V
+	public fun onObserveError (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
 	public fun onStatePersistenceError (Ljava/lang/String;Ljava/lang/Throwable;)V
 	public fun onStoreClosed (Ljava/lang/String;)V
 	public fun onStoreClosed (Ljava/lang/String;Ljava/lang/String;)V
-	public fun onStoreCreated (Ljava/lang/String;Lcom/ekam/mvi/core/EkamState;)V
-	public fun onStoreCreated (Ljava/lang/String;Ljava/lang/String;Lcom/ekam/mvi/core/EkamState;)V
+	public fun onStoreCreated (Ljava/lang/String;Ljava/lang/Object;)V
+	public fun onStoreCreated (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)V
 	public fun onStrictModeWarning (Lcom/ekam/mvi/core/StrictModeWarning;)V
+	public fun onTaskEvent (Lcom/ekam/mvi/core/TaskTraceEvent;)V
 	public fun onTaskFailure (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
 	public fun onTransition (Lcom/ekam/mvi/core/TraceEntry;)V
 	public fun onTransitionCommitted (Lcom/ekam/mvi/core/TransitionCommittedEvent;)V
@@ -122,19 +122,19 @@ public final class com/ekam/mvi/inspector/StrictModeValidator : com/ekam/mvi/cor
 	public synthetic fun <init> (ZJLcom/ekam/mvi/core/EkamClock;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getRequiresTransitionTrace ()Z
 	public final fun getWarnings ()Lkotlinx/coroutines/flow/StateFlow;
-	public final fun inspectState (Ljava/lang/String;Lcom/ekam/mvi/core/EkamState;Ljava/lang/String;)Ljava/util/List;
-	public static synthetic fun inspectState$default (Lcom/ekam/mvi/inspector/StrictModeValidator;Ljava/lang/String;Lcom/ekam/mvi/core/EkamState;Ljava/lang/String;ILjava/lang/Object;)Ljava/util/List;
-	public fun onCommandEvent (Lcom/ekam/mvi/core/CommandTraceEvent;)V
-	public fun onEffectDropped (Ljava/lang/String;Lcom/ekam/mvi/core/EkamEffect;)V
-	public fun onEventSourceError (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
-	public fun onIntentReceived (Ljava/lang/String;Lcom/ekam/mvi/core/EkamIntent;)V
-	public fun onIntentReceived (Ljava/lang/String;Ljava/lang/String;Lcom/ekam/mvi/core/EkamIntent;)V
+	public final fun inspectState (Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;)Ljava/util/List;
+	public static synthetic fun inspectState$default (Lcom/ekam/mvi/inspector/StrictModeValidator;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;ILjava/lang/Object;)Ljava/util/List;
+	public fun onActionReceived (Ljava/lang/String;Ljava/lang/Object;)V
+	public fun onActionReceived (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)V
+	public fun onEventDropped (Ljava/lang/String;Ljava/lang/Object;)V
+	public fun onObserveError (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
 	public fun onStatePersistenceError (Ljava/lang/String;Ljava/lang/Throwable;)V
 	public fun onStoreClosed (Ljava/lang/String;)V
 	public fun onStoreClosed (Ljava/lang/String;Ljava/lang/String;)V
-	public fun onStoreCreated (Ljava/lang/String;Lcom/ekam/mvi/core/EkamState;)V
-	public fun onStoreCreated (Ljava/lang/String;Ljava/lang/String;Lcom/ekam/mvi/core/EkamState;)V
+	public fun onStoreCreated (Ljava/lang/String;Ljava/lang/Object;)V
+	public fun onStoreCreated (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)V
 	public fun onStrictModeWarning (Lcom/ekam/mvi/core/StrictModeWarning;)V
+	public fun onTaskEvent (Lcom/ekam/mvi/core/TaskTraceEvent;)V
 	public fun onTaskFailure (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
 	public fun onTransition (Lcom/ekam/mvi/core/TraceEntry;)V
 	public fun onTransitionCommitted (Lcom/ekam/mvi/core/TransitionCommittedEvent;)V
@@ -146,17 +146,17 @@ public final class com/ekam/mvi/inspector/TimeTravelController : com/ekam/mvi/co
 	public synthetic fun <init> (ILcom/ekam/mvi/core/EkamClock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getRequiresTransitionTrace ()Z
 	public final fun observerFor (Ljava/lang/String;)Lcom/ekam/mvi/inspector/TimeTravelObserver;
-	public fun onCommandEvent (Lcom/ekam/mvi/core/CommandTraceEvent;)V
-	public fun onEffectDropped (Ljava/lang/String;Lcom/ekam/mvi/core/EkamEffect;)V
-	public fun onEventSourceError (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
-	public fun onIntentReceived (Ljava/lang/String;Lcom/ekam/mvi/core/EkamIntent;)V
-	public fun onIntentReceived (Ljava/lang/String;Ljava/lang/String;Lcom/ekam/mvi/core/EkamIntent;)V
+	public fun onActionReceived (Ljava/lang/String;Ljava/lang/Object;)V
+	public fun onActionReceived (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)V
+	public fun onEventDropped (Ljava/lang/String;Ljava/lang/Object;)V
+	public fun onObserveError (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
 	public fun onStatePersistenceError (Ljava/lang/String;Ljava/lang/Throwable;)V
 	public fun onStoreClosed (Ljava/lang/String;)V
 	public fun onStoreClosed (Ljava/lang/String;Ljava/lang/String;)V
-	public fun onStoreCreated (Ljava/lang/String;Lcom/ekam/mvi/core/EkamState;)V
-	public fun onStoreCreated (Ljava/lang/String;Ljava/lang/String;Lcom/ekam/mvi/core/EkamState;)V
+	public fun onStoreCreated (Ljava/lang/String;Ljava/lang/Object;)V
+	public fun onStoreCreated (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)V
 	public fun onStrictModeWarning (Lcom/ekam/mvi/core/StrictModeWarning;)V
+	public fun onTaskEvent (Lcom/ekam/mvi/core/TaskTraceEvent;)V
 	public fun onTaskFailure (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
 	public fun onTransition (Lcom/ekam/mvi/core/TraceEntry;)V
 	public fun onTransitionCommitted (Lcom/ekam/mvi/core/TransitionCommittedEvent;)V
@@ -169,29 +169,29 @@ public final class com/ekam/mvi/inspector/TimeTravelObserver : com/ekam/mvi/core
 	public final fun exportTraceJson (I)Ljava/lang/String;
 	public static synthetic fun exportTraceJson$default (Lcom/ekam/mvi/inspector/TimeTravelObserver;IILjava/lang/Object;)Ljava/lang/String;
 	public final fun getActiveCursorIndex ()Lkotlinx/coroutines/flow/StateFlow;
-	public final fun getCommandEvents ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getDisplayedState ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getEntries ()Lkotlinx/coroutines/flow/StateFlow;
 	public fun getRequiresTransitionTrace ()Z
 	public final fun getStoreId ()Ljava/lang/String;
 	public final fun getStoreName ()Ljava/lang/String;
+	public final fun getTaskEvents ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getWarnings ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun isTimeTraveling ()Lkotlinx/coroutines/flow/StateFlow;
-	public fun onCommandEvent (Lcom/ekam/mvi/core/CommandTraceEvent;)V
-	public fun onEffectDropped (Ljava/lang/String;Lcom/ekam/mvi/core/EkamEffect;)V
-	public fun onEventSourceError (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
-	public fun onIntentReceived (Ljava/lang/String;Lcom/ekam/mvi/core/EkamIntent;)V
-	public fun onIntentReceived (Ljava/lang/String;Ljava/lang/String;Lcom/ekam/mvi/core/EkamIntent;)V
+	public fun onActionReceived (Ljava/lang/String;Ljava/lang/Object;)V
+	public fun onActionReceived (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)V
+	public fun onEventDropped (Ljava/lang/String;Ljava/lang/Object;)V
+	public fun onObserveError (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
 	public fun onStatePersistenceError (Ljava/lang/String;Ljava/lang/Throwable;)V
 	public fun onStoreClosed (Ljava/lang/String;)V
 	public fun onStoreClosed (Ljava/lang/String;Ljava/lang/String;)V
-	public fun onStoreCreated (Ljava/lang/String;Lcom/ekam/mvi/core/EkamState;)V
-	public fun onStoreCreated (Ljava/lang/String;Ljava/lang/String;Lcom/ekam/mvi/core/EkamState;)V
+	public fun onStoreCreated (Ljava/lang/String;Ljava/lang/Object;)V
+	public fun onStoreCreated (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)V
 	public fun onStrictModeWarning (Lcom/ekam/mvi/core/StrictModeWarning;)V
+	public fun onTaskEvent (Lcom/ekam/mvi/core/TaskTraceEvent;)V
 	public fun onTaskFailure (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
 	public fun onTransition (Lcom/ekam/mvi/core/TraceEntry;)V
 	public fun onTransitionCommitted (Lcom/ekam/mvi/core/TransitionCommittedEvent;)V
-	public final fun recordInitial (Lcom/ekam/mvi/core/EkamState;J)V
+	public final fun recordInitial (Ljava/lang/Object;J)V
 	public final fun resumeLive ()V
 	public final fun timeTravelTo (I)Z
 }
@@ -361,24 +361,24 @@ public final class com/ekam/mvi/inspector/ToolingSnapshotObserver : com/ekam/mvi
 	public fun <init> (Ljava/lang/String;ILjava/util/Set;Lcom/ekam/mvi/inspector/ToolingSnapshotProvider;Lcom/ekam/mvi/inspector/ToolingSnapshotSink;Ljava/util/Set;IIILcom/ekam/mvi/inspector/ToolingTextRedactor;)V
 	public synthetic fun <init> (Ljava/lang/String;ILjava/util/Set;Lcom/ekam/mvi/inspector/ToolingSnapshotProvider;Lcom/ekam/mvi/inspector/ToolingSnapshotSink;Ljava/util/Set;IIILcom/ekam/mvi/inspector/ToolingTextRedactor;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getRequiresTransitionTrace ()Z
-	public fun onCommandEvent (Lcom/ekam/mvi/core/CommandTraceEvent;)V
-	public fun onEffectDropped (Ljava/lang/String;Lcom/ekam/mvi/core/EkamEffect;)V
-	public fun onEventSourceError (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
-	public fun onIntentReceived (Ljava/lang/String;Lcom/ekam/mvi/core/EkamIntent;)V
-	public fun onIntentReceived (Ljava/lang/String;Ljava/lang/String;Lcom/ekam/mvi/core/EkamIntent;)V
+	public fun onActionReceived (Ljava/lang/String;Ljava/lang/Object;)V
+	public fun onActionReceived (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)V
+	public fun onEventDropped (Ljava/lang/String;Ljava/lang/Object;)V
+	public fun onObserveError (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
 	public fun onStatePersistenceError (Ljava/lang/String;Ljava/lang/Throwable;)V
 	public fun onStoreClosed (Ljava/lang/String;)V
 	public fun onStoreClosed (Ljava/lang/String;Ljava/lang/String;)V
-	public fun onStoreCreated (Ljava/lang/String;Lcom/ekam/mvi/core/EkamState;)V
-	public fun onStoreCreated (Ljava/lang/String;Ljava/lang/String;Lcom/ekam/mvi/core/EkamState;)V
+	public fun onStoreCreated (Ljava/lang/String;Ljava/lang/Object;)V
+	public fun onStoreCreated (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)V
 	public fun onStrictModeWarning (Lcom/ekam/mvi/core/StrictModeWarning;)V
+	public fun onTaskEvent (Lcom/ekam/mvi/core/TaskTraceEvent;)V
 	public fun onTaskFailure (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
 	public fun onTransition (Lcom/ekam/mvi/core/TraceEntry;)V
 	public fun onTransitionCommitted (Lcom/ekam/mvi/core/TransitionCommittedEvent;)V
 }
 
 public abstract interface class com/ekam/mvi/inspector/ToolingSnapshotProvider {
-	public abstract fun capture (Lcom/ekam/mvi/core/EkamState;)Ljava/util/Map;
+	public abstract fun capture (Ljava/lang/Object;)Ljava/util/Map;
 }
 
 public abstract interface class com/ekam/mvi/inspector/ToolingSnapshotSink {

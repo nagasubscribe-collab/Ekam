@@ -1,141 +1,76 @@
 # Core Concepts: Ekam 1.0
 
-This guide explains the mental model behind Ekam 1.0. You do not need prior MVI experience.
+This guide explains the mental model behind Ekam 1.0's **Unified 6-Verb MVI DSL**. You can learn the entire authoring surface in 10 minutes.
 
 ## 1. What is a store?
 
-A store is the predictable state engine for a feature. It:
+A store is the single-writer state engine for a feature. It:
 
-1. Holds one immutable state snapshot.
-2. Accepts typed intents describing user actions or asynchronous results.
-3. Runs one matching synchronous handler for each accepted intent.
-4. Emits one-shot effects and schedules asynchronous tasks after the state transition commits.
+1. Holds one immutable state snapshot (`StateFlow<S>`).
+2. Accepts typed actions (`A`) through a bounded FIFO queue.
+3. Runs one matching synchronous `on<Action>` handler (or `onStart` / `observe`) on its serialized actor.
+4. Commits pure `update { copy(...) }` transitions, emits one-shot `emitEvent(e)` UI cues, and schedules keyed `task(...)` async work whose results commit safely back through the actor.
 
-The public store type is `EkamStore<State, Intent, Effect>`. There is no public command type or command generic in the 1.0 authoring API.
+The public store type is `EkamStore<State, Action, Event>` (or `StateStore<State, Action>` when no one-shot events are needed). No marker interfaces and no public `Command` generic.
 
-## 2. The coffee-shop analogy
+## 2. The 6 Verbs
 
-| Ekam concept | Coffee shop | Meaning |
-|---|---|---|
-| State | Order board | Immutable snapshot of what the UI should display |
-| Intent | Customer order slip | A user action or result from background work |
-| Handler / reducer block | Manager updating the board | Synchronous, deterministic state transition |
-| Async task | Kitchen work ticket | Network, database, file, or other suspend work |
-| Effect | Calling a customer when an order is ready | One-shot UI event such as navigation or snackbar |
-| Store | Whole workflow | Serializes transitions and coordinates tasks |
-
-The handler is not a place for I/O. It updates state synchronously and declares tasks to run after the transition.
+| Verb | Meaning |
+|---|---|
+| `on<Action>` | Handle a concrete user/domain action synchronously |
+| `onStart` | Run once when the store starts (after state restore) |
+| `observe` | Collect a continuous `Flow` tied to the store lifecycle |
+| `update` | Pure, synchronous state mutation (`@EkamDsl` guarded) |
+| `task` | Keyed async work (`Latest`, `Sequential`, `Drop`, `Concurrent`) with `debounce`, `retry`, `onError` |
+| `emitEvent` | Bounded, single-consumer ephemeral UI cue |
 
 ## 3. Follow one button tap
 
-A user taps Refresh:
+A user types `"kotlin"` into a search bar:
 
-1. The UI dispatches `Intent.Refresh`.
-2. The store accepts it into its bounded intent queue.
-3. The serialized actor invokes the matching `on<Intent.Refresh>` handler.
-4. The handler commits `State(isLoading = true)` and registers a task.
-5. The task calls the repository away from the reducer path.
-6. The task sends `Intent.Refreshed(result)` back through the store.
-7. The store processes that result as another serialized transition.
+1. UI sends `SearchAction.QueryChanged("kotlin")` via `onAction`.
+2. The store queues the action into its bounded FIFO actor channel.
+3. The serialized actor runs `on<SearchAction.QueryChanged>`:
+   - `update { copy(query = "kotlin", isLoading = true) }` commits synchronously to `state`.
+   - `task(key = "search", mode = TaskMode.Latest, debounce = 300.milliseconds)` schedules async work, cancelling any previous `"search"` task.
+4. After 300 ms debounce, the task calls `repository.search("kotlin")` off-actor.
+5. `TaskScope.update { copy(results = items, isLoading = false) }` routes the state commit back through the single-writer actor (dropped automatically if the task was cancelled).
 
-State always changes through the store. Background work never mutates UI state directly.
+State never mutates off-actor, and stale requests cannot overwrite newer results.
 
 ## 4. A tiny counter
 
 ```kotlin
-data class CounterState(val count: Int = 0) : EkamState
+data class CounterState(val count: Int = 0)
 
-sealed interface CounterIntent : EkamIntent {
-  data object Increment : CounterIntent
-  data object Reset : CounterIntent
+sealed interface CounterAction {
+  data object Increment : CounterAction
+  data object Reset : CounterAction
 }
 
-val counterStore = ekamStore<CounterState, CounterIntent>(
+val counterStore = createStateStore<CounterState, CounterAction>(
   name = "CounterStore",
   initialState = CounterState(),
   scope = viewModelScope,
 ) {
-  on<CounterIntent.Increment> {
-    reduce { copy(count = count + 1) }
-  }
-  on<CounterIntent.Reset> {
-    reduce { copy(count = 0) }
-  }
+  on<CounterAction.Increment> { update { copy(count = count + 1) } }
+  on<CounterAction.Reset> { update { copy(count = 0) } }
 }
 ```
 
-The UI observes `store.state` and dispatches intents from event callbacks. A ViewModel can own the store lifetime.
+## 5. State or event?
 
-## 5. Add asynchronous work
+- Put durable UI information in **state**: loading flags, form errors, dialogs, offline banners, selected tabs.
+- Put ephemeral one-shot cues in **events** (`emitEvent`): snackbars, navigation, haptics.
 
-```kotlin
-sealed interface SearchIntent : EkamIntent {
-  data class QueryChanged(val query: String) : SearchIntent
-  data class ResultsLoaded(val items: List<String>) : SearchIntent
-}
+`events` is a bounded single-consumer flow collected with `CollectEvents(viewModel.events)` (`repeatOnLifecycle(STARTED)`). Overflow drops the new event and increments `droppedEventCount`.
 
-data class SearchState(
-  val query: String = "",
-  val items: List<String> = emptyList(),
-) : EkamState
-
-val searchStore = ekamStore<SearchState, SearchIntent>(
-  name = "SearchStore",
-  initialState = SearchState(),
-  scope = viewModelScope,
-) {
-  on<SearchIntent.QueryChanged> { intent ->
-    reduce { copy(query = intent.query) }
-    runAsync(key = "search", policy = ConcurrencyPolicy.Latest) {
-      send(SearchIntent.ResultsLoaded(repository.search(intent.query)))
-    }
-  }
-  on<SearchIntent.ResultsLoaded> { intent ->
-    reduce { copy(items = intent.items) }
-  }
-}
-```
-
-The Latest policy cancels older work with the same key. Other policies are Concurrent, Drop, and Sequential (FIFO). Retry is configured separately through `RetryPolicy`.
-
-## 6. State or effect?
-
-- Put information that should remain visible until changed or dismissed in **state**: form errors, loading, selected tab, offline banner.
-- Put transient events in **effects**: show a snackbar, navigate, trigger haptics.
-
-Effects use a bounded single-consumer queue. Multiple collectors compete for items; install one lifecycle-aware collector. Overflow drops the new effect and increments `droppedEffectCount`. Effects are not durable state.
-
-## 7. When should you use a store?
-
-You do not need a store for every visual detail.
+## 6. When should you use a store?
 
 | Scenario | Recommended approach |
 |---|---|
 | Dropdown expanded, scroll position, password visibility | Compose `remember` |
-| Business state, filters, form workflow | Ekam store with the simple DSL |
-| Search, repository calls, retries, uploads | Same DSL with `runAsync` |
-| Reusable independent feature | Child store with explicit mappings and ownership |
+| Feature state, filters, forms, debounced search, repository calls | Standalone Store + Thin ViewModel using the 6-verb DSL |
+| Reusable sub-feature | Child store composed via `observe(child.state)` + `onClose = { child.close() }` |
 
-## 8. What makes Ekam predictable?
-
-- One serialized transition path.
-- Immutable state snapshots.
-- I/O and suspension outside reducer execution.
-- Typed result intents.
-- Explicit concurrency, retry, and lifecycle behavior.
-- Injectable runtime resources and bounded queues.
-
-## 9. What boilerplate does Ekam reduce?
-
-Ekam meaningfully reduces several kinds of repetitive framework implementation:
-
-- **Reducer and effect-handler wiring:** the typed `ekamStore { on<Intent> { ... } }` DSL replaces manually connecting separate reducer and effect-handler objects.
-- **Asynchronous task lifecycle management:** `runAsync` registers work with the store so it participates in the store's lifecycle instead of requiring each feature to build its own task-tracking machinery.
-- **Cancellation and concurrency policies:** keyed `Latest`, `Sequential`, `Drop`, and `Concurrent` policies provide reusable behavior rather than bespoke coroutine coordination in each feature.
-- **State-transition coordination:** the serialized intent actor provides one transition path, so features do not each implement their own synchronization around state updates.
-- **Child-store lifecycle and ownership:** explicit `OWNED` and `BORROWED` composition handles attachment, detachment, and shutdown consistently.
-- **Runtime and observer infrastructure:** shared runtime configuration and observer fan-out avoid repeating cross-cutting infrastructure in every feature.
-
-This is a reduction in framework plumbing, not a promise of zero application code. Developers still define their feature's state and intents, implement business rules, choose repository boundaries, build the UI, and wire application dependencies. Ekam provides the reusable runtime mechanisms around that work.
-
-Continue with [Getting Started](ekam-1.0.md) and [Tutorial 1](tutorials/01-first-feature.md).
+Continue with [Getting Started](ekam-1.0.md), [API Reference](api-reference.md), and [Testing Cookbook](testing/cookbook.md).

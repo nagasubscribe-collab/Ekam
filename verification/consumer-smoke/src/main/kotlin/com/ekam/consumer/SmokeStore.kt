@@ -1,45 +1,38 @@
 package com.ekam.consumer
 
-import com.ekam.mvi.core.ConcurrencyPolicy
-import com.ekam.mvi.core.EkamEffect
-import com.ekam.mvi.core.EkamIntent
-import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.EkamStore
-import com.ekam.mvi.core.ekamStore
+import com.ekam.mvi.core.TaskMode
+import com.ekam.mvi.core.createStore
 import kotlinx.coroutines.CoroutineScope
 
 private const val COUNTER_LIMIT = 10
 
-data class CounterState(val count: Int = 0) : EkamState
+data class CounterState(val count: Int = 0)
 
-sealed interface CounterIntent : EkamIntent {
-  data object Increment : CounterIntent
-  data object Refresh : CounterIntent
-  data class Refreshed(val count: Int) : CounterIntent
+sealed interface CounterAction {
+  data object Increment : CounterAction
+  data object Refresh : CounterAction
 }
 
-sealed interface CounterEffect : EkamEffect {
-  data object ReachedLimit : CounterEffect
+sealed interface CounterEvent {
+  data object ReachedLimit : CounterEvent
 }
 
 /** Compiles only against the Maven-published BOM and core artifact, not repository project dependencies. */
-fun createExternalConsumerStore(scope: CoroutineScope): EkamStore<CounterState, CounterIntent, CounterEffect> =
-  ekamStore<CounterState, CounterIntent, CounterEffect>(
+fun createExternalConsumerStore(scope: CoroutineScope): EkamStore<CounterState, CounterAction, CounterEvent> =
+  createStore(
     name = "external-consumer",
     initialState = CounterState(),
     scope = scope,
   ) {
-    on<CounterIntent.Increment> {
-      reduce { copy(count = count + 1) }
-      if (state.count == COUNTER_LIMIT) effect(CounterEffect.ReachedLimit)
+    on<CounterAction.Increment> {
+      update { copy(count = count + 1) }
+      if (currentState.count == COUNTER_LIMIT) emitEvent(CounterEvent.ReachedLimit)
     }
-    on<CounterIntent.Refreshed> { result ->
-      reduce { copy(count = result.count) }
-    }
-    on<CounterIntent.Refresh> {
-      val nextCount = state.count + 1
-      runAsync(key = "refresh", policy = ConcurrencyPolicy.Latest) {
-        send(CounterIntent.Refreshed(nextCount))
+    on<CounterAction.Refresh> {
+      val nextCount = currentState.count + 1
+      task(key = "refresh", mode = TaskMode.Latest) {
+        update { copy(count = nextCount) }
       }
     }
   }

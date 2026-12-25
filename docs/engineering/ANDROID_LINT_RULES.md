@@ -4,11 +4,11 @@ Ekam's internal `:ekam-lint` module provides project-specific checks. The Androi
 
 ## Current rule
 
-**EkamStoreCreatedInComposable** is an error when the public `com.ekam.mvi.core.ekamStore` factory is called inside a function annotated with `androidx.compose.runtime.Composable`.
+**EkamStoreCreatedInComposable** is an error when the public `com.ekam.mvi.core.createStore` or `com.ekam.mvi.core.createStateStore` factory is called inside a function annotated with `androidx.compose.runtime.Composable`.
 
-Stores own actors, task jobs, and lifecycle resources. Creating them during recomposition can create duplicate instances and leaves cleanup ownership ambiguous. Construct stores in a ViewModel or another explicit lifecycle owner and pass the instance to composables.
+Stores own actors, task jobs, and lifecycle resources. Creating them during recomposition can create duplicate instances and leaves cleanup ownership ambiguous. Construct stores in a Standalone Store factory hosted by a thin `ViewModel` (or another explicit lifecycle owner) and pass state/callbacks to composables.
 
-The detector checks the resolved Ekam core factory, so unrelated functions with the same name are not reported. Its unit test includes both a composable call and a non-composable call to guard against false positives.
+The detector checks the resolved Ekam core factories, so unrelated functions with the same name are not reported. Its unit test includes composable and non-composable calls for both `createStore` and `createStateStore` to guard against false positives.
 
 ## Run
 

@@ -1,20 +1,20 @@
 # Using AI Coding Tools with Ekam MVI 1.0
 
-This guide explains how to configure coding agents to work against the current Ekam source. Ekam MVI 1.0 is implemented on `main`; stable package publication remains a separate release decision. Previously published 1.0.0 prototype artifacts are superseded. Always validate against the exact checked-out source revision.
+This guide explains how to configure coding agents to work against the current Ekam source. Ekam MVI 1.0 implements the **Unified 6-Verb MVI DSL** on `main`; stable package publication remains a separate release decision. Previously published 1.0.0 prototype artifacts are superseded. Always validate against the exact checked-out source revision.
 
 ## Start with the repository context
 
 The repository contains portable guidance:
-- `AGENTS.md` — source-of-truth order, architecture invariants, privacy, and verification.
+- `AGENTS.md` — source-of-truth order, 6-verb quick reference, canonical Standalone Store + Thin ViewModel pattern, privacy, and verification.
 - `CLAUDE.md` — Claude Code workspace instructions.
 - `.github/copilot-instructions.md` — GitHub Copilot instructions.
 - `.agents/skills/ekam-feature-engineering/SKILL.md` — feature implementation.
 - `.agents/skills/ekam-runtime-debugging/SKILL.md` — runtime diagnosis.
 - `.agents/skills/ekam-architecture-review/SKILL.md` — architecture and production review.
 - `docs/llm/FEATURE_PLAYBOOK.md` and `docs/llm/ANTI_PATTERNS.md` — task-specific guidance.
-- `docs/ai/KNOWLEDGE_BASE.md` — curated source index and revision baseline.
+- `docs/ai/KNOWLEDGE_BASE.md` — curated source index.
 
-The current AI prompt catalog is in `:ekam-ai-api`; it is version-gated and currently supports framework version `1.0.0`. Unknown versions must not silently reuse its prompts.
+The current AI prompt catalog in `:ekam-ai-api` is version-gated and supports framework version `1.0.0` (template revision 3). Unknown versions must not silently reuse its prompts.
 
 ## Context packs
 
@@ -41,23 +41,23 @@ Tool behavior and auto-loading conventions can vary by version; confirm the tool
 ## Recommended workflow
 
 1. Tell the agent the exact task and target module.
-2. Ask it to read `AGENTS.md`, the relevant skill, accepted ADRs, module build file, and actual source declarations.
+2. Ask it to read `AGENTS.md`, the relevant skill, accepted ADRs (`ADR-013`, `ADR-014`), module build file, and actual source declarations.
 3. Require a short plan that identifies API signatures and dependencies from source.
-4. Ask for the smallest implementation and deterministic regression tests.
+4. Ask for the smallest implementation and deterministic `StoreTestHarness` regression tests.
 5. Run focused module tests, then relevant consumer/Android/Studio checks.
 6. Review the diff and verify CI on the exact head SHA before accepting the work.
 
 ## Canonical architecture constraints
 
-- Put authoritative business rules, calculations, eligibility, and cross-entry-point workflows in domain code/use cases. Repositories own data access; stores orchestrate; UI presents. Keep simple screen-local guards in the store and avoid trivial use-case wrappers.
-
-- Use `EkamStore<S, I, E>` / `StateStore<S, I, E>` and the progressive `ekamStore` DSL. Do not recreate the superseded public command generic, `EkamCommand`, `Reducer`, or `EffectHandler` model.
-- Handlers are synchronous and pure; one matched handler produces one logical transition.
-- Put suspension and I/O in tracked `runAsync` tasks, choose an explicit stable key/policy, and send typed result intents.
-- `dispatch` means bounded queue acceptance; `send` waits for synchronous transition commit/failure. Neither waits for effects/tasks.
-- `StoreObserver` notifications are bounded asynchronous fan-out; lifecycle callbacks are synchronous. `EkamStore.events` is bounded single-consumer.
-- Keep core platform-neutral. Android, Hilt, tooling, Studio, vendor SDKs, and AI providers remain outside `:ekam-core`.
-- Keep child ownership explicit and persistence platform-neutral in core.
+- Put authoritative business rules, calculations, eligibility, and cross-entry-point workflows in domain code/use cases. Repositories own data access; standalone stores orchestrate; UI presents. Keep simple screen-local guards in the store and avoid trivial use-case wrappers.
+- Use `createStore<S, A, E>` or `createStateStore<S, A>` (`StateStore<S, A>`) with the 6 `@EkamDsl` verbs: `on`, `onStart`, `observe`, `update`, `task`, `emitEvent`. Never recreate marker interfaces, a public command generic, `SimpleEkamStore`, `EffectHandler`, or `EkamViewModel`.
+- `update { copy(...) }` is pure and synchronous (`@EkamDsl` enforced); `on<ConcreteAction>` matches exact concrete classes and rejects abstract/interface and duplicate registrations at build time.
+- Put suspension, I/O, `debounce`, and retries in `task(key, mode, debounce, retry, onError) { ... }`. `TaskScope.update` and `TaskScope.emitEvent` route through the single-writer actor; `CancellationException` always propagates.
+- Host stores on Android using the **Standalone Store + Thin ViewModel** pattern and collect ephemeral UI events once with `CollectEvents(viewModel.events)`.
+- `dispatch` returns `Boolean` for bounded queue acceptance; `send` waits for synchronous transition commit/failure. Neither waits for async tasks or UI event collection.
+- `StoreObserver` notifications use bounded asynchronous fan-out (synchronous lifecycle callbacks); `EkamStore.events` (UI cues) and `EkamStore.diagnostics` (`StoreEvent`) are separate bounded single-consumer streams.
+- Keep `:ekam-core` pure JVM and platform-neutral. Android, Hilt, tooling, Studio, vendor SDKs, and AI providers remain outside `:ekam-core`.
+- Compose child stores natively via `observe(child.state)`, `observe(child.events)`, and `onClose = { child.close() }`; keep persistence platform-neutral in core.
 
 ## AI privacy and generated code
 
@@ -76,7 +76,7 @@ It does **not** implement provider SDKs/network clients, automatic source crawli
 ## Useful agent prompt
 
 ```text
-Read AGENTS.md and the matching Ekam skill before editing. Inspect the exact public source declarations, accepted ADRs, and module build files at this commit. Implement the smallest change that follows the canonical Ekam 1.0 API, add deterministic tests, and report the exact commands and CI result for the candidate SHA. Do not invent APIs or claim unobserved validation.
+Read AGENTS.md and the matching Ekam skill before editing. Inspect the exact public source declarations, accepted ADRs, and module build files at this commit. Implement the smallest change that follows the Unified 6-Verb MVI DSL, add deterministic StoreTestHarness tests, and report the exact commands and CI result for the candidate SHA. Do not invent APIs or claim unobserved validation.
 ```
 
 ## Further references

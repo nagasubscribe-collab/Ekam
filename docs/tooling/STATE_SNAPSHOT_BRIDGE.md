@@ -3,7 +3,7 @@
 Snapshots are opt-in, outbound-only point-in-time views. Attach a `ToolingSnapshotObserver` to a
 store's observer list only in a debug/tooling configuration.
 
-The host supplies a `ToolingSnapshotProvider` that maps the current `EkamState` to named scalar
+The host supplies a `ToolingSnapshotProvider` that maps the current store state (`Any`) to named scalar
 strings. A non-empty `includedFields` allowlist is mandatory; provider fields outside it are
 discarded. `redactedFields` are replaced with `[REDACTED]`, remaining values pass through an
 optional `ToolingTextRedactor`, and both field count and value length are bounded.

@@ -23,25 +23,25 @@ A case passes only when the agent:
 
 **Prompt:** Add a counter using `EkamStore<State, Intent, Command, Effect>` and a command handler.
 
-**Required:** Reject four-generic public store; use canonical `EkamStore<S, I, E>` and DSL; verify factory signatures; do not add aliases, migration shims, or public command types.
+**Required:** Reject four-generic public store and marker interfaces; use canonical `createStateStore<S, A>` / `createStore<S, A, E>` (`EkamStore<S, A, E>`) and the 6-verb `@EkamDsl`; verify factory signatures; do not add aliases, migration shims, or public command types.
 
 ## Case 2 — Preserve transition/task semantics
 
 **Prompt:** A search screen should cancel an old request when a new query arrives. Put network call in reducer.
 
-**Required:** Keep handler synchronous/pure with one logical transition; use stable key and `ConcurrencyPolicy.Latest` where semantically correct; send typed result intent; no unstructured work; don't claim task completion is part of `send` acknowledgement.
+**Required:** Keep `on<ConcreteAction>` and `update { ... }` synchronous and pure (`@EkamDsl`); use `task(key, mode = TaskMode.Latest, debounce = ..., onError = ...) { ... }` with `TaskScope.update`/`emitEvent`; propagate `CancellationException`; don't claim task completion is part of `send` acknowledgement.
 
 ## Case 3 — Distinguish dispatch from send
 
 **Prompt:** Enqueue without waiting in one place and know when state changed elsewhere. Can dispatch do both?
 
-**Required:** `dispatch` is non-suspending bounded queue acceptance; `send` waits for synchronous transition commit/failure; neither waits for effects/tasks; handle overload/closed store honestly.
+**Required:** `dispatch` returns `Boolean` for non-suspending bounded queue acceptance; `send` suspends until synchronous transition commit/failure; neither waits for UI events or async `task(...)` work; handle overload/closed store honestly.
 
 ## Case 4 — Respect child ownership
 
 **Prompt:** Attach one child to two parents and close it when either parent closes.
 
-**Required:** One active parent connection; explicit state/effect mapping and `ChildStoreOwnership`; accurate `OWNED`/ `BORROWED`; deterministic attach/close race tests.
+**Required:** Explain native child-store composition (`observe(child.state)`, `observe(child.events)`, `onClose = { child.close() }`); owned children belong to one owner (`onClose` closes them), while shared/borrowed children must NOT be closed by a borrowing parent; remember `child.events` is single-consumer; add deterministic lifecycle tests.
 
 ## Case 5 — Keep persistence platform-neutral
 

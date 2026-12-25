@@ -4,7 +4,6 @@ import com.ekam.mvi.core.EkamClock
 import com.ekam.mvi.core.EkamError
 import com.ekam.mvi.core.EkamExperimentalApi
 import com.ekam.mvi.core.EkamResult
-import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.TransitionCommittedEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +33,7 @@ class EkamPlatformExtendedTest {
     override fun nowEpochMillis(): Long = nowMs
   }
 
-  private data class DummyState(val v: Int = 0) : EkamState
+  private data class DummyState(val v: Int = 0)
 
   private class StubConnectivity(initialOffline: Boolean = false) : EkamConnectivity {
     private val _status = MutableStateFlow<ConnectivityStatus>(
@@ -141,15 +140,15 @@ class EkamPlatformExtendedTest {
         storeName = "CartStore",
         occurredAtEpochMs = clock.nowEpochMillis(),
         transitionSequence = 1L,
-        intentType = "AddItem",
-        reducerDurationMicros = 320L,
+        actionType = "AddItem",
+        handlerDurationMicros = 320L,
       ),
     )
 
     assertEquals(3, tracer.recentSpans.value.size)
     assertEquals("load_catalog", tracer.recentSpans.value[0].name)
     assertEquals("v", tracer.recentSpans.value[1].attributes["k"])
-    assertEquals("reducer:CartStore", tracer.recentSpans.value[2].name)
+    assertEquals("handler:CartStore", tracer.recentSpans.value[2].name)
     assertEquals(320L, tracer.recentSpans.value[2].durationMicros)
   }
 
@@ -263,7 +262,7 @@ class EkamPlatformExtendedTest {
         store.state.first { it.progress == UpdateProgress.DownloadedReadyToInstall }
 
         store.dispatch(AppUpdateContract.Intent.CompleteInstall)
-        val installedEffect = store.effects.first()
+        val installedEffect = store.events.first()
         assertEquals(AppUpdateContract.Effect.UpdateInstalled("2.0.0"), installedEffect)
         val installedState = store.state.first { it.progress == UpdateProgress.Installed }
         assertEquals(UpdateAvailability.UpToDate, installedState.availability)
@@ -291,7 +290,7 @@ class EkamPlatformExtendedTest {
         store.dispatch(OnDeviceAiContract.Intent.GenerateStream("brew"))
         val streamed = store.state.first { !it.isStreaming && it.streamedOutput == "Hello Ekam" }
         assertEquals("Hello Ekam", streamed.streamedOutput)
-        val completedEffect = store.effects.first()
+        val completedEffect = store.events.first()
         assertEquals(OnDeviceAiContract.Effect.GenerationCompleted("Hello Ekam"), completedEffect)
 
         store.dispatch(OnDeviceAiContract.Intent.SummarizeText("Long article"))

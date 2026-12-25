@@ -1,37 +1,39 @@
 package com.ekam.mvi.core
 
+import kotlinx.coroutines.flow.Flow
+import kotlin.time.Duration
+
 /**
- * Immutable per-store policy for the Ekam 1.0 runtime.
+ * Immutable per-store policy for the Ekam runtime.
  *
  * This object contains policy only; execution resources are supplied by [EkamRuntime]. A store
  * captures its configuration at construction and never reads mutable process-global defaults.
  */
 data class EkamStoreConfig(
-  /** Fail fast in tests when an intent has no registered handler. */
-  val failOnUnhandledIntent: Boolean = false,
-  val effectBufferCapacity: Int = 64,
-  val intentBufferCapacity: Int = 256,
+  /** Fail fast in tests when an action has no registered `on<Action>` handler. */
+  val failOnUnhandledAction: Boolean = false,
+  /** Maximum buffered one-shot UI events before overflow is counted and dropped. */
+  val eventBufferCapacity: Int = 64,
+  /** Maximum buffered actions/messages in the single-writer actor queue. */
+  val actionBufferCapacity: Int = 256,
+  /** Maximum buffered tasks per [TaskMode.Sequential] key lane. */
   val taskBufferCapacity: Int = 128,
-  val eventBufferCapacity: Int = 256,
+  /** Maximum buffered diagnostic [StoreEvent] records before overflow is counted and dropped. */
+  val diagnosticBufferCapacity: Int = 256,
   /** Maximum queued observer notifications before overflow is counted and dropped. */
   val observerBufferCapacity: Int = 256,
 ) {
   init {
-    require(effectBufferCapacity > 0) { "effectBufferCapacity must be positive" }
-    require(intentBufferCapacity > 0) { "intentBufferCapacity must be positive" }
-    require(taskBufferCapacity > 0) { "taskBufferCapacity must be positive" }
     require(eventBufferCapacity > 0) { "eventBufferCapacity must be positive" }
+    require(actionBufferCapacity > 0) { "actionBufferCapacity must be positive" }
+    require(taskBufferCapacity > 0) { "taskBufferCapacity must be positive" }
+    require(diagnosticBufferCapacity > 0) { "diagnosticBufferCapacity must be positive" }
     require(observerBufferCapacity > 0) { "observerBufferCapacity must be positive" }
   }
 }
 
 /**
- * Immutable execution environment injected into Ekam 1.0 stores.
- *
- * Applications can share one runtime across stores or construct separate runtimes for isolated
- * subsystems and tests. Observer callbacks are delivered asynchronously by each store through
- * its bounded observer queue. [Ekam.configure] creates an immutable runtime snapshot; it does not
- * mutate process-global configuration or introduce a singleton runtime.
+ * Immutable execution environment injected into Ekam stores.
  */
 class EkamRuntime(
   val dispatchers: EkamDispatchers = DefaultEkamDispatchers,
@@ -45,9 +47,6 @@ class EkamRuntime(
 
 /**
  * Mutable construction DSL for an immutable [EkamRuntime].
- *
- * Runtime extensions can contribute observers through [addObserver] without creating a dependency
- * from core to those extensions.
  */
 class EkamRuntimeBuilder {
   var dispatchers: EkamDispatchers = DefaultEkamDispatchers
@@ -75,34 +74,27 @@ class EkamRuntimeBuilder {
   )
 }
 
-/**
- * Entry point for constructing an Ekam runtime.
- *
- * Example: `Ekam.configure { installTooling() }` works when the optional tooling module's
- * extension is on the classpath. Core exposes only the observer registration hook.
- */
+/** Entry point for constructing an immutable [EkamRuntime]. */
 object Ekam {
   fun configure(block: EkamRuntimeBuilder.() -> Unit = {}): EkamRuntime =
     EkamRuntimeBuilder().apply(block).build()
 }
 
 /**
- * Extensible root for runtime events.
+ * Extensible root for in-process runtime diagnostics exposed via [EkamStore.diagnostics].
  *
- * This is deliberately an interface rather than a sealed hierarchy: applications and framework
- * extensions can add event types without forcing exhaustive downstream when-expressions. Runtime
- * events are in-process objects; serialize them only through the tooling protocol adapter.
+ * Distinct from the serialized tooling protocol envelopes in `:ekam-tooling`.
  */
 interface StoreEvent {
   val storeName: String
   val occurredAtEpochMs: Long
 }
 
-/** A user or external intent was accepted into the serialized transition queue. */
-data class IntentAcceptedEvent(
+/** An action was accepted into the serialized actor queue. */
+data class ActionAcceptedEvent(
   override val storeName: String,
   override val occurredAtEpochMs: Long,
-  val intentType: String,
+  val actionType: String,
 ) : StoreEvent
 
 /** A state persistence callback failed after the new state was committed. */
@@ -112,33 +104,33 @@ data class StatePersistenceFailedEvent(
   val message: String,
 ) : StoreEvent
 
-/** An event source terminated after its configured retry policy was exhausted. */
-data class EventSourceFailedEvent(
+/** An `observe(...)` stream terminated after its configured retry policy was exhausted. */
+data class ObserveFailedEvent(
   override val storeName: String,
   override val occurredAtEpochMs: Long,
   val sourceName: String,
   val message: String,
 ) : StoreEvent
 
-/** An intent could not be accepted because the bounded dispatch queue was full. */
-data class IntentDroppedEvent(
+/** An action could not be accepted because the bounded dispatch queue was full. */
+data class ActionDroppedEvent(
   override val storeName: String,
   override val occurredAtEpochMs: Long,
-  val intentType: String,
+  val actionType: String,
 ) : StoreEvent
 
-/** An intent reached the actor but has no registered handler. */
-data class UnhandledIntentEvent(
+/** An action reached the actor but has no registered `on<Action>` handler. */
+data class UnhandledActionEvent(
   override val storeName: String,
   override val occurredAtEpochMs: Long,
-  val intentType: String,
+  val actionType: String,
 ) : StoreEvent
 
-/** A registered intent handler failed before its transition could commit. */
-data class IntentProcessingFailedEvent(
+/** A registered handler or actor transform failed before committing. */
+data class ActionProcessingFailedEvent(
   override val storeName: String,
   override val occurredAtEpochMs: Long,
-  val intentType: String,
+  val actionType: String,
   val message: String,
 ) : StoreEvent
 
@@ -149,21 +141,21 @@ data class ObserverNotificationDroppedEvent(
   val droppedCount: Long,
 ) : StoreEvent
 
-/** A synchronous reducer completed and its state snapshot was committed. */
+/** A synchronous transition completed and its state snapshot was committed. */
 data class TransitionCommittedEvent(
   override val storeName: String,
   override val occurredAtEpochMs: Long,
   val transitionSequence: Long,
-  val intentType: String,
-  val reducerDurationMicros: Long = 0L,
+  val actionType: String,
+  val handlerDurationMicros: Long = 0L,
 ) : StoreEvent
 
-/** A typed internal task changed lifecycle state. */
+/** A keyed asynchronous task changed lifecycle state. */
 data class TaskLifecycleEvent(
   override val storeName: String,
   override val occurredAtEpochMs: Long,
   val taskId: String,
-  val taskType: String,
+  val taskName: String,
   val outcome: TaskLifecycleOutcome,
   val attempt: Int? = null,
 ) : StoreEvent
@@ -179,29 +171,29 @@ enum class TaskLifecycleOutcome {
   DROPPED,
 }
 
-/**
- * Internal typed work descriptor used by the 1.0 scheduler.
- *
- * Feature-facing APIs will register suspend work in the progressive DSL. The DSL compiler creates
- * these descriptors so no command type parameter or command marker interface leaks into Store APIs.
- * The result channel remains typed to the store's intent hierarchy.
- */
-internal class TaskDescriptor<I : EkamIntent>(
+/** Internal work descriptor compiled by `HandlerScope.task(...)`. */
+internal class TaskDescriptor<S : Any, A : Any, E : Any>(
   val id: String,
-  val typeName: String,
-  val concurrencyKey: String,
-  val concurrencyPolicy: ConcurrencyPolicy,
-  val retryPolicy: RetryPolicy?,
-  private val onFailure: ((Throwable) -> I?)?,
-  private val work: suspend (emit: suspend (I) -> Unit) -> Unit,
+  val key: String,
+  val mode: TaskMode,
+  val debounce: Duration,
+  val retry: TaskRetryPolicy,
+  val onError: (HandlerScope<S, A, E>.(Throwable) -> Unit)?,
+  val work: suspend TaskScope<S, A, E>.() -> Unit,
 ) {
   init {
     require(id.isNotBlank()) { "task id must not be blank" }
-    require(typeName.isNotBlank()) { "task typeName must not be blank" }
-    require(concurrencyKey.isNotBlank()) { "task concurrencyKey must not be blank" }
+    require(key.isNotBlank()) { "task key must not be blank" }
+    require(!debounce.isNegative()) { "task debounce must be >= 0" }
   }
-
-  suspend fun execute(emit: suspend (I) -> Unit) = work(emit)
-
-  fun failureIntent(failure: Throwable): I? = onFailure?.invoke(failure)
 }
+
+/** Internal stream descriptor compiled by `StoreBuilder.observe(...)`. */
+internal class ObservedStream<S : Any, A : Any, E : Any, T>(
+  val name: String,
+  val flow: Flow<T>,
+  val mode: ObserveMode,
+  val retry: ObserveRetryPolicy?,
+  val onError: (HandlerScope<S, A, E>.(Throwable) -> Unit)?,
+  val onEach: HandlerScope<S, A, E>.(T) -> Unit,
+)

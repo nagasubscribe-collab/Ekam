@@ -1,7 +1,6 @@
 package com.ekam.mvi.inspector
 
 import com.ekam.mvi.core.EkamExperimentalApi
-import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.TraceEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -9,7 +8,7 @@ import org.junit.Test
 
 @OptIn(EkamExperimentalApi::class)
 class ToolingSnapshotBridgeTest {
-  private data class State(val query: String, val token: String, val count: Int) : EkamState
+  private data class State(val query: String, val token: String, val count: Int)
 
   @Test
   fun `observer enforces allowlist redaction and value bounds`() {
@@ -61,8 +60,8 @@ class ToolingSnapshotBridgeTest {
   }
 
   private fun entry(state: State) = TraceEntry(
-    index = 1, storeName = "SearchStore", timestampMs = 10L, intentSummary = "QueryChanged",
+    index = 1, storeName = "SearchStore", timestampMs = 10L, actionSummary = "QueryChanged",
     stateSnapshot = state, stateSummary = state.toString(), diffs = emptyList(),
-    commands = emptyList(), effects = emptyList(), reducerDurationMicros = 1L,
+    tasks = emptyList(), events = emptyList(), handlerDurationMicros = 1L,
   )
 }

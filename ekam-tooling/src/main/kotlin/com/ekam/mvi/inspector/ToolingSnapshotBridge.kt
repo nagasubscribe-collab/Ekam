@@ -1,12 +1,11 @@
 package com.ekam.mvi.inspector
 
 import com.ekam.mvi.core.EkamExperimentalApi
-import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.StoreObserver
 import com.ekam.mvi.core.TraceEntry
 import java.util.concurrent.atomic.AtomicLong
 
-/** A point-in-time set of host-approved scalar state values; never contains an EkamState object. */
+/** A point-in-time set of host-approved scalar state values; never contains a raw state object. */
 @EkamExperimentalApi
 data class ToolingStateSnapshot(
   val protocolVersion: Int,
@@ -28,7 +27,7 @@ data class ToolingStateSnapshot(
 @EkamExperimentalApi
 fun interface ToolingSnapshotProvider {
   /** Host-controlled conversion. Do not return arbitrary object graphs or sensitive values. */
-  fun capture(state: EkamState): Map<String, String>
+  fun capture(state: Any): Map<String, String>
 }
 
 @EkamExperimentalApi

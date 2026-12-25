@@ -9,7 +9,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.ekamtodo.todo.TodoScreen
+import com.example.ekamtodo.todo.TodoRepository
+import com.example.ekamtodo.todo.TodoRoute
+import com.example.ekamtodo.todo.TodoStore
 import com.example.ekamtodo.todo.TodoViewModel
 
 class MainActivity : ComponentActivity() {
@@ -21,20 +23,20 @@ class MainActivity : ComponentActivity() {
     setContent {
       androidx.compose.material3.MaterialTheme {
         val vm: TodoViewModel = viewModel(factory = todoViewModelFactory(repository))
-        TodoScreen(store = vm.store)
+        TodoRoute(viewModel = vm)
       }
     }
   }
 }
 
 private fun todoViewModelFactory(
-  repository: com.example.ekamtodo.todo.TodoRepository,
+  repository: TodoRepository,
 ): ViewModelProvider.Factory =
   object : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T =
       TodoViewModel(
-        repository = repository,
+        todoStore = TodoStore(repository),
         savedStateHandle = extras.createSavedStateHandle(),
       ) as T
   }

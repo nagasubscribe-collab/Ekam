@@ -143,11 +143,11 @@ class EkamAiApiTest {
       EkamAiPromptCatalog.templateFor(EkamAiTask.CONCURRENCY_ANALYSIS, "1.0.0"),
     )
     assertTrue(template.templateId.contains("1.0.0"))
-    assertTrue(template.templateId.contains("-r2-"))
+    assertTrue(template.templateId.contains("-r3-"))
     assertTrue(template.systemInstructions.contains("Do not invent"))
-    assertTrue(template.systemInstructions.contains("ConcurrencyPolicy"))
-    assertTrue(template.systemInstructions.contains("ekamStore"))
-    assertTrue(template.systemInstructions.contains("runAsync"))
+    assertTrue(template.systemInstructions.contains("TaskMode"))
+    assertTrue(template.systemInstructions.contains("createStore"))
+    assertTrue(template.systemInstructions.contains("task("))
     assertTrue(template.expectedArtifacts.isEmpty())
     assertNull(EkamAiPromptCatalog.templateFor(EkamAiTask.STORE_IMPLEMENTATION, "2.0.0"))
     assertNull(EkamAiPromptCatalog.templateFor(EkamAiTask.STORE_IMPLEMENTATION, "9.9.9"))
@@ -247,8 +247,8 @@ class EkamAiApiTest {
     EkamAiTask.values().forEach { task ->
       val template = checkNotNull(EkamAiPromptCatalog.templateFor(task, "1.0.0"))
       assertTrue(template.templateId.startsWith("ekam-1.0.0-"))
-      assertTrue(template.systemInstructions.contains("EkamStore<State, Intent, Effect>"))
-      assertTrue(template.systemInstructions.contains("runAsync"))
+      assertTrue(template.systemInstructions.contains("EkamStore<State, Action, Event>"))
+      assertTrue(template.systemInstructions.contains("task("))
       assertFalse(template.systemInstructions.contains("EkamStore<S, I, C, E>"))
     }
   }

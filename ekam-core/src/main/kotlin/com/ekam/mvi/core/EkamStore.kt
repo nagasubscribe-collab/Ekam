@@ -1,61 +1,165 @@
 package com.ekam.mvi.core
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.DisposableHandle
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ClosedSendChannelException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.retryWhen
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import java.lang.reflect.Modifier
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * Progressive Ekam 1.0 store API.
+ * Unified Ekam MVI store contract.
  *
- * One DSL describes synchronous transitions, one-shot effects, and asynchronous tasks. The store
- * contract has no command type parameter: asynchronous work is compiled into internal typed
- * [TaskDescriptor]s by the builder.
+ * Exposes immutable [state], a bounded single-consumer [events] stream for ephemeral UI cues,
+ * a bounded [diagnostics] stream for runtime telemetry, non-blocking [dispatch], commit-awaiting
+ * [send], and idempotent [close] / [closeAndJoin] lifecycle shutdown.
+ *
+ * @param S Immutable state type.
+ * @param A Action type dispatched into `on<Action>` handlers.
+ * @param E Ephemeral one-shot UI event type (or [Nothing] for event-free stores).
  */
-@OptIn(EkamExperimentalApi::class)
-class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal constructor(
-  val name: String,
+interface EkamStore<S : Any, A : Any, E : Any> : AutoCloseable {
+  /** Human-readable store identifier used in diagnostics and observers. */
+  val name: String
+
+  /** Current immutable state snapshot stream. */
+  val state: StateFlow<S>
+
+  /** Bounded, single-consumer stream of one-shot UI events (at-most-once delivery). */
+  val events: Flow<E>
+
+  /** Bounded, single-consumer stream of in-process runtime diagnostics. */
+  val diagnostics: Flow<StoreEvent>
+
+  /** Number of diagnostic [StoreEvent]s dropped because the diagnostic queue was full or closed. */
+  val droppedDiagnosticCount: StateFlow<Long>
+
+  /** Number of one-shot UI [events] dropped because the bounded event queue was full or closed. */
+  val droppedEventCount: StateFlow<Long>
+
+  /** Number of observer callbacks dropped because the bounded observer queue was full. */
+  val droppedObserverNotificationCount: StateFlow<Long>
+
+  /**
+   * Non-blocking sink enqueueing [action] into the bounded actor queue.
+   * Returns `true` if accepted, or `false` if the store is closed or the queue is full.
+   */
+  fun dispatch(action: A): Boolean
+
+  /**
+   * Enqueues [action] onto the single-writer actor and suspends until its synchronous handler
+   * transition has committed (or failed). Throws [IllegalStateException] if the store is closed.
+   */
+  suspend fun send(action: A)
+
+  /** Initiates idempotent shutdown, cancelling the actor, observed streams, and active tasks. */
+  override fun close()
+
+  /** Initiates shutdown and suspends until the actor, tasks, persistence, observers, and `onClose` finish. */
+  suspend fun closeAndJoin()
+}
+
+internal class DefaultEkamStore<S : Any, A : Any, E : Any>(
+  override val name: String,
   initialState: S,
   parentScope: CoroutineScope,
   private val runtime: EkamRuntime,
   private val config: EkamStoreConfig,
-  private val handlers: Map<Class<out I>, TransitionHandler<S, I, E>>,
-  private val eventSources: List<EventSource<I>>,
+  private val handlers: Map<Class<out A>, ActionHandler<S, A, E>>,
+  private val observedStreams: List<ObservedStream<S, A, E, *>>,
   private val persistence: StatePersistence<S>?,
   private val onStatePersisted: ((S) -> Unit)?,
   private val onClose: (() -> Unit)?,
-) : AutoCloseable {
-  private data class QueuedIntent<I : EkamIntent>(
-    val intent: I,
-    val acknowledgement: kotlinx.coroutines.CompletableDeferred<Unit>? = null,
+) : EkamStore<S, A, E> {
+
+  private sealed interface ActorMessage<S : Any, A : Any, E : Any> {
+    val acknowledgement: CompletableDeferred<Unit>?
+
+    class Start<S : Any, A : Any, E : Any>(
+      val callbacks: List<HandlerScope<S, A, E>.() -> Unit>,
+      override val acknowledgement: CompletableDeferred<Unit>? = null,
+    ) : ActorMessage<S, A, E>
+
+    class Action<S : Any, A : Any, E : Any>(
+      val action: A,
+      override val acknowledgement: CompletableDeferred<Unit>? = null,
+    ) : ActorMessage<S, A, E>
+
+    class Observed<S : Any, A : Any, E : Any>(
+      val sourceName: String,
+      val summary: String,
+      val block: HandlerScope<S, A, E>.() -> Unit,
+      override val acknowledgement: CompletableDeferred<Unit>? = null,
+    ) : ActorMessage<S, A, E>
+
+    class TaskUpdate<S : Any, A : Any, E : Any>(
+      val taskId: String,
+      val taskKey: String,
+      val taskJob: Job,
+      val transform: (@EkamDsl S).() -> S,
+      override val acknowledgement: CompletableDeferred<Unit>,
+    ) : ActorMessage<S, A, E>
+
+    class TaskEmitEvent<S : Any, A : Any, E : Any>(
+      val taskId: String,
+      val taskKey: String,
+      val taskJob: Job,
+      val event: E,
+      override val acknowledgement: CompletableDeferred<Unit>,
+    ) : ActorMessage<S, A, E>
+
+    class TaskError<S : Any, A : Any, E : Any>(
+      val taskId: String,
+      val taskKey: String,
+      val taskJob: Job,
+      val failure: Throwable,
+      val onError: HandlerScope<S, A, E>.(Throwable) -> Unit,
+      val releaseAdmission: () -> Unit,
+      override val acknowledgement: CompletableDeferred<Unit>,
+    ) : ActorMessage<S, A, E>
+  }
+
+  private class SequentialLane<S : Any, A : Any, E : Any>(
+    val channel: Channel<TaskDescriptor<S, A, E>>,
+    val worker: Job,
+    var closed: Boolean = false,
   )
+
+  private class LatestSupersededException(key: String) :
+    CancellationException("Superseded by a newer task for '$key'.")
+
+  private class TaskActorCommitException(cause: Throwable) :
+    Exception("Async task commit failed on the store actor.", cause)
 
   private val storeJob = SupervisorJob(parentScope.coroutineContext[Job])
   private val scope = CoroutineScope(parentScope.coroutineContext + storeJob)
@@ -80,6 +184,7 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     } else {
       null
     }
+
   private val persistenceJob = SupervisorJob()
   private val persistenceScope = CoroutineScope(parentScope.coroutineContext + persistenceJob)
   private val persistenceQueue = Channel<S>(Channel.CONFLATED)
@@ -101,47 +206,35 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     } else {
       null
     }
-  private val queue = Channel<QueuedIntent<I>>(
-    capacity = config.intentBufferCapacity,
-    onUndeliveredElement = { queued ->
-      queued.acknowledgement?.completeExceptionally(
-        IllegalStateException("Ekam 1.0 store '$name' closed before processing the intent."),
+
+  private val queue = Channel<ActorMessage<S, A, E>>(
+    capacity = config.actionBufferCapacity,
+    onUndeliveredElement = { message ->
+      message.acknowledgement?.completeExceptionally(
+        IllegalStateException("Ekam store '$name' closed before processing the message."),
       )
     },
   )
-  private val effectQueue = Channel<E>(config.effectBufferCapacity)
-  private val eventQueue = Channel<StoreEvent>(config.eventBufferCapacity)
+  private val eventQueue = Channel<E>(config.eventBufferCapacity)
+  private val diagnosticQueue = Channel<StoreEvent>(config.diagnosticBufferCapacity)
   private val storeId = UUID.randomUUID().toString()
   private val closed = AtomicBoolean(false)
   private val channelsClosed = AtomicBoolean(false)
   private val onCloseInvoked = AtomicBoolean(false)
+  private val mutableDroppedDiagnosticCount = MutableStateFlow(0L)
   private val mutableDroppedEventCount = MutableStateFlow(0L)
-  private val mutableDroppedEffectCount = MutableStateFlow(0L)
   private val mutableDroppedObserverNotificationCount = MutableStateFlow(0L)
   private val transitionSequence = AtomicLong(0L)
   private val latestJobs = ConcurrentHashMap<String, Job>()
-  private val dropKeys = ConcurrentHashMap.newKeySet<String>()
-  // Keep lane mutexes for the store lifetime: removing a mutex while waiters exist can split a lane.
-  private val sequentialQueues = ConcurrentHashMap<String, Channel<TaskDescriptor<I>>>()
-  private val sequentialWorkers = ConcurrentHashMap<String, Job>()
+  private val dropTasks = ConcurrentHashMap<String, String>()
+  private val sequentialLock = Any()
+  private val sequentialLanes = HashMap<String, SequentialLane<S, A, E>>()
   private val taskIdSequence = AtomicLong(0L)
   private val mutableState = MutableStateFlow(initialState)
   private val stateSubscriptionCount = MutableStateFlow(0)
   private val stateLock = Any()
-  private val childConnectionsLock = Any()
-  private val childConnectionAttached = AtomicBoolean(false)
-  private val childConnections = ConcurrentHashMap.newKeySet<EkamChildConnection>()
-  // Retain detached/closing connections until closeAndJoin has awaited their collectors and child jobs.
-  private val closingChildConnections = ConcurrentHashMap.newKeySet<EkamChildConnection>()
 
-  internal val lifecycleJob: Job
-    get() = storeJob
-
-  /**
-   * Current immutable state snapshot. The wrapper tracks active collectors so WhileSubscribed
-   * event sources do not depend on MutableStateFlow's implementation-specific subscription count.
-   */
-  val state: StateFlow<S> = object : StateFlow<S> by mutableState {
+  override val state: StateFlow<S> = object : StateFlow<S> by mutableState {
     override suspend fun collect(collector: FlowCollector<S>): Nothing {
       stateSubscriptionCount.update { it + 1 }
       try {
@@ -152,388 +245,535 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     }
   }
 
-  /** Single-consumer one-shot effects. Multiple collectors compete for events. */
-  val effects: Flow<E> = effectQueue.receiveAsFlow()
+  override val events: Flow<E> = eventQueue.receiveAsFlow()
 
-  /**
-   * Bounded, single-consumer runtime event stream, distinct from the serialized tooling protocol.
-   * Multiple collectors compete for events; they do not each receive a broadcast copy. Events that
-   * cannot be enqueued are dropped and counted by [droppedEventCount]. Use [runtime.observers] for
-   * multi-observer diagnostics that must fan out to each registered observer.
-   */
-  val events: Flow<StoreEvent> = eventQueue.receiveAsFlow()
+  override val diagnostics: Flow<StoreEvent> = diagnosticQueue.receiveAsFlow()
 
-  /** Number of runtime events dropped because the bounded diagnostic queue was full or closed. */
-  val droppedEventCount: StateFlow<Long> = mutableDroppedEventCount.asStateFlow()
+  override val droppedDiagnosticCount: StateFlow<Long> = mutableDroppedDiagnosticCount.asStateFlow()
 
-  /** Number of one-shot effects dropped because the bounded effect queue was full or closed. */
-  val droppedEffectCount: StateFlow<Long> = mutableDroppedEffectCount.asStateFlow()
+  override val droppedEventCount: StateFlow<Long> = mutableDroppedEventCount.asStateFlow()
 
-  /** Number of observer notifications dropped because the bounded diagnostics queue was full. */
-  val droppedObserverNotificationCount: StateFlow<Long> =
+  override val droppedObserverNotificationCount: StateFlow<Long> =
     mutableDroppedObserverNotificationCount.asStateFlow()
 
   init {
     notifyLifecycleObservers { it.onStoreCreated(name, storeId, initialState) }
     scope.launch {
       try {
-        for (queued in queue) {
-          try {
-            process(queued.intent)
-            queued.acknowledgement?.complete(Unit)
-          } catch (cancelled: CancellationException) {
-            queued.acknowledgement?.completeExceptionally(cancelled)
-            // A handler may throw CancellationException as an application failure. Only
-            // cancellation of the actor's own job should terminate the serialized consumer.
-            if (!currentCoroutineContext().isActive) throw cancelled
-            publishEvent(
-              IntentProcessingFailedEvent(
-                storeName = name,
-                occurredAtEpochMs = runtime.clock.nowEpochMillis(),
-                intentType = queued.intent.javaClass.simpleName,
-                message = cancelled.message ?: "Intent handler cancelled",
-              ),
-            )
-          } catch (failure: Exception) {
-            publishEvent(
-              IntentProcessingFailedEvent(
-                storeName = name,
-                occurredAtEpochMs = runtime.clock.nowEpochMillis(),
-                intentType = queued.intent.javaClass.simpleName,
-                message = failure.message ?: failure::class.java.simpleName,
-              ),
-            )
-            queued.acknowledgement?.completeExceptionally(failure)
-          }
+        for (message in queue) {
+          handleActorMessage(message)
         }
       } finally {
         while (true) {
           val pending = queue.tryReceive().getOrNull() ?: break
           pending.acknowledgement?.completeExceptionally(
-            IllegalStateException("Ekam 1.0 store '" + name + "' closed before processing the intent."),
+            IllegalStateException("Ekam store '$name' closed before processing the message."),
           )
         }
       }
     }
     storeJob.invokeOnCompletion {
-      if (closed.compareAndSet(false, true)) {
-        val children = synchronized(childConnectionsLock) {
-          childConnections.toList().also {
-            childConnections.clear()
-            closingChildConnections.addAll(it)
-          }
-        }
-        children.forEach(EkamChildConnection::close)
-      }
+      closed.compareAndSet(false, true)
       closeChannels()
     }
   }
 
-  /** Starts configured event sources after DSL child and lifecycle configuration is installed. */
-  internal fun start() {
-    startEventSources()
+  internal fun enqueueStart(callbacks: List<HandlerScope<S, A, E>.() -> Unit>) {
+    if (callbacks.isEmpty()) return
+    queue.trySend(ActorMessage.Start(callbacks))
   }
 
-  /** Enqueues an intent without waiting for its transition to commit. */
-  fun dispatch(intent: I): Boolean {
+  internal fun startStreams() {
+    observedStreams.forEach { stream ->
+      launchObservedStream(stream)
+    }
+  }
+
+  override fun dispatch(action: A): Boolean {
     if (closed.get()) return false
-    val result = queue.trySend(QueuedIntent(intent))
+    val result = queue.trySend(ActorMessage.Action(action))
     if (result.isFailure && !closed.get()) {
-      publishEvent(IntentDroppedEvent(name, runtime.clock.nowEpochMillis(), intent.javaClass.simpleName))
+      publishDiagnostic(
+        ActionDroppedEvent(name, runtime.clock.nowEpochMillis(), action.javaClass.simpleName),
+      )
     }
     return result.isSuccess
   }
 
-  /** Enqueues an intent and waits until its synchronous transition has committed. */
-  suspend fun send(intent: I) {
+  override suspend fun send(action: A) {
     currentCoroutineContext().ensureActive()
-    check(!closed.get()) { "Ekam 1.0 store '" + name + "' is closed." }
-    val acknowledgement = kotlinx.coroutines.CompletableDeferred<Unit>()
-    // Suspending send applies backpressure for tasks, event sources, and child forwarding.
-    // Use dispatch() when the caller explicitly wants a non-blocking drop-on-overload contract.
-    queue.send(QueuedIntent(intent, acknowledgement))
+    check(!closed.get()) { "Ekam store '$name' is closed." }
+    val acknowledgement = CompletableDeferred<Unit>()
+    queue.send(ActorMessage.Action(action, acknowledgement))
     acknowledgement.await()
   }
 
-  private fun process(intent: I) {
-    synchronized(stateLock) {
-    publishEvent(
-      IntentAcceptedEvent(
-        storeName = name,
-        occurredAtEpochMs = runtime.clock.nowEpochMillis(),
-        intentType = intent.javaClass.simpleName,
-      ),
-    )
-    val exactHandler = handlers[intent.javaClass]
-    val handler = exactHandler ?: run {
-      val candidates = handlers.entries.filter { (registeredType, _) ->
-        registeredType.isAssignableFrom(intent.javaClass)
+  private suspend fun handleActorMessage(message: ActorMessage<S, A, E>) {
+    try {
+      when (message) {
+        is ActorMessage.Start -> processStart(message.callbacks)
+        is ActorMessage.Action -> processAction(message.action)
+        is ActorMessage.Observed -> processHandlerBlock(
+          actionType = "observe:${message.sourceName}",
+          summary = "${message.sourceName}(${message.summary})",
+          block = message.block,
+        )
+        is ActorMessage.TaskUpdate -> processTaskUpdate(message)
+        is ActorMessage.TaskEmitEvent -> processTaskEmitEvent(message)
+        is ActorMessage.TaskError -> processTaskError(message)
       }
-      if (candidates.isEmpty()) {
-        publishEvent(
-          UnhandledIntentEvent(
+      message.acknowledgement?.complete(Unit)
+    } catch (cancelled: CancellationException) {
+      message.acknowledgement?.completeExceptionally(cancelled)
+      if (!currentCoroutineContext().isActive) throw cancelled
+      publishDiagnostic(
+        ActionProcessingFailedEvent(
+          storeName = name,
+          occurredAtEpochMs = runtime.clock.nowEpochMillis(),
+          actionType = messageActionType(message),
+          message = cancelled.message ?: "Handler cancelled",
+        ),
+      )
+    } catch (failure: Exception) {
+      publishDiagnostic(
+        ActionProcessingFailedEvent(
+          storeName = name,
+          occurredAtEpochMs = runtime.clock.nowEpochMillis(),
+          actionType = messageActionType(message),
+          message = failure.message ?: failure::class.java.simpleName,
+        ),
+      )
+      message.acknowledgement?.completeExceptionally(failure)
+    }
+  }
+
+  private fun messageActionType(message: ActorMessage<S, A, E>): String = when (message) {
+    is ActorMessage.Start -> "onStart"
+    is ActorMessage.Action -> message.action.javaClass.simpleName
+    is ActorMessage.Observed -> "observe:${message.sourceName}"
+    is ActorMessage.TaskUpdate -> "task:${message.taskKey}:update"
+    is ActorMessage.TaskEmitEvent -> "task:${message.taskKey}:event"
+    is ActorMessage.TaskError -> "task:${message.taskKey}:error"
+  }
+
+  private fun processStart(callbacks: List<HandlerScope<S, A, E>.() -> Unit>) {
+    callbacks.forEach { callback ->
+      processHandlerBlock(
+        actionType = "onStart",
+        summary = "onStart",
+        block = callback,
+      )
+    }
+  }
+
+  private fun processAction(action: A) {
+    synchronized(stateLock) {
+      val actionType = action.javaClass.simpleName
+      publishDiagnostic(
+        ActionAcceptedEvent(
+          storeName = name,
+          occurredAtEpochMs = runtime.clock.nowEpochMillis(),
+          actionType = actionType,
+        ),
+      )
+      val handler = handlers[action.javaClass]
+      if (handler == null) {
+        publishDiagnostic(
+          UnhandledActionEvent(
             storeName = name,
             occurredAtEpochMs = runtime.clock.nowEpochMillis(),
-            intentType = intent.javaClass.simpleName,
+            actionType = actionType,
           ),
         )
-        if (config.failOnUnhandledIntent) {
-          throw IllegalArgumentException("No Ekam 1.0 handler registered for intent '" + intent.javaClass.name + "'.")
+        if (config.failOnUnhandledAction) {
+          throw IllegalArgumentException(
+            "No Ekam handler registered for action '${action.javaClass.name}'.",
+          )
         }
         return
       }
-      // A supertype handler is selected only when it is the unique most-specific
-      // registered type. Registration order must never determine runtime behavior.
-      val mostSpecific = candidates.filter { candidate ->
-        candidates.all { other -> other.key.isAssignableFrom(candidate.key) }
+      notifyObservers { it.onActionReceived(name, storeId, action) }
+      executeHandlerAndCommit(
+        actionType = actionType,
+        summary = action.toString(),
+      ) {
+        handler.handle(this, action)
       }
-      if (mostSpecific.size != 1) {
-        val matchingTypes = candidates.map { it.key.name }.sorted().joinToString()
-        throw IllegalArgumentException(
-          "Ambiguous Ekam 1.0 handlers for intent '" + intent.javaClass.name +
-            "'. Register an exact handler or remove competing supertypes. Matches: " + matchingTypes,
-        )
-      }
-      mostSpecific.single().value
     }
-    notifyObservers { it.onIntentReceived(name, storeId, intent) }
+  }
+
+  private fun processHandlerBlock(
+    actionType: String,
+    summary: String,
+    block: HandlerScope<S, A, E>.() -> Unit,
+  ) {
+    synchronized(stateLock) {
+      executeHandlerAndCommit(
+        actionType = actionType,
+        summary = summary,
+        block = block,
+      )
+    }
+  }
+
+  private fun processTaskUpdate(message: ActorMessage.TaskUpdate<S, A, E>) {
+    if (!message.taskJob.isActive) {
+      throw CancellationException("Task '${message.taskKey}' was cancelled before state update.")
+    }
+    synchronized(stateLock) {
+      if (!message.taskJob.isActive) {
+        throw CancellationException("Task '${message.taskKey}' was cancelled before state update.")
+      }
+      executeHandlerAndCommit(
+        actionType = "task:${message.taskKey}",
+        summary = "task(${message.taskKey}).update",
+      ) {
+        update(message.transform)
+      }
+    }
+  }
+
+  private fun processTaskEmitEvent(message: ActorMessage.TaskEmitEvent<S, A, E>) {
+    if (!message.taskJob.isActive) {
+      throw CancellationException("Task '${message.taskKey}' was cancelled before emitting event.")
+    }
+    synchronized(stateLock) {
+      if (!message.taskJob.isActive) {
+        throw CancellationException("Task '${message.taskKey}' was cancelled before emitting event.")
+      }
+      enqueueEvent(message.event)
+    }
+  }
+
+  private fun processTaskError(message: ActorMessage.TaskError<S, A, E>) {
+    if (!message.taskJob.isActive) {
+      throw CancellationException("Task '${message.taskKey}' was cancelled before error handling.")
+    }
+    synchronized(stateLock) {
+      if (!message.taskJob.isActive) {
+        throw CancellationException("Task '${message.taskKey}' was cancelled before error handling.")
+      }
+      message.releaseAdmission()
+      executeHandlerAndCommit(
+        actionType = "task:${message.taskKey}:error",
+        summary = "task(${message.taskKey}).onError(${message.failure::class.java.simpleName})",
+      ) {
+        message.onError(this, message.failure)
+      }
+    }
+  }
+
+  private fun executeHandlerAndCommit(
+    actionType: String,
+    summary: String,
+    block: HandlerScope<S, A, E>.() -> Unit,
+  ) {
     val previousState = mutableState.value
-    val reducerStartedAtNanos = System.nanoTime()
-    val transition = TransitionScope<S, I, E>(previousState) {
-      name + "-task-" + taskIdSequence.incrementAndGet()
-    }.apply {
-      handler.handle(this, intent)
-    }
-    val reducerDurationMicros = (System.nanoTime() - reducerStartedAtNanos) / 1_000L
+    val startedAtNanos = System.nanoTime()
+    val handlerScope = HandlerScope<S, A, E>(previousState) {
+      "$name-task-${taskIdSequence.incrementAndGet()}"
+    }.apply(block)
+    val durationMicros = (System.nanoTime() - startedAtNanos) / 1_000L
     val nextSequence = transitionSequence.incrementAndGet()
-    mutableState.value = transition.currentState
+    val nextState = handlerScope.currentState
+    mutableState.value = nextState
     val committedAtEpochMs = runtime.clock.nowEpochMillis()
+
     if (shouldBuildTransitionTrace) {
       val trace = TraceEntry(
         index = nextSequence.toInt(),
         storeName = name,
         timestampMs = committedAtEpochMs,
-        intentSummary = intent.toString(),
-        stateSnapshot = transition.currentState,
-        stateSummary = transition.currentState.toString(),
-        diffs = StateDiffCalculator.diff(previousState, transition.currentState),
-        commands = transition.tasks.map { "${it.typeName}[${it.concurrencyPolicy.name}]" },
-        effects = transition.effects.map { it.toString() },
-        reducerDurationMicros = reducerDurationMicros,
+        actionSummary = summary,
+        stateSnapshot = nextState,
+        stateSummary = nextState.toString(),
+        diffs = StateDiffCalculator.diff(previousState, nextState),
+        tasks = handlerScope.tasks.map { "${it.key}[${it.mode.name}]" },
+        events = handlerScope.events.map { it.toString() },
+        handlerDurationMicros = durationMicros,
         storeId = storeId,
       )
       notifyObservers { it.onTransition(trace) }
     }
-    if (transition.currentState != previousState && (persistence != null || onStatePersisted != null)) {
-      persistenceQueue.trySend(transition.currentState)
+    if (nextState != previousState && (persistence != null || onStatePersisted != null)) {
+      persistenceQueue.trySend(nextState)
     }
     val committedEvent = TransitionCommittedEvent(
       storeName = name,
       occurredAtEpochMs = committedAtEpochMs,
       transitionSequence = nextSequence,
-      intentType = intent.javaClass.simpleName,
-      reducerDurationMicros = reducerDurationMicros,
+      actionType = actionType,
+      handlerDurationMicros = durationMicros,
     )
-    publishEvent(committedEvent)
+    publishDiagnostic(committedEvent)
     notifyObservers { it.onTransitionCommitted(committedEvent) }
-    transition.effects.forEach { effect ->
-      if (effectQueue.trySend(effect).isFailure) {
-        mutableDroppedEffectCount.update { it + 1L }
-        notifyObservers { it.onEffectDropped(name, effect) }
-      }
-    }
-    transition.tasks.forEach(::schedule)
+    handlerScope.events.forEach(::enqueueEvent)
+    handlerScope.tasks.forEach(::schedule)
+  }
+
+  private fun enqueueEvent(event: E) {
+    if (eventQueue.trySend(event).isFailure) {
+      mutableDroppedEventCount.update { it + 1L }
+      notifyObservers { it.onEventDropped(name, event) }
     }
   }
 
-  private fun startEventSources() {
-    eventSources.forEach { source ->
-      when (val mode = source.mode) {
-        SubscriptionMode.AlwaysActive -> scope.launch { collectEventSourceSafely(source) }
-        is SubscriptionMode.WhileSubscribed -> scope.launch {
-          var sourceJob: Job? = null
-          var stopJob: Job? = null
-          stateSubscriptionCount
-            .map { it > 0 }
-            .distinctUntilChanged()
-            .collect { hasSubscribers ->
-              if (hasSubscribers) {
-                // The stop timer must not run inside this collector: doing so blocks
-                // subscription updates while a new collector is arriving.
-                stopJob?.cancel()
+  private fun <T> launchObservedStream(stream: ObservedStream<S, A, E, T>) {
+    when (val mode = stream.mode) {
+      ObserveMode.AlwaysActive -> scope.launch { collectObservedStreamSafely(stream) }
+      is ObserveMode.WhileSubscribed -> scope.launch {
+        var sourceJob: Job? = null
+        var stopJob: Job? = null
+        stateSubscriptionCount
+          .map { it > 0 }
+          .distinctUntilChanged()
+          .collect { hasSubscribers ->
+            if (hasSubscribers) {
+              stopJob?.cancel()
+              stopJob = null
+              if (sourceJob?.isActive != true) {
+                sourceJob = launch { collectObservedStreamSafely(stream) }
+              }
+            } else if (sourceJob?.isActive == true && stopJob == null) {
+              stopJob = launch {
+                delay(mode.stopTimeout)
+                if (stateSubscriptionCount.value == 0) {
+                  sourceJob?.cancelAndJoin()
+                  sourceJob = null
+                }
                 stopJob = null
-                if (sourceJob?.isActive != true) {
-                  sourceJob = launch { collectEventSourceSafely(source) }
-                }
-              } else if (sourceJob?.isActive == true && stopJob == null) {
-                stopJob = launch {
-                  delay(mode.stopTimeoutMs)
-                  if (stateSubscriptionCount.value == 0) {
-                    sourceJob?.cancelAndJoin()
-                    sourceJob = null
-                  }
-                  stopJob = null
-                }
               }
             }
-          stopJob?.cancelAndJoin()
-          sourceJob?.cancelAndJoin()
-        }
+          }
+        stopJob?.cancelAndJoin()
+        sourceJob?.cancelAndJoin()
       }
     }
   }
 
-  private suspend fun collectEventSourceSafely(source: EventSource<I>) {
-    val retry = source.retryPolicy
-    // Keep send() inside the upstream flow so handler/result-routing failures are
-    // observed by retryWhen/catch instead of escaping the event-source supervisor.
-    flow<I> { source.observe().collect { send(it) } }
+  private suspend fun <T> collectObservedStreamSafely(stream: ObservedStream<S, A, E, T>) {
+    val retry = stream.retry
+    flow<T> {
+      stream.flow.collect { value ->
+        val ack = CompletableDeferred<Unit>()
+        queue.send(
+          ActorMessage.Observed(
+            sourceName = stream.name,
+            summary = value.toString(),
+            block = { stream.onEach(this, value) },
+            acknowledgement = ack,
+          ),
+        )
+        ack.await()
+      }
+    }
       .retryWhen { failure, retryIndex ->
         val attempt = retryIndex.toInt() + 1
         val eligible = retry != null && attempt < retry.maxAttempts && failure !is CancellationException &&
-          try { retry.shouldRetry(failure) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { false }
-        if (eligible) delay(requireNotNull(retry).computeDelayMs(attempt))
+          try {
+            retry.shouldRetry(failure)
+          } catch (cancelled: CancellationException) {
+            throw cancelled
+          } catch (_: Exception) {
+            false
+          }
+        if (eligible) delay(requireNotNull(retry).computeDelay(attempt))
         eligible
       }
       .catch { failure ->
         if (failure is CancellationException) throw failure
-        val recovery = try {
-          source.onError?.invoke(failure)
-        } catch (cancelled: CancellationException) {
-          throw cancelled
-        } catch (callbackFailure: Exception) {
-          if (callbackFailure !== failure) failure.addSuppressed(callbackFailure)
-          null
-        }
-        notifyObservers { it.onEventSourceError(name, source.name, failure) }
-        publishEvent(
-          EventSourceFailedEvent(
+        notifyObservers { it.onObserveError(name, stream.name, failure) }
+        publishDiagnostic(
+          ObserveFailedEvent(
             storeName = name,
             occurredAtEpochMs = runtime.clock.nowEpochMillis(),
-            sourceName = source.name,
+            sourceName = stream.name,
             message = failure.message ?: failure::class.java.simpleName,
           ),
         )
-        recovery?.let(::dispatch)
+        val onError = stream.onError
+        if (onError != null && !closed.get()) {
+          val ack = CompletableDeferred<Unit>()
+          try {
+            queue.send(
+              ActorMessage.Observed(
+                sourceName = stream.name,
+                summary = "error:${failure::class.java.simpleName}",
+                block = { onError(this, failure) },
+                acknowledgement = ack,
+              ),
+            )
+            ack.await()
+          } catch (cancelled: CancellationException) {
+            throw cancelled
+          } catch (_: ClosedSendChannelException) {
+            // Store closed while delivering observe error.
+          } catch (_: Exception) {
+            // Handler exception is already recorded by the actor via ActionProcessingFailedEvent.
+          }
+        }
       }
       .collect()
   }
 
-  private fun schedule(task: TaskDescriptor<I>) {
+  private fun schedule(task: TaskDescriptor<S, A, E>) {
     if (closed.get()) return
     publishTask(task, TaskLifecycleOutcome.SCHEDULED)
-    when (task.concurrencyPolicy) {
-      ConcurrencyPolicy.Concurrent -> launchTask(task)
-      ConcurrencyPolicy.Latest -> {
-        latestJobs.remove(task.concurrencyKey)?.cancel(
-          CancellationException("Superseded by a newer task for '" + task.concurrencyKey + "'."),
-        )
+    when (task.mode) {
+      TaskMode.Concurrent -> launchTask(task)
+      TaskMode.Latest -> {
+        latestJobs.remove(task.key)?.cancel(LatestSupersededException(task.key))
         lateinit var job: Job
         job = launchTask(
-          task,
+          task = task,
           start = CoroutineStart.LAZY,
-          beforeResultDispatch = { latestJobs.remove(task.concurrencyKey, job) },
+          releaseAdmission = { latestJobs.remove(task.key, job) },
+          after = { latestJobs.remove(task.key, job) },
         )
-        latestJobs[task.concurrencyKey] = job
-        job.invokeOnCompletion { latestJobs.remove(task.concurrencyKey, job) }
+        latestJobs[task.key] = job
+        job.invokeOnCompletion { latestJobs.remove(task.key, job) }
         job.start()
       }
-      ConcurrencyPolicy.Drop -> {
-        if (!dropKeys.add(task.concurrencyKey)) {
+      TaskMode.Drop -> {
+        if (dropTasks.putIfAbsent(task.key, task.id) != null) {
           publishTask(task, TaskLifecycleOutcome.DROPPED)
         } else {
           launchTask(
-            task,
-            beforeResultDispatch = { dropKeys.remove(task.concurrencyKey) },
-            after = { dropKeys.remove(task.concurrencyKey) },
+            task = task,
+            releaseAdmission = { dropTasks.remove(task.key, task.id) },
+            after = { dropTasks.remove(task.key, task.id) },
           )
         }
       }
-      ConcurrencyPolicy.Sequential -> enqueueSequential(task)
+      TaskMode.Sequential -> enqueueSequential(task)
     }
   }
 
-  private fun enqueueSequential(task: TaskDescriptor<I>) {
-    val key = task.concurrencyKey
-    val lane = sequentialQueues.computeIfAbsent(key) { Channel(config.taskBufferCapacity) }
-    if (sequentialWorkers[key] == null) {
-      val worker = scope.launch(runtime.dispatchers.default) {
-        for (queued in lane) {
-          try {
-            executeTask(queued)
-          } catch (cancelled: CancellationException) {
-            throw cancelled
-          } catch (failure: Exception) {
-            // A task must never terminate its shared sequential lane. This is a final
-            // isolation boundary for failures outside the normal executeTask handling.
-            notifyObservers { it.onTaskFailure(name, queued.id, queued.typeName, failure) }
-            publishTask(queued, TaskLifecycleOutcome.FAILED)
+  private fun enqueueSequential(task: TaskDescriptor<S, A, E>) {
+    var dropped = false
+    var workerToStart: Job? = null
+    synchronized(sequentialLock) {
+      if (closed.get()) return
+      val existing = sequentialLanes[task.key]
+      val lane = if (existing != null && !existing.closed && existing.worker.isActive) {
+        existing
+      } else {
+        val channel = Channel<TaskDescriptor<S, A, E>>(config.taskBufferCapacity)
+        lateinit var newLane: SequentialLane<S, A, E>
+        val worker = scope.launch(runtime.dispatchers.default, start = CoroutineStart.LAZY) {
+          for (queued in channel) {
+            try {
+              executeTask(queued)
+            } catch (cancelled: CancellationException) {
+              throw cancelled
+            } catch (failure: Exception) {
+              notifyObservers { it.onTaskFailure(name, queued.id, queued.key, failure) }
+              publishTask(queued, TaskLifecycleOutcome.FAILED)
+            }
           }
         }
+        newLane = SequentialLane(channel, worker)
+        sequentialLanes[task.key] = newLane
+        worker.invokeOnCompletion {
+          synchronized(sequentialLock) {
+            newLane.closed = true
+            if (sequentialLanes[task.key] === newLane) {
+              sequentialLanes.remove(task.key)
+            }
+            channel.close()
+          }
+        }
+        workerToStart = worker
+        newLane
       }
-      sequentialWorkers[key] = worker
-      worker.invokeOnCompletion {
-        sequentialWorkers.remove(key, worker)
-        sequentialQueues.remove(key, lane)
+      if (lane.channel.trySend(task).isFailure) {
+        dropped = true
       }
     }
-    if (lane.trySend(task).isFailure) publishTask(task, TaskLifecycleOutcome.DROPPED)
+    workerToStart?.start()
+    if (dropped) publishTask(task, TaskLifecycleOutcome.DROPPED)
   }
 
   private fun launchTask(
-    task: TaskDescriptor<I>,
+    task: TaskDescriptor<S, A, E>,
     start: CoroutineStart = CoroutineStart.DEFAULT,
-    beforeResultDispatch: () -> Unit = {},
+    releaseAdmission: () -> Unit = {},
     after: () -> Unit = {},
   ): Job = scope.launch(runtime.dispatchers.default, start = start) {
     try {
-      executeTask(task, beforeResultDispatch)
+      executeTask(task, releaseAdmission)
     } finally {
       after()
     }
   }
 
   private suspend fun executeTask(
-    task: TaskDescriptor<I>,
-    beforeResultDispatch: () -> Unit = {},
+    task: TaskDescriptor<S, A, E>,
+    releaseAdmission: () -> Unit = {},
   ) {
+    val taskJob = currentCoroutineContext().job
+    if (task.debounce > Duration.ZERO) {
+      try {
+        delay(task.debounce)
+      } catch (cancelled: CancellationException) {
+        publishTaskCancelled(task, cancelled, attempt = null)
+        throw cancelled
+      }
+    }
+
+    val taskScope = TaskScope<S, A, E>(
+      stateReader = { mutableState.value },
+      commitUpdate = { transform ->
+        currentCoroutineContext().ensureActive()
+        val ack = CompletableDeferred<Unit>()
+        try {
+          queue.send(ActorMessage.TaskUpdate(task.id, task.key, taskJob, transform, ack))
+          ack.await()
+        } catch (cancelled: CancellationException) {
+          throw cancelled
+        } catch (failure: Exception) {
+          throw TaskActorCommitException(failure)
+        }
+      },
+      commitEvent = { event ->
+        currentCoroutineContext().ensureActive()
+        val ack = CompletableDeferred<Unit>()
+        try {
+          queue.send(ActorMessage.TaskEmitEvent(task.id, task.key, taskJob, event, ack))
+          ack.await()
+        } catch (cancelled: CancellationException) {
+          throw cancelled
+        } catch (failure: Exception) {
+          throw TaskActorCommitException(failure)
+        }
+      },
+    )
+
     var attempt = 1
-    var baseDelay = task.retryPolicy?.initialDelayMs ?: 0L
+    var baseDelay = task.retry.initialDelay
     while (true) {
       publishTask(task, TaskLifecycleOutcome.STARTED, attempt)
       try {
-        task.execute { result ->
-          // The work has produced a result. Release keyed admission before waiting for the
-          // actor to acknowledge that result: its handler may schedule another task with this
-          // same key. Completion cleanup remains idempotent for tasks with no result.
-          beforeResultDispatch()
-          try {
-            send(result)
-          } catch (cancelled: CancellationException) {
-            throw cancelled
-          } catch (failure: Exception) {
-            // The I/O already completed. A reducer/result-routing failure must never replay it.
-            throw ResultIntentDispatchException(failure)
-          }
-        }
+        task.work(taskScope)
         publishTask(task, TaskLifecycleOutcome.COMPLETED, attempt)
         break
       } catch (cancelled: CancellationException) {
-        publishTask(task, TaskLifecycleOutcome.CANCELLED, attempt)
+        publishTaskCancelled(task, cancelled, attempt)
         throw cancelled
-      } catch (failure: ResultIntentDispatchException) {
-        notifyObservers { it.onTaskFailure(name, task.id, task.typeName, failure.cause ?: failure) }
+      } catch (commitFailure: TaskActorCommitException) {
+        val cause = commitFailure.cause ?: commitFailure
+        notifyObservers { it.onTaskFailure(name, task.id, task.key, cause) }
         publishTask(task, TaskLifecycleOutcome.FAILED, attempt)
         break
       } catch (failure: Exception) {
-        val retry = task.retryPolicy
-        val shouldRetry = if (retry == null || attempt >= retry.maxAttempts) {
+        val retry = task.retry
+        val shouldRetry = if (attempt >= retry.maxAttempts) {
           false
         } else {
           try {
             retry.shouldRetry(failure)
           } catch (cancelled: CancellationException) {
-            publishTask(task, TaskLifecycleOutcome.CANCELLED, attempt)
+            publishTaskCancelled(task, cancelled, attempt)
             throw cancelled
           } catch (policyFailure: Exception) {
             if (policyFailure !== failure) failure.addSuppressed(policyFailure)
@@ -541,93 +781,115 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
           }
         }
         if (!shouldRetry) {
-          val recoveryIntent = try {
-            task.failureIntent(failure)
-          } catch (cancelled: CancellationException) {
-            throw cancelled
-          } catch (mappingFailure: Exception) {
-            if (mappingFailure !== failure) failure.addSuppressed(mappingFailure)
-            null
-          }
-          if (recoveryIntent != null) {
+          val onError = task.onError
+          if (onError != null && taskJob.isActive && !closed.get()) {
+            val ack = CompletableDeferred<Unit>()
             try {
-              send(recoveryIntent)
+              queue.send(
+                ActorMessage.TaskError(
+                  taskId = task.id,
+                  taskKey = task.key,
+                  taskJob = taskJob,
+                  failure = failure,
+                  onError = onError,
+                  releaseAdmission = releaseAdmission,
+                  acknowledgement = ack,
+                ),
+              )
+              ack.await()
             } catch (cancelled: CancellationException) {
+              publishTaskCancelled(task, cancelled, attempt)
               throw cancelled
-            } catch (dispatchFailure: Exception) {
-              if (dispatchFailure !== failure) failure.addSuppressed(dispatchFailure)
+            } catch (errorHandlerFailure: Exception) {
+              if (errorHandlerFailure !== failure) failure.addSuppressed(errorHandlerFailure)
             }
           }
-          notifyObservers { it.onTaskFailure(name, task.id, task.typeName, failure) }
+          releaseAdmission()
+          notifyObservers { it.onTaskFailure(name, task.id, task.key, failure) }
           publishTask(task, TaskLifecycleOutcome.FAILED, attempt)
           break
         }
         publishTask(task, TaskLifecycleOutcome.RETRIED, attempt)
         try {
-          delay(requireNotNull(retry).computeDelayMs(baseDelay))
+          delay(retry.computeDelay(baseDelay))
         } catch (cancelled: CancellationException) {
-          publishTask(task, TaskLifecycleOutcome.CANCELLED, attempt)
+          publishTaskCancelled(task, cancelled, attempt)
           throw cancelled
         }
         currentCoroutineContext().ensureActive()
-        baseDelay = (baseDelay.toDouble() * retry.backoffMultiplier)
-          .coerceAtMost(retry.maxDelayMs.toDouble()).toLong()
+        val nextDelayMs = (baseDelay.inWholeMilliseconds.toDouble() * retry.backoffMultiplier)
+          .coerceAtMost(retry.maxDelay.inWholeMilliseconds.toDouble())
+          .toLong()
+        baseDelay = nextDelayMs.milliseconds
         attempt++
       }
     }
   }
 
-  private class ResultIntentDispatchException(cause: Exception) :
-    Exception("Async work completed but its result intent could not be processed.", cause)
+  private fun publishTaskCancelled(
+    task: TaskDescriptor<S, A, E>,
+    cancelled: CancellationException,
+    attempt: Int?,
+  ) {
+    val outcome = if (cancelled is LatestSupersededException) {
+      TaskOutcome.CancelledByLatest
+    } else {
+      TaskOutcome.Cancelled
+    }
+    publishTask(task, TaskLifecycleOutcome.CANCELLED, attempt, overrideOutcome = outcome)
+  }
 
   private fun publishTask(
-    task: TaskDescriptor<I>,
+    task: TaskDescriptor<S, A, E>,
     outcome: TaskLifecycleOutcome,
     attempt: Int? = null,
+    overrideOutcome: TaskOutcome? = null,
   ) {
     val timestamp = runtime.clock.nowEpochMillis()
-    val policyOutcome = when (outcome) {
-      TaskLifecycleOutcome.SCHEDULED -> CommandOutcome.Scheduled
-      TaskLifecycleOutcome.STARTED -> CommandOutcome.Started
-      TaskLifecycleOutcome.RETRIED -> CommandOutcome.Retried
-      TaskLifecycleOutcome.COMPLETED -> CommandOutcome.Executed
-      TaskLifecycleOutcome.CANCELLED -> CommandOutcome.Cancelled
-      TaskLifecycleOutcome.FAILED -> CommandOutcome.Failed
-      TaskLifecycleOutcome.DROPPED -> CommandOutcome.DroppedWhileBusy
+    val traceOutcome = overrideOutcome ?: when (outcome) {
+      TaskLifecycleOutcome.SCHEDULED -> TaskOutcome.Scheduled
+      TaskLifecycleOutcome.STARTED -> TaskOutcome.Started
+      TaskLifecycleOutcome.RETRIED -> TaskOutcome.Retried
+      TaskLifecycleOutcome.COMPLETED -> TaskOutcome.Executed
+      TaskLifecycleOutcome.CANCELLED -> TaskOutcome.Cancelled
+      TaskLifecycleOutcome.FAILED -> TaskOutcome.Failed
+      TaskLifecycleOutcome.DROPPED -> TaskOutcome.DroppedWhileBusy
     }
     notifyObservers { observer ->
-      observer.onCommandEvent(
-        CommandTraceEvent(
+      observer.onTaskEvent(
+        TaskTraceEvent(
           storeName = name,
           timestampMs = timestamp,
-          commandName = task.typeName,
-          policy = task.concurrencyPolicy,
-          key = task.concurrencyKey,
-          outcome = policyOutcome,
-          commandId = task.id,
+          taskName = task.key,
+          mode = task.mode,
+          key = task.key,
+          outcome = traceOutcome,
+          taskId = task.id,
           attempt = attempt,
           storeId = storeId,
         ),
       )
     }
-    publishEvent(
+    publishDiagnostic(
       TaskLifecycleEvent(
         storeName = name,
         occurredAtEpochMs = timestamp,
         taskId = task.id,
-        taskType = task.typeName,
+        taskName = task.key,
         outcome = outcome,
         attempt = attempt,
       ),
     )
   }
 
-  private fun publishEvent(event: StoreEvent) {
-    if (eventQueue.trySend(event).isFailure) mutableDroppedEventCount.update { it + 1L }
+  private fun publishDiagnostic(event: StoreEvent) {
+    if (diagnosticQueue.trySend(event).isFailure) {
+      mutableDroppedDiagnosticCount.update { it + 1L }
+    }
   }
 
   private fun reportPersistenceFailure(failure: Throwable) {
-    publishEvent(
+    publishDiagnostic(
       StatePersistenceFailedEvent(
         storeName = name,
         occurredAtEpochMs = runtime.clock.nowEpochMillis(),
@@ -637,13 +899,12 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     notifyObservers { it.onStatePersistenceError(name, failure) }
   }
 
-  /** Queues diagnostics without running user callbacks on the serialized actor. */
   private fun notifyObservers(callback: (StoreObserver) -> Unit) {
     if (observers.isEmpty()) return
     if (observerQueue.trySend(callback).isFailure) {
       mutableDroppedObserverNotificationCount.update { it + 1L }
       val dropped = mutableDroppedObserverNotificationCount.value
-      publishEvent(
+      publishDiagnostic(
         ObserverNotificationDroppedEvent(
           storeName = name,
           occurredAtEpochMs = runtime.clock.nowEpochMillis(),
@@ -653,13 +914,12 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     }
   }
 
-  /** Store lifecycle callbacks run outside the actor and must complete before registry teardown. */
   private fun notifyLifecycleObservers(callback: (StoreObserver) -> Unit) {
     observers.forEach { observer ->
       try {
         callback(observer)
       } catch (_: Exception) {
-        // A tooling observer must never prevent store construction or shutdown.
+        // Lifecycle observers are diagnostics; failures must not prevent construction or shutdown.
       }
     }
   }
@@ -677,15 +937,19 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
   private fun closeChannels() {
     if (!channelsClosed.compareAndSet(false, true)) return
     queue.close()
-    effectQueue.close()
+    eventQueue.close()
     persistenceQueue.close()
-    sequentialQueues.values.forEach { it.close() }
-    sequentialQueues.clear()
-    sequentialWorkers.clear()
+    synchronized(sequentialLock) {
+      sequentialLanes.values.forEach {
+        it.closed = true
+        it.channel.close()
+      }
+      sequentialLanes.clear()
+    }
 
     val closeDiagnostics = {
       observerQueue.close()
-      eventQueue.close()
+      diagnosticQueue.close()
       if (observerWorkerJob == null) {
         finalizeClose()
       } else {
@@ -701,292 +965,203 @@ class EkamStore<S : EkamState, I : EkamIntent, E : EkamEffect> internal construc
     if (observerWorkerJob == null) observerJob.cancel()
   }
 
-  /**
-   * Attaches a child store using explicit state projection, effect mapping, and ownership.
-   * Forwarding failures are isolated and reported to [onFailure].
-   */
-  fun <CS : EkamState, CI : EkamIntent, CE : EkamEffect> connectChildStore(
-    child: EkamStore<CS, CI, CE>,
-    ownership: ChildStoreOwnership,
-    mapStateToParentIntent: (CS) -> I?,
-    mapEffectToParentIntent: (CE) -> I?,
-    onFailure: (Throwable) -> Unit = {},
-  ): EkamChildConnection {
-    var childCompletionHandle: DisposableHandle? = null
-    val attachment = synchronized(childConnectionsLock) {
-      check(!closed.get()) { "Parent store '" + name + "' is closed." }
-      check(child.lifecycleJob.isActive) { "Child store '" + child.name + "' is closed." }
-      check(child.childConnectionAttached.compareAndSet(false, true)) {
-        "Child store '" + child.name + "' already has an active parent connection."
-      }
-      lateinit var connection: EkamChildConnection
-      fun report(failure: Throwable) {
-        try {
-          onFailure(failure)
-        } catch (cancelled: CancellationException) {
-          throw cancelled
-        } catch (_: Exception) {
-          // Diagnostic callbacks are isolated from parent/child execution.
-        }
-      }
-      fun forward(block: suspend () -> Unit): Job = scope.launch(start = CoroutineStart.LAZY) {
-        try {
-          block()
-        } catch (cancelled: CancellationException) {
-          throw cancelled
-        } catch (failure: Exception) {
-          report(failure)
-        }
-      }
-      try {
-        val stateJob = forward {
-          child.state.collect { childState -> mapStateToParentIntent(childState)?.let { send(it) } }
-        }
-        val effectJob = forward {
-          child.effects.collect { childEffect -> mapEffectToParentIntent(childEffect)?.let { send(it) } }
-        }
-        connection = EkamChildConnection(
-          stateJob = stateJob,
-          effectJob = effectJob,
-          childJob = child.lifecycleJob,
-          awaitChildShutdown = ownership == ChildStoreOwnership.OWNED,
-          closeOwnedChild = { if (ownership == ChildStoreOwnership.OWNED) child.close() },
-          onClosed = {
-            // Do not let a borrowed child's completion callback retain this parent after detach.
-            childCompletionHandle?.dispose()
-            synchronized(childConnectionsLock) {
-              childConnections.remove(connection)
-              closingChildConnections.add(connection)
-            }
-          },
-          onForwardingComplete = {
-            child.childConnectionAttached.set(false)
-            if (ownership == ChildStoreOwnership.BORROWED || child.lifecycleJob.isCompleted) {
-              synchronized(childConnectionsLock) { closingChildConnections.remove(connection) }
-            }
-          },
-        )
-        childConnections.add(connection)
-        Triple(connection, stateJob, effectJob)
-      } catch (failure: Throwable) {
-        // A failed attach never transfers ownership of the child to this parent.
-        child.childConnectionAttached.set(false)
-        throw failure
-      }
-    }
-    val connection = attachment.first
-    val stateJob = attachment.second
-    val effectJob = attachment.third
-    childCompletionHandle = child.lifecycleJob.invokeOnCompletion {
-      connection.close()
-      synchronized(childConnectionsLock) { closingChildConnections.remove(connection) }
-    }
-    if (connection.isClosed) childCompletionHandle?.dispose()
-    stateJob.start()
-    effectJob.start()
-    return connection
-  }
-
-  /** Cancels the actor and scheduled tasks. Resource cleanup runs after child tasks terminate. Safe to call repeatedly. */
   override fun close() {
     if (!closed.compareAndSet(false, true)) return
-    val children = synchronized(childConnectionsLock) {
-      childConnections.toList().also {
-        childConnections.clear()
-        closingChildConnections.addAll(it)
-      }
-    }
-    children.forEach(EkamChildConnection::close)
-    // Close admission before cancelling the actor. This prevents a sender from enqueueing
-    // after the actor's finally-drain has completed and waiting forever for an acknowledgement.
     queue.close()
     storeJob.cancel()
   }
 
-  /** Cancels this store and suspends until its actor, tasks, owned child stores, and onClose cleanup terminate. */
-  suspend fun closeAndJoin() {
-    // Snapshot and close under the same lock used by connectChildStore. Otherwise a connection
-    // can attach after the snapshot but before close() flips the closed flag; the parent would
-    // close that child but fail to join its forwarding collectors and owned child lifecycle.
-    val connections = synchronized(childConnectionsLock) {
-      (childConnections + closingChildConnections).toList().also { close() }
-    }
+  override suspend fun closeAndJoin() {
+    close()
     storeJob.cancelAndJoin()
-    connections.forEach { it.closeAndJoin() }
     persistenceWorkerJob?.join()
     observerWorkerJob?.join()
-    // closeChannels() schedules lifecycle teardown from the worker completion callback.
-    // Complete it explicitly here as well so closeAndJoin() guarantees that inspector
-    // registries and other lifecycle observers have been notified before it returns.
     finalizeClose()
-    synchronized(childConnectionsLock) {
-      closingChildConnections.removeAll(connections.toSet())
-    }
-  }
-}
-
-/** Scope available to a matched intent handler. */
-class TransitionScope<S : EkamState, I : EkamIntent, E : EkamEffect> internal constructor(
-  initialState: S,
-  private val taskIdFactory: () -> String,
-) {
-  internal var currentState: S = initialState
-    private set
-  internal val effects = mutableListOf<E>()
-  internal val tasks = mutableListOf<TaskDescriptor<I>>()
-  private var hasReduced = false
-
-  /** Current state after [reduce] in this transition. */
-  val state: S
-    get() = currentState
-
-  /** Composes a pure synchronous state update into this single logical transition. */
-  fun reduce(transform: S.() -> S) {
-    check(!hasReduced) { "An Ekam 1.0 intent handler may call reduce only once; compose state changes into one transform." }
-    hasReduced = true
-    currentState = currentState.transform()
-  }
-
-  /** Emits a one-shot UI effect after the state transition commits. */
-  fun effect(value: E) {
-    effects += value
-  }
-
-  /** Registers asynchronous work to run after the transition commits. */
-  fun runAsync(
-    key: String,
-    policy: ConcurrencyPolicy = ConcurrencyPolicy.Concurrent,
-    retryPolicy: RetryPolicy? = null,
-    onFailure: ((Throwable) -> I?)? = null,
-    block: suspend TaskScope<I>.() -> Unit,
-  ) {
-    val descriptor = TaskDescriptor(
-      id = taskIdFactory(),
-      typeName = key,
-      concurrencyKey = key,
-      concurrencyPolicy = policy,
-      retryPolicy = retryPolicy,
-      onFailure = onFailure,
-    ) { emit ->
-      TaskScope(emit).block()
-    }
-    tasks += descriptor
-  }
-}
-
-/** Restricted task scope exposing only typed result dispatch. */
-class TaskScope<I : EkamIntent> internal constructor(
-  private val emit: suspend (I) -> Unit,
-) {
-  /** Sends a result intent back through the store's serialized transition queue. */
-  suspend fun send(intent: I) = emit(intent)
-}
-
-@PublishedApi
-internal fun interface TransitionHandler<S : EkamState, I : EkamIntent, E : EkamEffect> {
-  fun handle(scope: TransitionScope<S, I, E>, intent: I)
-}
-
-/** Builder for the complete Ekam 1.0 store contract. */
-class EkamStoreBuilder<S : EkamState, I : EkamIntent, E : EkamEffect> {
-  @PublishedApi
-  internal val handlers = linkedMapOf<Class<out I>, TransitionHandler<S, I, E>>()
-  internal val eventSources = mutableListOf<EventSource<I>>()
-  internal var persistence: StatePersistence<S>? = null
-    private set
-  internal var onStatePersisted: ((S) -> Unit)? = null
-    private set
-  internal val childBindings = mutableListOf<(EkamStore<S, I, E>) -> EkamChildConnection>()
-  internal val startCallbacks = mutableListOf<EkamStore<S, I, E>.() -> Unit>()
-
-  /** Registers one synchronous handler for the specified intent subtype. */
-  @Suppress("UNCHECKED_CAST")
-  inline fun <reified SubIntent : I> on(
-    noinline block: TransitionScope<S, I, E>.(SubIntent) -> Unit,
-  ) {
-    val type = SubIntent::class.java
-    require(!handlers.containsKey(type)) { "A handler for " + type.name + " is already registered." }
-    handlers[type] = TransitionHandler { scope, intent -> block(scope, intent as SubIntent) }
-  }
-
-  /** Adds an external intent stream to this store's lifecycle. */
-  fun source(source: EventSource<I>) {
-    require(source.name.isNotBlank()) { "Event source name must not be blank." }
-    require(eventSources.none { it.name == source.name }) {
-      "An event source named '" + source.name + "' is already registered."
-    }
-    eventSources += source
-  }
-
-  /**
-   * Configures the platform-neutral persistence port. Restore runs before the store is exposed;
-   * committed snapshots are persisted asynchronously. At most one persistence port is allowed.
-   */
-  fun persist(
-    persistence: StatePersistence<S>,
-    onPersisted: ((S) -> Unit)? = null,
-  ) {
-    check(this.persistence == null) { "A persistence port is already configured for this store." }
-    this.persistence = persistence
-    this.onStatePersisted = onPersisted
-  }
-
-  /** Registers an ordered synchronous startup hook, invoked after child connections are attached. */
-  fun onStart(block: EkamStore<S, I, E>.() -> Unit) {
-    startCallbacks += block
-  }
-
-  /**
-   * Declares a child-store relationship as part of this store's composition.
-   * Child forwarding starts with the parent and follows the selected ownership policy on close.
-   */
-  fun <CS : EkamState, CI : EkamIntent, CE : EkamEffect> child(
-    child: EkamStore<CS, CI, CE>,
-    ownership: ChildStoreOwnership,
-    mapStateToParentIntent: (CS) -> I?,
-    mapEffectToParentIntent: (CE) -> I?,
-    onFailure: (Throwable) -> Unit = {},
-  ) {
-    childBindings += { parent ->
-      parent.connectChildStore(
-        child = child,
-        ownership = ownership,
-        mapStateToParentIntent = mapStateToParentIntent,
-        mapEffectToParentIntent = mapEffectToParentIntent,
-        onFailure = onFailure,
-      )
-    }
   }
 }
 
 /**
- * Creates an effect-free store without requiring a public no-effect marker type.
+ * Synchronous handler scope available inside `on<Action>`, `onStart`, `observe`, and `task(..., onError = ...)`.
  *
- * [persistence] restores the initial state synchronously before the store is exposed. Committed
- * snapshots are persisted asynchronously on the runtime IO dispatcher through a conflated queue;
- * slow persistence never blocks the transition actor and intermediate snapshots may be coalesced.
- * [onStatePersisted], when supplied, runs on that same worker after the persistence port.
- * [onClose] runs after the actor, persistence worker, and observer worker have drained.
+ * Annotated with [EkamDsl] to enforce compile-time scope isolation from [StoreBuilder] and [TaskScope].
  */
-@kotlin.jvm.JvmName("ekamStoreWithoutEffects")
-fun <S : EkamState, I : EkamIntent> ekamStore(
-  name: String,
+@EkamDsl
+class HandlerScope<S : Any, A : Any, E : Any> internal constructor(
+  initialState: S,
+  private val taskIdFactory: () -> String,
+) {
+  internal var currentStateValue: S = initialState
+    private set
+  internal val events = mutableListOf<E>()
+  internal val tasks = mutableListOf<TaskDescriptor<S, A, E>>()
+
+  /** Latest state snapshot within this synchronous actor transition. */
+  val currentState: S
+    get() = currentStateValue
+
+  /**
+   * Applies a pure, synchronous state transformation.
+   *
+   * Because the receiver is marked with [EkamDsl], calling `task(...)` or `emitEvent(...)`
+   * implicitly inside `update { ... }` is rejected at compile time.
+   */
+  fun update(transform: (@EkamDsl S).() -> S) {
+    currentStateValue = currentStateValue.transform()
+  }
+
+  /** Emits an ephemeral one-shot UI event after this transition commits. */
+  fun emitEvent(event: E) {
+    events += event
+  }
+
+  /**
+   * Schedules keyed asynchronous work outside the actor using [mode], optional [debounce],
+   * [retry] policy, and actor-serialized [onError] recovery.
+   *
+   * `CancellationException` is always rethrown and never passed to [onError] or retried.
+   */
+  fun task(
+    key: String,
+    mode: TaskMode = TaskMode.Latest,
+    debounce: Duration = Duration.ZERO,
+    retry: TaskRetryPolicy = TaskRetryPolicy.None,
+    onError: (HandlerScope<S, A, E>.(Throwable) -> Unit)? = null,
+    block: suspend TaskScope<S, A, E>.() -> Unit,
+  ) {
+    tasks += TaskDescriptor(
+      id = taskIdFactory(),
+      key = key,
+      mode = mode,
+      debounce = debounce,
+      retry = retry,
+      onError = onError,
+      work = block,
+    )
+  }
+}
+
+/**
+ * Coroutine scope available inside a `task(...)` block.
+ *
+ * State updates and events are routed through the store's single-writer actor queue, preventing
+ * off-actor mutation and dropping stale commits from cancelled [TaskMode.Latest] tasks.
+ */
+@EkamDsl
+class TaskScope<S : Any, A : Any, E : Any> internal constructor(
+  private val stateReader: () -> S,
+  private val commitUpdate: suspend ((@EkamDsl S).() -> S) -> Unit,
+  private val commitEvent: suspend (E) -> Unit,
+) {
+  /** Live immutable state snapshot of the store. */
+  val currentState: S
+    get() = stateReader()
+
+  /**
+   * Routes a pure state transformation through the single-writer actor and suspends until committed.
+   * Throws [CancellationException] if this task was cancelled before commit.
+   */
+  suspend fun update(transform: (@EkamDsl S).() -> S) = commitUpdate(transform)
+
+  /**
+   * Routes an ephemeral one-shot UI event through the single-writer actor and suspends until enqueued.
+   * Throws [CancellationException] if this task was cancelled before emission.
+   */
+  suspend fun emitEvent(event: E) = commitEvent(event)
+}
+
+@PublishedApi
+internal fun interface ActionHandler<S : Any, A : Any, E : Any> {
+  fun handle(scope: HandlerScope<S, A, E>, action: A)
+}
+
+/**
+ * Unified 6-verb Ekam store builder (`on`, `onStart`, `observe` + `update`, `task`, `emitEvent`).
+ */
+@EkamDsl
+class StoreBuilder<S : Any, A : Any, E : Any> @PublishedApi internal constructor(
+  @PublishedApi internal val storeName: String = "EkamStore",
+) {
+  @PublishedApi
+  internal val handlers = linkedMapOf<Class<out A>, ActionHandler<S, A, E>>()
+  internal val startCallbacks = mutableListOf<HandlerScope<S, A, E>.() -> Unit>()
+  internal val observedStreams = mutableListOf<ObservedStream<S, A, E, *>>()
+
+  /**
+   * Registers an exact-class synchronous handler for [SubAction].
+   * Abstract classes, interfaces, and duplicate registrations for the same concrete class fail fast at build time.
+   */
+  @Suppress("UNCHECKED_CAST")
+  inline fun <reified SubAction : A> on(
+    noinline block: HandlerScope<S, A, E>.(SubAction) -> Unit,
+  ) {
+    val type = SubAction::class.java
+    require(!type.isInterface && !Modifier.isAbstract(type.modifiers)) {
+      "Store '$storeName': on<${type.name}> requires a concrete action class; " +
+        "abstract classes and interfaces cannot match exact runtime action types."
+    }
+    require(!handlers.containsKey(type)) {
+      "Store '$storeName': a handler for ${type.name} is already registered."
+    }
+    handlers[type] = ActionHandler { scope, action -> block(scope, action as SubAction) }
+  }
+
+  /**
+   * Registers a startup hook that runs once on the single-writer actor after optional state
+   * restoration and before any externally dispatched actions.
+   */
+  fun onStart(block: HandlerScope<S, A, E>.() -> Unit) {
+    startCallbacks += block
+  }
+
+  /**
+   * Collects [flow] safely within the store's coroutine scope, executing [onEach] on the
+   * single-writer actor for every emitted value.
+   */
+  fun <T> observe(
+    flow: Flow<T>,
+    name: String = "observe-${observedStreams.size + 1}",
+    mode: ObserveMode = ObserveMode.AlwaysActive,
+    retry: ObserveRetryPolicy? = null,
+    onError: (HandlerScope<S, A, E>.(Throwable) -> Unit)? = null,
+    onEach: HandlerScope<S, A, E>.(T) -> Unit,
+  ) {
+    require(name.isNotBlank()) { "Store '$storeName': observed stream name must not be blank." }
+    require(observedStreams.none { it.name == name }) {
+      "Store '$storeName': an observed stream named '$name' is already registered."
+    }
+    observedStreams += ObservedStream(
+      name = name,
+      flow = flow,
+      mode = mode,
+      retry = retry,
+      onError = onError,
+      onEach = onEach,
+    )
+  }
+}
+
+/** Unambiguous alias for an event-free [EkamStore] without exposing a marker type. */
+typealias StateStore<S, A> = EkamStore<S, A, Nothing>
+
+/**
+ * Creates an event-free [EkamStore] using the unified 6-verb DSL without requiring a marker type.
+ */
+fun <S : Any, A : Any> createStateStore(
   initialState: S,
   scope: CoroutineScope,
+  name: String = "EkamStore",
   runtime: EkamRuntime = EkamRuntime(),
   config: EkamStoreConfig = runtime.defaultStoreConfig,
-  eventSources: List<EventSource<I>> = emptyList(),
   persistence: StatePersistence<S>? = null,
   onStatePersisted: ((S) -> Unit)? = null,
   onClose: (() -> Unit)? = null,
-  block: EkamStoreBuilder<S, I, Nothing>.() -> Unit,
-): EkamStore<S, I, Nothing> = ekamStore<S, I, Nothing>(
-  name = name,
+  block: StoreBuilder<S, A, Nothing>.() -> Unit,
+): StateStore<S, A> = createStore<S, A, Nothing>(
   initialState = initialState,
   scope = scope,
+  name = name,
   runtime = runtime,
   config = config,
-  eventSources = eventSources,
   persistence = persistence,
   onStatePersisted = onStatePersisted,
   onClose = onClose,
@@ -994,57 +1169,40 @@ fun <S : EkamState, I : EkamIntent> ekamStore(
 )
 
 /**
- * Creates a production Ekam 1.0 store from the progressive DSL.
+ * Creates a production [EkamStore] from the unified 6-verb DSL.
  *
- * [persistence] restores the initial state synchronously before the store is exposed. Committed
- * snapshots are persisted asynchronously on the runtime IO dispatcher through a conflated queue;
- * slow persistence never blocks the transition actor and intermediate snapshots may be coalesced.
- * [onStatePersisted], when supplied, runs on that same worker after the persistence port.
- * [onClose] runs after the actor, persistence worker, and observer worker have drained.
+ * [persistence], when provided, restores initial state synchronously before the store is exposed;
+ * subsequent state changes persist asynchronously on the runtime IO dispatcher via a conflated queue.
  */
-fun <S : EkamState, I : EkamIntent, E : EkamEffect> ekamStore(
-  name: String,
+fun <S : Any, A : Any, E : Any> createStore(
   initialState: S,
   scope: CoroutineScope,
+  name: String = "EkamStore",
   runtime: EkamRuntime = EkamRuntime(),
   config: EkamStoreConfig = runtime.defaultStoreConfig,
-  eventSources: List<EventSource<I>> = emptyList(),
   persistence: StatePersistence<S>? = null,
   onStatePersisted: ((S) -> Unit)? = null,
   onClose: (() -> Unit)? = null,
-  block: EkamStoreBuilder<S, I, E>.() -> Unit,
-): EkamStore<S, I, E> {
+  block: StoreBuilder<S, A, E>.() -> Unit,
+): EkamStore<S, A, E> {
   require(name.isNotBlank()) { "Store name must not be blank." }
-  val builder = EkamStoreBuilder<S, I, E>().apply(block)
-  require(persistence == null || builder.persistence == null) {
-    "Configure persistence either with the factory argument or persist { ... }, not both."
-  }
-  val configuredPersistence = builder.persistence ?: persistence
-  val configuredSources = eventSources + builder.eventSources
-  require(configuredSources.map { it.name }.distinct().size == configuredSources.size) {
-    "Event source names must be unique within a store."
-  }
-  val configuredCallbacks = listOfNotNull(onStatePersisted, builder.onStatePersisted)
-  val persistedCallback: ((S) -> Unit)? = configuredCallbacks.takeIf { it.isNotEmpty() }?.let { callbacks ->
-    { state -> callbacks.forEach { callback -> callback(state) } }
-  }
-  val restoredState = configuredPersistence?.restore(initialState) ?: initialState
-  val store = EkamStore(
+  val builder = StoreBuilder<S, A, E>(storeName = name).apply(block)
+  val restoredState = persistence?.restore(initialState) ?: initialState
+  val store = DefaultEkamStore(
     name = name,
     initialState = restoredState,
     parentScope = scope,
     runtime = runtime,
     config = config,
     handlers = builder.handlers.toMap(),
-    eventSources = configuredSources,
-    persistence = configuredPersistence,
-    onStatePersisted = persistedCallback,
+    observedStreams = builder.observedStreams.toList(),
+    persistence = persistence,
+    onStatePersisted = onStatePersisted,
     onClose = onClose,
   )
   try {
-    builder.childBindings.forEach { attach -> attach(store) }
-    builder.startCallbacks.forEach { callback -> store.callback() }
-    store.start()
+    store.enqueueStart(builder.startCallbacks.toList())
+    store.startStreams()
   } catch (failure: Throwable) {
     store.close()
     throw failure

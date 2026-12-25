@@ -85,7 +85,7 @@ class EkamPlatformHardeningTest {
     val crashReporter = DefaultCrashReporter()
     val observer = CrashBreadcrumbObserver(crashReporter)
 
-    observer.onEventSourceError(
+    observer.onObserveError(
       storeName = "OrdersStore",
       sourceName = "OrdersWebSocket",
       throwable = IllegalStateException("stream closed"),

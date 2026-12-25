@@ -8,7 +8,7 @@ package com.ekam.mvi.core
  * writes are conflated to the latest snapshot when a previous write is still running; implementors
  * should treat writes as idempotent snapshot replacement, not an append-only audit log.
  */
-interface StatePersistence<S : EkamState> {
+interface StatePersistence<S : Any> {
   /** Restores a saved snapshot or returns [defaultState] when no compatible snapshot exists. */
   fun restore(defaultState: S): S
 

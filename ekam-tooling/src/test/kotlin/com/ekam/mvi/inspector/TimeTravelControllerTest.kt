@@ -1,15 +1,13 @@
 package com.ekam.mvi.inspector
 
-import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.EkamRuntime
-import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.StrictModeWarning
-import com.ekam.mvi.core.ekamStore
+import com.ekam.mvi.core.createStateStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -18,31 +16,31 @@ import org.junit.Test
 
 @OptIn(com.ekam.mvi.core.EkamExperimentalApi::class)
 class TimeTravelControllerTest {
-  private data class CounterState(val value: Int = 0) : EkamState
-  private sealed interface CounterIntent : EkamIntent {
-    data object Increment : CounterIntent
+  private data class CounterState(val value: Int = 0)
+  private sealed interface CounterAction {
+    data object Increment : CounterAction
   }
-  private data class MutableState(val values: List<String> = mutableListOf("mutable")) : EkamState
-  private sealed interface MutableIntent : EkamIntent {
-    data object Change : MutableIntent
+  private data class MutableState(val values: List<String> = mutableListOf("mutable"))
+  private sealed interface MutableAction {
+    data object Change : MutableAction
   }
 
   @Test
   fun `time travel changes only tooling projection and live store keeps advancing`() = runTest {
     EkamInspectorRegistry.clear()
     val controller = TimeTravelController()
-    val store = ekamStore<CounterState, CounterIntent>(
-      name = "tooling-counter",
+    val store = createStateStore<CounterState, CounterAction>(
       initialState = CounterState(),
       scope = CoroutineScope(currentCoroutineContext()),
+      name = "tooling-counter",
       runtime = EkamRuntime(observers = listOf(controller)),
     ) {
-      on<CounterIntent.Increment> { reduce { copy(value = value + 1) } }
+      on<CounterAction.Increment> { update { copy(value = value + 1) } }
     }
 
     val handle = EkamInspectorRegistry.stores.value["tooling-counter"]
     assertNotNull(handle)
-    store.send(CounterIntent.Increment)
+    store.send(CounterAction.Increment)
     withTimeout(2_000) {
       while (handle!!.observer.entries.value.size < 2) delay(1)
     }
@@ -53,7 +51,7 @@ class TimeTravelControllerTest {
     assertEquals(0, (handle.observer.displayedState.value as CounterState).value)
     assertEquals(1, store.state.value.value)
 
-    store.send(CounterIntent.Increment)
+    store.send(CounterAction.Increment)
     assertEquals(2, store.state.value.value)
     withTimeout(2_000) {
       while (handle.observer.entries.value.size < 3) delay(1)
@@ -75,16 +73,16 @@ class TimeTravelControllerTest {
   fun `strict mode validator runs as an opt in observer`() = runTest {
     val warnings = mutableListOf<StrictModeWarning>()
     val validator = StrictModeValidator(onWarning = warnings::add)
-    val store = ekamStore<MutableState, MutableIntent>(
-      name = "strict-mode",
+    val store = createStateStore<MutableState, MutableAction>(
       initialState = MutableState(),
       scope = this,
+      name = "strict-mode",
       runtime = EkamRuntime(observers = listOf(validator)),
     ) {
-      on<MutableIntent.Change> { reduce { copy(values = values + "next") } }
+      on<MutableAction.Change> { update { copy(values = values + "next") } }
     }
 
-    store.send(MutableIntent.Change)
+    store.send(MutableAction.Change)
     withTimeout(2_000) {
       while (warnings.none { it.message.contains("mutable") }) delay(1)
     }

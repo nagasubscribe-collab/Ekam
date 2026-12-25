@@ -1,65 +1,70 @@
 package com.ekam.mvi.core
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Compile-and-behavior test for the canonical, consumer-visible Ekam 1.0 API. */
+/** Compile-and-behavior test for the canonical, consumer-visible unified 6-verb Ekam API. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class EkamPublicApiTest {
-  private data class State(val count: Int = 0) : EkamState
-  private sealed interface Intent : EkamIntent {
-    data object Increment : Intent
-    data object DoubleReduce : Intent
+  private data class State(val count: Int = 0)
+  private sealed interface Action {
+    data object Increment : Action
   }
-  private sealed interface Effect : EkamEffect {
-    data object ReachedLimit : Effect
+  private sealed interface Event {
+    data object ReachedLimit : Event
   }
 
   @Test
-  fun canonicalStoreDslCompilesAndCommitsStateAndEffects() = runTest {
-    val store = ekamStore<State, Intent, Effect>(
-      name = "public-api-contract",
+  fun canonicalStoreDslCompilesWithoutMarkerInterfacesAndCommitsStateAndEvents() = runTest {
+    val store: EkamStore<State, Action, Event> = createStore(
       initialState = State(),
       scope = this,
+      name = "public-api-contract",
     ) {
-      on<Intent.Increment> {
-        reduce { copy(count = count + 1) }
-        if (state.count == 1) effect(Effect.ReachedLimit)
+      on<Action.Increment> {
+        update { copy(count = count + 1) }
+        if (currentState.count == 1) emitEvent(Event.ReachedLimit)
       }
     }
-    val effects = mutableListOf<Effect>()
-    val collector = launch { store.effects.collect { effects += it } }
+    val events = mutableListOf<Event>()
+    val collector = launch { store.events.collect { events += it } }
 
-    store.send(Intent.Increment)
+    store.send(Action.Increment)
 
     assertEquals(State(count = 1), store.state.value)
     runCurrent()
-    assertEquals(listOf(Effect.ReachedLimit), effects)
+    assertEquals(listOf(Event.ReachedLimit), events)
 
     collector.cancel()
     store.closeAndJoin()
   }
+
   @Test
-  fun effectFreeStoreDoesNotRequireAnEffectMarkerType() = runTest {
-    val store: EkamStore<State, Intent, Nothing> = ekamStore<State, Intent>(
-      name = "effect-free-public-api",
+  fun eventFreeStoreDoesNotRequireAnEventMarkerType() = runTest {
+    val store: StateStore<State, Action> = createStateStore(
       initialState = State(),
       scope = this,
+      name = "event-free-public-api",
     ) {
-      on<Intent.Increment> {
-        reduce { copy(count = count + 1) }
+      on<Action.Increment> {
+        update { copy(count = count + 1) }
       }
     }
 
-    store.send(Intent.Increment)
+    store.send(Action.Increment)
     assertEquals(State(count = 1), store.state.value)
     store.closeAndJoin()
   }
 
+  @Test
+  fun dslScopesAreAnnotatedWithEkamDslMarker() {
+    assertTrue(StoreBuilder::class.java.isAnnotationPresent(EkamDsl::class.java))
+    assertTrue(HandlerScope::class.java.isAnnotationPresent(EkamDsl::class.java))
+    assertTrue(TaskScope::class.java.isAnnotationPresent(EkamDsl::class.java))
+  }
 }

@@ -1,14 +1,12 @@
 package com.ekam.mvi.testing
 
-import com.ekam.mvi.core.ChildStoreOwnership
-import com.ekam.mvi.core.ConcurrencyPolicy
 import com.ekam.mvi.core.EkamRuntime
-import com.ekam.mvi.core.EkamState
-import com.ekam.mvi.core.EkamIntent
-import com.ekam.mvi.core.RetryPolicy
 import com.ekam.mvi.core.StatePersistence
-import com.ekam.mvi.core.ekamStore
+import com.ekam.mvi.core.TaskMode
+import com.ekam.mvi.core.TaskRetryPolicy
+import com.ekam.mvi.core.createStateStore
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -18,42 +16,42 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.time.Duration
 
-/** Executable documentation examples for retry, cancellation, child ownership, and persistence. */
+/** Executable documentation examples for retry, cancellation, composition, and persistence. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class DocumentationLifecycleCookbookTest {
-  private data class State(val count: Int = 0) : EkamState
+  private data class State(val count: Int = 0)
 
-  private sealed interface Intent : EkamIntent {
-    data object Refresh : Intent
-    data class Refreshed(val count: Int) : Intent
-    data class StartLatest(val id: String) : Intent
-    data object Increment : Intent
+  private sealed interface Action {
+    data object Refresh : Action
+    data class StartLatest(val id: String) : Action
+    data object Increment : Action
   }
 
   @Test
   fun retryPolicyRetriesRecoverableTaskWithinAttemptLimit() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     var attempts = 0
-    val store = ekamStore<State, Intent>(
+    val store = createStateStore<State, Action>(
       name = "docs-retry",
       initialState = State(),
       scope = this,
       runtime = EkamRuntime(dispatchers = TestEkamDispatchers(dispatcher)),
     ) {
-      on<Intent.Refresh> {
-        runAsync(
+      on<Action.Refresh> {
+        task(
           key = "refresh",
-          retryPolicy = RetryPolicy(initialDelayMs = 0L, shouldRetry = { true }),
+          retry = TaskRetryPolicy(maxAttempts = 3, initialDelay = Duration.ZERO, shouldRetry = { true }),
         ) {
           attempts += 1
           if (attempts == 1) error("temporary failure")
-          send(Intent.Refreshed(7))
+          update { copy(count = 7) }
         }
       }
-      on<Intent.Refreshed> { result -> reduce { copy(count = result.count) } }
     }
 
-    store.send(Intent.Refresh)
+    store.send(Action.Refresh)
     advanceUntilIdle()
 
     assertEquals(2, attempts)
@@ -66,14 +64,14 @@ class DocumentationLifecycleCookbookTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val firstStarted = CompletableDeferred<Unit>()
     var firstCancelled = false
-    val store = ekamStore<State, Intent>(
+    val store = createStateStore<State, Action>(
       name = "docs-latest",
       initialState = State(),
       scope = this,
       runtime = EkamRuntime(dispatchers = TestEkamDispatchers(dispatcher)),
     ) {
-      on<Intent.StartLatest> { request ->
-        runAsync(key = "latest", policy = ConcurrencyPolicy.Latest) {
+      on<Action.StartLatest> { request ->
+        task(key = "latest", mode = TaskMode.Latest) {
           if (request.id == "first") {
             try {
               firstStarted.complete(Unit)
@@ -82,17 +80,16 @@ class DocumentationLifecycleCookbookTest {
               firstCancelled = true
             }
           } else {
-            send(Intent.Refreshed(2))
+            update { copy(count = 2) }
           }
         }
       }
-      on<Intent.Refreshed> { result -> reduce { copy(count = result.count) } }
     }
 
-    store.send(Intent.StartLatest("first"))
+    store.send(Action.StartLatest("first"))
     runCurrent()
     firstStarted.await()
-    store.send(Intent.StartLatest("second"))
+    store.send(Action.StartLatest("second"))
     advanceUntilIdle()
 
     assertTrue(firstCancelled)
@@ -101,37 +98,34 @@ class DocumentationLifecycleCookbookTest {
   }
 
   @Test
-  fun ownedChildProjectsStateAndClosesWithParent() = runTest {
+  fun ownedChildStoreComposesViaObserveAndClosesWithParent() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val child = ekamStore<State, Intent>(
+    val child = createStateStore<State, Action>(
       name = "docs-owned-child",
       initialState = State(),
       scope = this,
       runtime = EkamRuntime(dispatchers = TestEkamDispatchers(dispatcher)),
     ) {
-      on<Intent.Increment> { reduce { copy(count = count + 1) } }
+      on<Action.Increment> { update { copy(count = count + 1) } }
     }
-    val parent = ekamStore<State, Intent>(
+    val parent = createStateStore<State, Action>(
       name = "docs-parent",
       initialState = State(),
       scope = this,
       runtime = EkamRuntime(dispatchers = TestEkamDispatchers(dispatcher)),
+      onClose = { child.close() },
     ) {
-      on<Intent.Refreshed> { result -> reduce { copy(count = result.count) } }
-      child(
-        child = child,
-        ownership = ChildStoreOwnership.OWNED,
-        mapStateToParentIntent = { Intent.Refreshed(it.count) },
-        mapEffectToParentIntent = { null },
-      )
+      observe(child.state, name = "child-state") { childState ->
+        update { copy(count = childState.count) }
+      }
     }
 
-    child.send(Intent.Increment)
+    child.send(Action.Increment)
     advanceUntilIdle()
     assertEquals(1, parent.state.value.count)
 
     parent.closeAndJoin()
-    assertFalse(child.dispatch(Intent.Increment))
+    assertFalse(child.dispatch(Action.Increment))
   }
 
   @Test
@@ -144,18 +138,18 @@ class DocumentationLifecycleCookbookTest {
         writes += state
       }
     }
-    val store = ekamStore<State, Intent>(
+    val store = createStateStore<State, Action>(
       name = "docs-persistence",
       initialState = State(),
       scope = this,
       runtime = EkamRuntime(dispatchers = TestEkamDispatchers(dispatcher)),
+      persistence = persistence,
     ) {
-      persist(persistence)
-      on<Intent.Increment> { reduce { copy(count = count + 1) } }
+      on<Action.Increment> { update { copy(count = count + 1) } }
     }
 
     assertEquals(10, store.state.value.count)
-    store.send(Intent.Increment)
+    store.send(Action.Increment)
     advanceUntilIdle()
 
     assertEquals(11, store.state.value.count)
