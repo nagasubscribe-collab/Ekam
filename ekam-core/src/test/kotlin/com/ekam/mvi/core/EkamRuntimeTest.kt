@@ -1,66 +1,72 @@
 package com.ekam.mvi.core
 
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 class EkamRuntimeTest {
-  private data class ResultIntent(val value: Int) : EkamIntent
-
   @Test
   fun `runtime captures immutable execution dependencies and store policy`() {
     val config = EkamStoreConfig(
-      failOnUnhandledIntent = true,
-      effectBufferCapacity = 12,
+      failOnUnhandledAction = true,
+      eventBufferCapacity = 12,
     )
     val runtime = EkamRuntime(defaultStoreConfig = config)
 
-    assertTrue(runtime.defaultStoreConfig.failOnUnhandledIntent)
-    assertEquals(12, runtime.defaultStoreConfig.effectBufferCapacity)
-    assertEquals(true, runtime.defaultStoreConfig.failOnUnhandledIntent)
+    assertTrue(runtime.defaultStoreConfig.failOnUnhandledAction)
+    assertEquals(12, runtime.defaultStoreConfig.eventBufferCapacity)
   }
 
   @Test
-  fun `store config rejects unbounded or invalid effect capacities`() {
+  fun `store config rejects unbounded or invalid buffer capacities`() {
     assertThrows(IllegalArgumentException::class.java) {
-      EkamStoreConfig(effectBufferCapacity = 0)
+      EkamStoreConfig(eventBufferCapacity = 0)
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      EkamStoreConfig(actionBufferCapacity = 0)
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      EkamStoreConfig(taskBufferCapacity = 0)
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      EkamStoreConfig(diagnosticBufferCapacity = 0)
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      EkamStoreConfig(observerBufferCapacity = 0)
     }
   }
 
   @Test
-  fun `task descriptor retains typed result routing without a public command type`() = runBlocking {
-    val task = TaskDescriptor<ResultIntent>(
-      id = "task-1",
-      typeName = "LoadProfile",
-      concurrencyKey = "profile",
-      concurrencyPolicy = ConcurrencyPolicy.Latest,
-      retryPolicy = null,
-      onFailure = null,
-    ) { emit ->
-      emit(ResultIntent(42))
-    }
-    val results = mutableListOf<ResultIntent>()
+  fun `task retry policy computes bounded jittered delays and None executes once`() {
+    assertEquals(1, TaskRetryPolicy.None.maxAttempts)
+    assertEquals(Duration.ZERO, TaskRetryPolicy.None.initialDelay)
 
-    task.execute { results += it }
-
-    assertEquals(listOf(ResultIntent(42)), results)
-    assertEquals("profile", task.concurrencyKey)
-    assertEquals(ConcurrencyPolicy.Latest, task.concurrencyPolicy)
+    val policy = TaskRetryPolicy(
+      maxAttempts = 3,
+      initialDelay = 100.milliseconds,
+      maxDelay = 1.seconds,
+      jitterFactor = 0.2,
+    )
+    assertEquals(80.milliseconds, policy.computeDelay(100.milliseconds, randomUnit = 0.0))
+    assertEquals(120.milliseconds, policy.computeDelay(100.milliseconds, randomUnit = 1.0))
+    assertEquals(1.seconds, policy.computeDelay(2.seconds, randomUnit = 1.0))
   }
 
   @Test
-  fun `store event root is extensible by application-defined event types`() {
-    data class ApplicationEvent(
+  fun `store event root is extensible by application-defined diagnostic types`() {
+    data class ApplicationDiagnostic(
       override val storeName: String,
       override val occurredAtEpochMs: Long,
       val featureCode: String,
     ) : StoreEvent
 
-    val event: StoreEvent = ApplicationEvent("profile", 10L, "PROFILE_REFRESHED")
+    val event: StoreEvent = ApplicationDiagnostic("profile", 10L, "PROFILE_REFRESHED")
 
-    assertTrue(event is ApplicationEvent)
-    assertEquals("PROFILE_REFRESHED", (event as ApplicationEvent).featureCode)
+    assertTrue(event is ApplicationDiagnostic)
+    assertEquals("PROFILE_REFRESHED", (event as ApplicationDiagnostic).featureCode)
   }
 }

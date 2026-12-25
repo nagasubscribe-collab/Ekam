@@ -10,17 +10,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * Deterministic high-contention coverage for the serialized intent actor.
- *
- * This deliberately uses a small queue so concurrent senders exercise backpressure instead of
- * relying on a large buffer to hide scheduling or acknowledgement defects.
+ * Deterministic high-contention coverage for the serialized action actor.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class EkamConcurrentDispatchSoakTest {
-  private data class State(val received: Map<Int, List<Int>> = emptyMap()) : EkamState
+  private data class State(val received: Map<Int, List<Int>> = emptyMap())
 
-  private sealed interface Intent : EkamIntent {
-    data class Increment(val producer: Int, val sequence: Int) : Intent
+  private sealed interface Action {
+    data class Increment(val producer: Int, val sequence: Int) : Action
   }
 
   private class TestDispatchers(private val dispatcher: CoroutineDispatcher) : EkamDispatchers {
@@ -30,19 +27,19 @@ class EkamConcurrentDispatchSoakTest {
   }
 
   @Test
-  fun concurrentSendersCommitEveryIntentInProducerOrderUnderBackpressure() = runTest {
+  fun concurrentSendersCommitEveryActionInProducerOrderUnderBackpressure() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     val producers = 8
-    val intentsPerProducer = 250
-    val store = ekamStore<State, Intent>(
-      name = "concurrent-dispatch-soak",
+    val actionsPerProducer = 250
+    val store = createStateStore<State, Action>(
       initialState = State(),
       scope = this,
+      name = "concurrent-dispatch-soak",
       runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-      config = EkamStoreConfig(intentBufferCapacity = 1),
+      config = EkamStoreConfig(actionBufferCapacity = 1),
     ) {
-      on<Intent.Increment> { increment ->
-        reduce {
+      on<Action.Increment> { increment ->
+        update {
           val previous = received[increment.producer].orEmpty()
           copy(received = received + (increment.producer to (previous + increment.sequence)))
         }
@@ -51,8 +48,8 @@ class EkamConcurrentDispatchSoakTest {
 
     (0 until producers).map { producer ->
       launch(dispatcher) {
-        repeat(intentsPerProducer) { sequence ->
-          store.send(Intent.Increment(producer, sequence))
+        repeat(actionsPerProducer) { sequence ->
+          store.send(Action.Increment(producer, sequence))
         }
       }
     }.joinAll()
@@ -60,7 +57,7 @@ class EkamConcurrentDispatchSoakTest {
     val committed = store.state.value.received
     assertEquals(producers, committed.size)
     repeat(producers) { producer ->
-      assertEquals((0 until intentsPerProducer).toList(), committed[producer])
+      assertEquals((0 until actionsPerProducer).toList(), committed[producer])
     }
 
     store.closeAndJoin()

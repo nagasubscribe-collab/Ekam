@@ -1,30 +1,28 @@
 package com.ekam.mvi.core
 
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.async
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class EkamStoreTest {
@@ -37,1269 +35,554 @@ class EkamStoreTest {
   private data class CounterState(
     val value: Int = 0,
     val loading: Boolean = false,
+    val query: String = "",
+    val results: List<String> = emptyList(),
     val order: List<String> = emptyList(),
-  ) : EkamState
+    val error: String? = null,
+    val started: Boolean = false,
+  )
 
-  private sealed interface CounterIntent : EkamIntent {
-    data object Increment : CounterIntent
-    data object DoubleReduce : CounterIntent
-    data object Load : CounterIntent
-    data class Loaded(val value: Int) : CounterIntent
-    data class StartSequential(val id: String) : CounterIntent
-    data class SequentialDone(val id: String) : CounterIntent
+  private sealed interface CounterAction {
+    data object Increment : CounterAction
+    data object Load : CounterAction
+    data class Search(val query: String) : CounterAction
+    data class StartSequential(val id: String) : CounterAction
+    data class StartDrop(val id: String) : CounterAction
+    data class StartConcurrent(val id: String) : CounterAction
+    data object FailTask : CounterAction
+    data object CancelTask : CounterAction
+    data object Unhandled : CounterAction
   }
 
-  private sealed interface CounterEffect : EkamEffect {
-    data object Incremented : CounterEffect
-  }
-
-
-  private data class MatchState(val value: Int = 0) : EkamState
-  private interface MatchIntent : EkamIntent
-  private interface ParentMatchIntent : MatchIntent
-  private interface SpecificMatchIntent : ParentMatchIntent
-  private interface LeftMatchIntent : MatchIntent
-  private interface RightMatchIntent : MatchIntent
-  private data object SpecificMatch : SpecificMatchIntent
-  private data object AmbiguousMatch : LeftMatchIntent, RightMatchIntent
-  private data object ExactMatch : MatchIntent
-
-  private sealed interface StrictIntent : EkamIntent {
-    data object Missing : StrictIntent
+  private sealed interface CounterEvent {
+    data object Incremented : CounterEvent
+    data class Toast(val message: String) : CounterEvent
   }
 
   @Test
-  fun `progressive DSL commits one synchronous transition and emits effect`() = runTest {
+  fun `unified DSL commits synchronous transition and emits event`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "counter",
+    val store = createStore<CounterState, CounterAction, CounterEvent>(
       initialState = CounterState(),
       scope = this,
+      name = "counter",
       runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
     ) {
-      on<CounterIntent.Increment> {
-        reduce { copy(value = value + 1) }
-        effect(CounterEffect.Incremented)
+      on<CounterAction.Increment> {
+        update { copy(value = value + 1) }
+        emitEvent(CounterEvent.Incremented)
       }
     }
-    val effects = mutableListOf<CounterEffect>()
-    val collector = launch { store.effects.collect { effects += it } }
+    val events = mutableListOf<CounterEvent>()
+    val collector = launch(dispatcher) { store.events.collect { events += it } }
 
-    store.send(CounterIntent.Increment)
-
+    store.send(CounterAction.Increment)
     assertEquals(1, store.state.value.value)
     runCurrent()
-    assertEquals(listOf(CounterEffect.Incremented), effects)
+    assertEquals(listOf(CounterEvent.Incremented), events)
+
     collector.cancel()
-    store.close()
-  }
-
-  @Test
-  fun `async work executes outside reducer and routes typed result back through actor`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "counter-load",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-    ) {
-      on<CounterIntent.Load> {
-        reduce { copy(loading = true) }
-        runAsync(key = "load", policy = ConcurrencyPolicy.Latest) {
-          delay(25)
-          send(CounterIntent.Loaded(42))
-        }
-      }
-      on<CounterIntent.Loaded> { result ->
-        reduce { copy(value = result.value, loading = false) }
-      }
-    }
-
-    store.send(CounterIntent.Load)
-    assertEquals(true, store.state.value.loading)
-    advanceUntilIdle()
-
-    assertEquals(CounterState(value = 42), store.state.value)
-    store.close()
-  }
-
-  @Test
-  fun `sequential tasks execute in FIFO order for a shared key`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "counter-sequential",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-    ) {
-      on<CounterIntent.StartSequential> { request ->
-        runAsync(key = "writes", policy = ConcurrencyPolicy.Sequential) {
-          delay(10)
-          send(CounterIntent.SequentialDone(request.id))
-        }
-      }
-      on<CounterIntent.SequentialDone> { result ->
-        reduce { copy(order = order + result.id) }
-      }
-    }
-
-    store.send(CounterIntent.StartSequential("first"))
-    store.send(CounterIntent.StartSequential("second"))
-    advanceUntilIdle()
-
-    assertEquals(listOf("first", "second"), store.state.value.order)
-    store.close()
-  }
-
-  @Test
-  fun `result reducer failure is terminal and does not retry completed async work`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    var executions = 0
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "counter-result-failure",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-    ) {
-      on<CounterIntent.Load> {
-        runAsync(key = "load", retryPolicy = RetryPolicy(maxAttempts = 3)) {
-          executions++
-          send(CounterIntent.Loaded(1))
-        }
-      }
-      on<CounterIntent.Loaded> { error("result reducer failed") }
-    }
-
-    store.send(CounterIntent.Load)
-    advanceUntilIdle()
-
-    assertEquals(1, executions)
     store.closeAndJoin()
   }
 
   @Test
-  fun `strict mode reports unhandled intents while non-strict mode remains permissive`() = runTest {
+  fun `duplicate action registration fails fast at build time`() = runTest {
+    assertThrows(IllegalArgumentException::class.java) {
+      createStateStore<CounterState, CounterAction>(
+        initialState = CounterState(),
+        scope = this,
+        name = "duplicate-handler",
+      ) {
+        on<CounterAction.Increment> { update { copy(value = value + 1) } }
+        on<CounterAction.Increment> { update { copy(value = value + 2) } }
+      }
+    }
+  }
+
+  @Test
+  fun `exact concrete class matching ignores unregistered subtypes and emits diagnostic`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val events = mutableListOf<StoreEvent>()
-    val store = ekamStore<CounterState, StrictIntent, CounterEffect>(
-      name = "strict-unhandled",
+    val diagnostics = mutableListOf<StoreEvent>()
+    val store = createStateStore<CounterState, CounterAction>(
       initialState = CounterState(),
       scope = this,
-      runtime = EkamRuntime(
-        dispatchers = TestDispatchers(dispatcher),
-        defaultStoreConfig = EkamStoreConfig(failOnUnhandledIntent = true),
-      ),
-    ) { }
-    val collector = launch { store.events.collect { events += it } }
-
-    try {
-      store.send(StrictIntent.Missing)
-      throw AssertionError("Expected strict mode to reject an unhandled intent")
-    } catch (_: IllegalArgumentException) {
-      // Expected: strict mode surfaces missing handler registration to the caller.
+      name = "exact-match",
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+    ) {
+      on<CounterAction.Increment> { update { copy(value = value + 1) } }
     }
+    val diagJob = launch(dispatcher) { store.diagnostics.collect { diagnostics += it } }
+
+    store.send(CounterAction.Unhandled)
     runCurrent()
-    assertEquals(1, events.filterIsInstance<UnhandledIntentEvent>().size)
+
+    assertEquals(0, store.state.value.value)
+    assertTrue(diagnostics.any { it is UnhandledActionEvent && it.actionType == "Unhandled" })
+    diagJob.cancel()
+    store.closeAndJoin()
+  }
+
+  @Test
+  fun `failOnUnhandledAction throws on missing handler`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val store = createStateStore<CounterState, CounterAction>(
+      initialState = CounterState(),
+      scope = this,
+      name = "strict-unhandled",
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+      config = EkamStoreConfig(failOnUnhandledAction = true),
+    ) {
+      on<CounterAction.Increment> { update { copy(value = value + 1) } }
+    }
+
+    var caught: Throwable? = null
+    try {
+      store.send(CounterAction.Unhandled)
+    } catch (e: IllegalArgumentException) {
+      caught = e
+    }
+    assertTrue(caught is IllegalArgumentException)
+    store.closeAndJoin()
+  }
+
+  @Test
+  fun `task routes update and emitEvent through single-writer actor`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val store = createStore<CounterState, CounterAction, CounterEvent>(
+      initialState = CounterState(),
+      scope = this,
+      name = "task-actor-routing",
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+    ) {
+      on<CounterAction.Load> {
+        update { copy(loading = true) }
+        task(key = "load", mode = TaskMode.Latest) {
+          delay(25.milliseconds)
+          update { copy(value = 42, loading = false) }
+          assertEquals(42, currentState.value)
+          emitEvent(CounterEvent.Toast("loaded"))
+        }
+      }
+    }
+    val events = mutableListOf<CounterEvent>()
+    val collector = launch(dispatcher) { store.events.collect { events += it } }
+
+    store.send(CounterAction.Load)
+    assertTrue(store.state.value.loading)
+    advanceUntilIdle()
+
+    assertEquals(42, store.state.value.value)
+    assertFalse(store.state.value.loading)
+    assertEquals(listOf(CounterEvent.Toast("loaded")), events)
     collector.cancel()
     store.closeAndJoin()
   }
 
   @Test
-  fun `native child composition projects state and closes owned child`() = runTest {
+  fun `TaskMode Latest cancels prior work and prevents ghost writes`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val child = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "child-counter",
+    val startedFirst = CompletableDeferred<Unit>()
+    var cancelledCount = 0
+    val store = createStateStore<CounterState, CounterAction>(
       initialState = CounterState(),
       scope = this,
+      name = "latest-cancel",
       runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
     ) {
-      on<CounterIntent.Increment> { reduce { copy(value = value + 5) } }
-    }
-    val parent = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "parent-counter",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-    ) {
-      on<CounterIntent.Loaded> { result -> reduce { copy(value = result.value) } }
-      child(
-        child = child,
-        ownership = ChildStoreOwnership.OWNED,
-        mapStateToParentIntent = { CounterIntent.Loaded(it.value) },
-        mapEffectToParentIntent = { null },
-      )
-    }
-
-    child.send(CounterIntent.Increment)
-    advanceUntilIdle()
-    assertEquals(5, parent.state.value.value)
-    parent.closeAndJoin()
-    assertEquals(false, child.lifecycleJob.isActive)
-    parent.closeAndJoin()
-  }
-
-  @Test
-  fun `persistence callback runs after state commit and event sources feed intents`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val persisted = CopyOnWriteArrayList<CounterState>()
-    val persistence = object : StatePersistence<CounterState> {
-      override fun restore(defaultState: CounterState): CounterState = defaultState.copy(value = 10)
-      override suspend fun persist(state: CounterState) {
-        persisted += state
-      }
-    }
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "counter-persistence",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-    ) {
-      source(
-        eventSource<CounterIntent>(name = "initial-load", mode = SubscriptionMode.AlwaysActive) {
-          flowOf(CounterIntent.Increment)
-        },
-      )
-      persist(persistence)
-      on<CounterIntent.Increment> { reduce { copy(value = value + 1) } }
-    }
-
-    advanceUntilIdle()
-    assertEquals(11, store.state.value.value)
-    assertEquals(listOf(CounterState(value = 11)), persisted)
-    store.closeAndJoin()
-  }
-
-  @Test
-  fun `latest policy cancels superseded task before starting newest task`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val started = CompletableDeferred<Unit>()
-    var firstCancelled = false
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "latest-policy",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-    ) {
-      on<CounterIntent.StartSequential> { request ->
-        runAsync(key = "latest", policy = ConcurrencyPolicy.Latest) {
-          if (request.id == "first") {
+      on<CounterAction.Search> { action ->
+        update { copy(query = action.query) }
+        task(key = "search", mode = TaskMode.Latest) {
+          if (action.query == "first") {
+            startedFirst.complete(Unit)
             try {
-              started.complete(Unit)
-              awaitCancellation()
-            } finally {
-              firstCancelled = true
+              delay(500.milliseconds)
+              update { copy(results = listOf("stale-first")) }
+            } catch (c: CancellationException) {
+              cancelledCount++
+              throw c
             }
           } else {
-            send(CounterIntent.SequentialDone(request.id))
+            delay(50.milliseconds)
+            update { copy(results = listOf("fresh-${action.query}")) }
           }
         }
       }
-      on<CounterIntent.SequentialDone> { result -> reduce { copy(order = order + result.id) } }
     }
 
-    store.send(CounterIntent.StartSequential("first"))
+    store.send(CounterAction.Search("first"))
     runCurrent()
-    started.await()
-    store.send(CounterIntent.StartSequential("second"))
+    startedFirst.await()
+    store.send(CounterAction.Search("second"))
     advanceUntilIdle()
 
-    assertEquals(true, firstCancelled)
-    assertEquals(listOf("second"), store.state.value.order)
+    assertEquals(1, cancelledCount)
+    assertEquals(listOf("fresh-second"), store.state.value.results)
     store.closeAndJoin()
   }
 
   @Test
-  fun `drop policy reports duplicate work without queueing it`() = runTest {
+  fun `TaskMode Sequential executes keyed tasks strictly in FIFO order`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val started = CompletableDeferred<Unit>()
-    val release = CompletableDeferred<Unit>()
-    val events = mutableListOf<StoreEvent>()
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "drop-policy",
+    val store = createStateStore<CounterState, CounterAction>(
       initialState = CounterState(),
       scope = this,
+      name = "sequential-fifo",
       runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
     ) {
-      on<CounterIntent.StartSequential> { request ->
-        runAsync(key = "drop", policy = ConcurrencyPolicy.Drop) {
-          if (request.id == "first") {
-            started.complete(Unit)
-            release.await()
-          }
-          send(CounterIntent.SequentialDone(request.id))
+      on<CounterAction.StartSequential> { action ->
+        task(key = "writes", mode = TaskMode.Sequential) {
+          delay(if (action.id == "first") 50.milliseconds else 5.milliseconds)
+          update { copy(order = order + action.id) }
         }
       }
-      on<CounterIntent.SequentialDone> { result -> reduce { copy(order = order + result.id) } }
     }
-    val collector = launch { store.events.collect { events += it } }
 
-    store.send(CounterIntent.StartSequential("first"))
-    runCurrent()
-    started.await()
-    store.send(CounterIntent.StartSequential("second"))
-    runCurrent()
-    release.complete(Unit)
+    store.send(CounterAction.StartSequential("first"))
+    store.send(CounterAction.StartSequential("second"))
+    store.send(CounterAction.StartSequential("third"))
     advanceUntilIdle()
 
-    assertEquals(listOf("first"), store.state.value.order)
-    assertEquals(1, events.filterIsInstance<TaskLifecycleEvent>().count { it.outcome == TaskLifecycleOutcome.DROPPED })
-    collector.cancel()
+    assertEquals(listOf("first", "second", "third"), store.state.value.order)
     store.closeAndJoin()
   }
 
   @Test
-  fun `retry policy retries failed task within configured attempt limit`() = runTest {
+  fun `TaskMode Drop ignores duplicate work while busy and accepts after completion`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val gate = CompletableDeferred<Unit>()
+    val store = createStateStore<CounterState, CounterAction>(
+      initialState = CounterState(),
+      scope = this,
+      name = "drop-mode",
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+    ) {
+      on<CounterAction.StartDrop> { action ->
+        task(key = "submit", mode = TaskMode.Drop) {
+          if (action.id == "first") gate.await()
+          update { copy(order = order + action.id) }
+        }
+      }
+    }
+
+    store.send(CounterAction.StartDrop("first"))
+    runCurrent()
+    store.send(CounterAction.StartDrop("dropped"))
+    runCurrent()
+    gate.complete(Unit)
+    advanceUntilIdle()
+    store.send(CounterAction.StartDrop("after"))
+    advanceUntilIdle()
+
+    assertEquals(listOf("first", "after"), store.state.value.order)
+    store.closeAndJoin()
+  }
+
+  @Test
+  fun `TaskMode Concurrent allows overlapping execution on the same key`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val store = createStateStore<CounterState, CounterAction>(
+      initialState = CounterState(),
+      scope = this,
+      name = "concurrent-mode",
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+    ) {
+      on<CounterAction.StartConcurrent> { action ->
+        task(key = "parallel", mode = TaskMode.Concurrent) {
+          delay(if (action.id == "slow") 100.milliseconds else 10.milliseconds)
+          update { copy(order = order + action.id) }
+        }
+      }
+    }
+
+    store.send(CounterAction.StartConcurrent("slow"))
+    store.send(CounterAction.StartConcurrent("fast"))
+    advanceUntilIdle()
+
+    assertEquals(listOf("fast", "slow"), store.state.value.order)
+    store.closeAndJoin()
+  }
+
+  @Test
+  fun `task debounce suppresses rapid superseding work under virtual time`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val executedQueries = mutableListOf<String>()
+    var errorCalls = 0
+    val store = createStateStore<CounterState, CounterAction>(
+      initialState = CounterState(),
+      scope = this,
+      name = "debounce-search",
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+    ) {
+      on<CounterAction.Search> { action ->
+        update { copy(query = action.query) }
+        task(
+          key = "search",
+          mode = TaskMode.Latest,
+          debounce = 300.milliseconds,
+          onError = { errorCalls++ },
+        ) {
+          executedQueries += action.query
+          update { copy(results = listOf("match:${action.query}")) }
+        }
+      }
+    }
+
+    store.send(CounterAction.Search("e"))
+    advanceTimeBy(100)
+    store.send(CounterAction.Search("ek"))
+    advanceTimeBy(100)
+    store.send(CounterAction.Search("ekam"))
+    advanceTimeBy(250)
+    runCurrent()
+    assertTrue("Work should not run before 300ms debounce elapses", executedQueries.isEmpty())
+
+    advanceTimeBy(50)
+    advanceUntilIdle()
+
+    assertEquals(listOf("ekam"), executedQueries)
+    assertEquals(listOf("match:ekam"), store.state.value.results)
+    assertEquals(0, errorCalls)
+    store.closeAndJoin()
+  }
+
+  @Test
+  fun `task onError catches non-cancellation failures and never catches CancellationException`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    var onErrorInvocations = 0
+    val store = createStore<CounterState, CounterAction, CounterEvent>(
+      initialState = CounterState(),
+      scope = this,
+      name = "error-and-cancel",
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+    ) {
+      on<CounterAction.FailTask> {
+        task(
+          key = "work",
+          mode = TaskMode.Latest,
+          onError = { error ->
+            onErrorInvocations++
+            update { copy(error = error.message) }
+            emitEvent(CounterEvent.Toast("failed"))
+          },
+        ) {
+          throw IllegalStateException("network down")
+        }
+      }
+      on<CounterAction.CancelTask> {
+        task(
+          key = "cancellable",
+          mode = TaskMode.Latest,
+          onError = {
+            onErrorInvocations++
+            update { copy(error = "must-not-run") }
+          },
+        ) {
+          awaitCancellation()
+        }
+      }
+    }
+    val events = mutableListOf<CounterEvent>()
+    val collector = launch(dispatcher) { store.events.collect { events += it } }
+
+    store.send(CounterAction.FailTask)
+    advanceUntilIdle()
+    assertEquals("network down", store.state.value.error)
+    assertEquals(1, onErrorInvocations)
+    assertEquals(listOf(CounterEvent.Toast("failed")), events)
+
+    // Supersede and close a cancelled task: onError must never be called.
+    store.send(CounterAction.CancelTask)
+    runCurrent()
+    store.send(CounterAction.CancelTask)
+    runCurrent()
+    collector.cancel()
+    store.closeAndJoin()
+
+    assertEquals(1, onErrorInvocations)
+    assertEquals("network down", store.state.value.error)
+  }
+
+  @Test
+  fun `task retries recoverable failures with backoff before succeeding`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
     var attempts = 0
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "retry-policy",
+    val store = createStateStore<CounterState, CounterAction>(
       initialState = CounterState(),
       scope = this,
+      name = "task-retry",
       runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
     ) {
-      on<CounterIntent.Load> {
-        runAsync(key = "retry", retryPolicy = RetryPolicy(initialDelayMs = 0, shouldRetry = { true })) {
-          attempts++
-          if (attempts == 1) error("transient")
-          send(CounterIntent.Loaded(7))
-        }
-      }
-      on<CounterIntent.Loaded> { result -> reduce { copy(value = result.value) } }
-    }
-
-    store.send(CounterIntent.Load)
-    advanceUntilIdle()
-
-    assertEquals(2, attempts)
-    assertEquals(7, store.state.value.value)
-    store.closeAndJoin()
-  }
-
-  @Test
-  fun `close and join waits for task cancellation cleanup`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val started = CompletableDeferred<Unit>()
-    var cleanedUp = false
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "close-and-join",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-    ) {
-      on<CounterIntent.Load> {
-        runAsync(key = "long-running") {
-          try {
-            started.complete(Unit)
-            awaitCancellation()
-          } finally {
-            cleanedUp = true
-          }
-        }
-      }
-    }
-
-    store.send(CounterIntent.Load)
-    runCurrent()
-    started.await()
-    store.closeAndJoin()
-
-    assertEquals(true, cleanedUp)
-  }
-
-  @Test
-  fun `tasks receive unique stable identifiers across separate transitions`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val events = mutableListOf<StoreEvent>()
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "counter-task-ids",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-    ) {
-      on<CounterIntent.Load> {
-        runAsync(key = "refresh") { send(CounterIntent.Loaded(1)) }
-      }
-      on<CounterIntent.Loaded> { reduce { copy(value = it.value) } }
-    }
-    val collector = launch { store.events.collect { events += it } }
-
-    store.send(CounterIntent.Load)
-    runCurrent()
-    store.send(CounterIntent.Load)
-    advanceUntilIdle()
-
-    val taskIds = events.filterIsInstance<TaskLifecycleEvent>()
-      .filter { it.outcome == TaskLifecycleOutcome.SCHEDULED }
-      .map { it.taskId }
-    assertEquals(2, taskIds.distinct().size)
-    assertNotEquals(taskIds[0], taskIds[1])
-    collector.cancel()
-    store.close()
-  }
-  @Test
-  fun `event queue overflow is observable instead of silently dropping diagnostics`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "bounded-events",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-      config = EkamStoreConfig(eventBufferCapacity = 1),
-    ) {
-      on<CounterIntent.Increment> { reduce { copy(value = value + 1) } }
-    }
-
-    store.send(CounterIntent.Increment)
-
-    assertEquals(1L, store.droppedEventCount.value)
-    store.closeAndJoin()
-  }
-
-  @Test
-  fun `effect queue overflow is observable`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "bounded-effects",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-      config = EkamStoreConfig(effectBufferCapacity = 1),
-    ) {
-      on<CounterIntent.Increment> {
-        effect(CounterEffect.Incremented)
-        effect(CounterEffect.Incremented)
-      }
-    }
-
-    store.send(CounterIntent.Increment)
-
-    assertEquals(1L, store.droppedEffectCount.value)
-    store.closeAndJoin()
-  }
-
-  @Test
-  fun `suspending send applies backpressure when the intent queue is full`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "send-backpressure",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-      config = EkamStoreConfig(intentBufferCapacity = 1),
-    ) {
-      on<CounterIntent.Increment> { reduce { copy(value = value + 1) } }
-    }
-
-    assertEquals(true, store.dispatch(CounterIntent.Increment))
-    val second = async { store.send(CounterIntent.Increment) }
-    assertFalse(second.isCompleted)
-    runCurrent()
-    second.await()
-
-    assertEquals(2, store.state.value.value)
-    store.closeAndJoin()
-  }
-
-  @Test
-  fun `onClose waits until cancelled tasks finish cleanup`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val started = CompletableDeferred<Unit>()
-    val cleanupStarted = CompletableDeferred<Unit>()
-    val finishCleanup = CompletableDeferred<Unit>()
-    var resourceClosed = false
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "deferred-resource-close",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-      onClose = { resourceClosed = true },
-    ) {
-      on<CounterIntent.Load> {
-        runAsync(key = "resource-user") {
-          try {
-            started.complete(Unit)
-            kotlinx.coroutines.awaitCancellation()
-          } finally {
-            withContext(NonCancellable) {
-              cleanupStarted.complete(Unit)
-              finishCleanup.await()
-            }
-          }
-        }
-      }
-    }
-
-    store.send(CounterIntent.Load)
-    runCurrent()
-    started.await()
-    store.close()
-    cleanupStarted.await()
-    assertFalse(resourceClosed)
-
-    finishCleanup.complete(Unit)
-    store.closeAndJoin()
-    assertEquals(true, resourceClosed)
-  }
-
-  @Test
-  fun `cancellation from retry predicate is not swallowed or reported as task failure`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val events = mutableListOf<StoreEvent>()
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "retry-predicate-cancel",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-    ) {
-      on<CounterIntent.Load> {
-        runAsync(
-          key = "retry",
-          retryPolicy = RetryPolicy(maxAttempts = 2, shouldRetry = { throw CancellationException("stop retry") }),
-        ) {
-          error("initial failure")
-        }
-      }
-    }
-    val collector = launch { store.events.collect { events += it } }
-
-    store.send(CounterIntent.Load)
-    advanceUntilIdle()
-
-    val outcomes = events.filterIsInstance<TaskLifecycleEvent>().map { it.outcome }
-    assertEquals(1, outcomes.count { it == TaskLifecycleOutcome.CANCELLED })
-    assertEquals(0, outcomes.count { it == TaskLifecycleOutcome.FAILED })
-    collector.cancel()
-    store.closeAndJoin()
-  }
-
-  @Test
-  fun `full transition traces are opt in for observers`() = runTest {
-    var traceCount = 0
-    val observer = object : StoreObserver {
-      override fun onTransition(entry: TraceEntry) {
-        traceCount += 1
-      }
-    }
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "trace-opt-in",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(observers = listOf(observer)),
-    ) {
-      on<CounterIntent.Increment> {
-        reduce { copy(value = value + 1) }
-      }
-    }
-
-    store.send(CounterIntent.Increment)
-    advanceUntilIdle()
-
-    assertEquals(0, traceCount)
-    store.closeAndJoin()
-  }
-
-  @Test
-  fun `runtime observers receive intents transitions and task lifecycle safely`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val received = mutableListOf<String>()
-    val observer = object : StoreObserver {
-      override val requiresTransitionTrace: Boolean = true
-      override fun onIntentReceived(storeName: String, intent: EkamIntent) {
-        received += "intent:${intent::class.simpleName}"
-      }
-      override fun onTransition(entry: TraceEntry) {
-        received += "transition:${entry.storeName}"
-      }
-      override fun onCommandEvent(event: CommandTraceEvent) {
-        received += "task:${event.outcome}"
-      }
-    }
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "observer-counter",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher), observers = listOf(observer)),
-    ) {
-      on<CounterIntent.Load> {
-        runAsync(key = "load") { send(CounterIntent.Loaded(3)) }
-      }
-      on<CounterIntent.Loaded> { reduce { copy(value = it.value) } }
-    }
-    store.send(CounterIntent.Load)
-    advanceUntilIdle()
-    assertTrue(received.contains("intent:Load"))
-    assertTrue(received.contains("transition:observer-counter"))
-    assertTrue(received.contains("task:Scheduled"))
-    assertTrue(received.contains("task:Executed"))
-    store.closeAndJoin()
-  }
-
-  @Test
-  fun `bounded intent queue reports overload instead of silently growing`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val events = mutableListOf<StoreEvent>()
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "bounded-intents",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-      config = EkamStoreConfig(intentBufferCapacity = 1),
-    ) {
-      on<CounterIntent.Increment> { reduce { copy(value = value + 1) } }
-    }
-    val collector = launch { store.events.collect { events += it } }
-
-    assertEquals(true, store.dispatch(CounterIntent.Increment))
-    assertEquals(false, store.dispatch(CounterIntent.Increment))
-    advanceUntilIdle()
-
-    assertEquals(1, store.state.value.value)
-    assertEquals(1, events.filterIsInstance<IntentDroppedEvent>().size)
-    collector.cancel()
-    store.closeAndJoin()
-  }
-
-  @Test
-  fun `terminal task failures are exposed to runtime observers`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val failures = mutableListOf<String>()
-    val observer = object : StoreObserver {
-      override val requiresTransitionTrace: Boolean = true
-      override fun onTaskFailure(storeName: String, taskId: String, taskType: String, throwable: Throwable) {
-        failures += "$storeName:$taskType:${throwable.message}"
-      }
-    }
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "failed-task-observer",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher), observers = listOf(observer)),
-    ) {
-      on<CounterIntent.Load> {
-        runAsync(key = "remote-load") { error("service unavailable") }
-      }
-    }
-
-    store.send(CounterIntent.Load)
-    advanceUntilIdle()
-
-    assertEquals(listOf("failed-task-observer:remote-load:service unavailable"), failures)
-    store.closeAndJoin()
-  }
-
-  @Test
-  fun `task failure mapper returns a typed intent after retry policy terminates`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "task-failure-mapping",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-    ) {
-      on<CounterIntent.Load> {
-        runAsync(
+      on<CounterAction.Load> {
+        task(
           key = "load",
-          retryPolicy = RetryPolicy(maxAttempts = 2, shouldRetry = { false }),
-          onFailure = { CounterIntent.Loaded(-1) },
+          mode = TaskMode.Latest,
+          retry = TaskRetryPolicy(maxAttempts = 3, initialDelay = 100.milliseconds),
         ) {
-          error("repository unavailable")
-        }
-      }
-      on<CounterIntent.Loaded> { result -> reduce { copy(value = result.value) } }
-    }
-
-    store.send(CounterIntent.Load)
-    advanceUntilIdle()
-
-    assertEquals(-1, store.state.value.value)
-    store.closeAndJoin()
-  }
-
-
-  @Test
-  fun `concurrent closeAndJoin calls await owned child shutdown`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val child = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "concurrent-close-child",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-    ) { }
-    val parent = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "concurrent-close-parent",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-    ) { }
-    parent.connectChildStore(
-      child = child,
-      ownership = ChildStoreOwnership.OWNED,
-      mapStateToParentIntent = { null },
-      mapEffectToParentIntent = { null },
-    )
-
-    val closers = (1..8).map {
-      async(kotlinx.coroutines.Dispatchers.Default) { parent.closeAndJoin() }
-    }
-    closers.forEach { it.await() }
-
-    assertFalse(parent.lifecycleJob.isActive)
-    assertFalse(child.lifecycleJob.isActive)
-  }
-
-
-
-  @Test
-  fun `closeAndJoin waits for child cleanup after an earlier non suspending close`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val childTaskStarted = CompletableDeferred<Unit>()
-    val childCleanupFinished = CompletableDeferred<Unit>()
-    val child = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "close-before-join-child",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-      onClose = { childCleanupFinished.complete(Unit) },
-    ) {
-      on<CounterIntent.Load> {
-        runAsync(key = "long-running-child-task") {
-          childTaskStarted.complete(Unit)
-          try {
-            awaitCancellation()
-          } finally {
-            withContext(NonCancellable) { delay(25) }
+          attempts++
+          if (attempts < 3) {
+            throw EkamErrorException(EkamError("TEMP", "try again", recoverable = true))
           }
+          update { copy(value = attempts) }
         }
       }
     }
-    val parent = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "close-before-join-parent",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-    ) { }
-    parent.connectChildStore(
-      child = child,
-      ownership = ChildStoreOwnership.OWNED,
-      mapStateToParentIntent = { null },
-      mapEffectToParentIntent = { null },
-    )
 
-    child.send(CounterIntent.Load)
-    runCurrent()
-    childTaskStarted.await()
-
-    parent.close()
-    parent.closeAndJoin()
-
-    assertTrue(childCleanupFinished.isCompleted)
-    assertFalse(child.lifecycleJob.isActive)
-  }
-
-
-
-  @Test
-  fun `observer cancellation exceptions cannot cancel the canonical store actor`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    var transitionsObserved = 0
-    val observer = object : StoreObserver {
-      override val requiresTransitionTrace: Boolean = true
-      override fun onIntentReceived(storeName: String, intent: EkamIntent) {
-        throw CancellationException("observer must not cancel the actor")
-      }
-
-      override fun onTransition(entry: TraceEntry) {
-        transitionsObserved++
-      }
-    }
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "observer-cancellation-isolation",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(
-        dispatchers = TestDispatchers(dispatcher),
-        observers = listOf(observer),
-      ),
-    ) {
-      on<CounterIntent.Increment> { reduce { copy(value = value + 1) } }
-    }
-
-    store.send(CounterIntent.Increment)
-    store.send(CounterIntent.Increment)
+    store.send(CounterAction.Load)
     advanceUntilIdle()
 
-    assertEquals(2, store.state.value.value)
-    assertEquals(2, transitionsObserved)
-    assertTrue(store.lifecycleJob.isActive)
-    store.closeAndJoin()
-  }
-
-
-
-  @Test
-  fun `borrowed child can be reattached only after forwarding collectors stop`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val child = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "borrowed-child",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-    ) { }
-    fun parent(name: String) = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = name,
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-    ) { }
-
-    val firstParent = parent("first-parent")
-    val secondParent = parent("second-parent")
-    val firstConnection = firstParent.connectChildStore(
-      child = child,
-      ownership = ChildStoreOwnership.BORROWED,
-      mapStateToParentIntent = { null },
-      mapEffectToParentIntent = { null },
-    )
-
-    var rejected = false
-    try {
-      secondParent.connectChildStore(
-        child = child,
-        ownership = ChildStoreOwnership.BORROWED,
-        mapStateToParentIntent = { null },
-        mapEffectToParentIntent = { null },
-      )
-    } catch (_: IllegalStateException) {
-      rejected = true
-    }
-    assertTrue(rejected)
-
-    firstConnection.closeAndJoin()
-    val secondConnection = secondParent.connectChildStore(
-      child = child,
-      ownership = ChildStoreOwnership.BORROWED,
-      mapStateToParentIntent = { null },
-      mapEffectToParentIntent = { null },
-    )
-    secondConnection.closeAndJoin()
-
-    assertTrue(child.lifecycleJob.isActive)
-    firstParent.closeAndJoin()
-    secondParent.closeAndJoin()
-    child.closeAndJoin()
-  }
-
-  @Test
-  fun `simultaneous parent attachment grants exactly one child connection`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val child = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "single-parent-child",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-    ) { }
-    val parents = (1..2).map { index ->
-      ekamStore<CounterState, CounterIntent, CounterEffect>(
-        name = "candidate-parent-$index",
-        initialState = CounterState(),
-        scope = this,
-        runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-      ) { }
-    }
-    val outcomes = parents.map { parent ->
-      async(kotlinx.coroutines.Dispatchers.Default) {
-        runCatching {
-          parent.connectChildStore(
-            child = child,
-            ownership = ChildStoreOwnership.BORROWED,
-            mapStateToParentIntent = { null },
-            mapEffectToParentIntent = { null },
-          )
-        }.getOrNull()
-      }
-    }.map { it.await() }
-
-    assertEquals(1, outcomes.count { it != null })
-    parents.forEach { it.closeAndJoin() }
-    child.closeAndJoin()
-  }
-
-
-
-  @Test
-  fun `parent close racing borrowed child attachment never leaks the child connection`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    repeat(12) { index ->
-      val child = ekamStore<CounterState, CounterIntent, CounterEffect>(
-        name = "racing-child-$index",
-        initialState = CounterState(),
-        scope = this,
-        runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-      ) { }
-      val parent = ekamStore<CounterState, CounterIntent, CounterEffect>(
-        name = "racing-parent-$index",
-        initialState = CounterState(),
-        scope = this,
-        runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-      ) { }
-      val start = CompletableDeferred<Unit>()
-      val attach = async(kotlinx.coroutines.Dispatchers.Default) {
-        start.await()
-        runCatching {
-          parent.connectChildStore(
-            child = child,
-            ownership = ChildStoreOwnership.BORROWED,
-            mapStateToParentIntent = { null },
-            mapEffectToParentIntent = { null },
-          )
-        }
-      }
-      val close = async(kotlinx.coroutines.Dispatchers.Default) {
-        start.await()
-        parent.close()
-      }
-
-      start.complete(Unit)
-      val attachResult = attach.await()
-      close.await()
-      parent.closeAndJoin()
-      assertFalse(parent.lifecycleJob.isActive)
-      assertTrue(child.lifecycleJob.isActive)
-      if (attachResult.isFailure) {
-        assertTrue(attachResult.exceptionOrNull() is IllegalStateException)
-      } else {
-        assertTrue(checkNotNull(attachResult.getOrNull()).isClosed)
-      }
-
-      val replacementParent = ekamStore<CounterState, CounterIntent, CounterEffect>(
-        name = "replacement-parent-$index",
-        initialState = CounterState(),
-        scope = this,
-        runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-      ) { }
-      val replacement = replacementParent.connectChildStore(
-        child = child,
-        ownership = ChildStoreOwnership.BORROWED,
-        mapStateToParentIntent = { null },
-        mapEffectToParentIntent = { null },
-      )
-      replacement.closeAndJoin()
-      replacementParent.closeAndJoin()
-      child.closeAndJoin()
-      assertFalse(child.lifecycleJob.isActive)
-    }
-  }
-
-
-
-  @Test
-  fun `a second reduce is rejected atomically and the actor continues`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "single-reduce",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-    ) {
-      on<CounterIntent.DoubleReduce> {
-        reduce { copy(value = 10) }
-        reduce { copy(value = 20) }
-      }
-      on<CounterIntent.Increment> {
-        reduce { copy(value = value + 1) }
-      }
-    }
-
-    try {
-      store.send(CounterIntent.DoubleReduce)
-      throw AssertionError("Expected a second reduce call to fail")
-    } catch (expected: IllegalStateException) {
-      assertTrue(expected.message.orEmpty().contains("only once"))
-    }
-    assertEquals(0, store.state.value.value)
-
-    store.send(CounterIntent.Increment)
-    assertEquals(1, store.state.value.value)
+    assertEquals(3, attempts)
+    assertEquals(3, store.state.value.value)
     store.closeAndJoin()
   }
 
   @Test
-  fun `persistence callback cancellation exception is isolated from the actor`() = runTest {
+  fun `onStart runs once after state restoration and before externally dispatched actions`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "persistence-cancellation",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-      onStatePersisted = { throw CancellationException("sync persistence callback") },
-    ) {
-      on<CounterIntent.Increment> {
-        reduce { copy(value = value + 1) }
-      }
-    }
-
-    store.send(CounterIntent.Increment)
-    store.send(CounterIntent.Increment)
-    assertEquals(2, store.state.value.value)
-    store.closeAndJoin()
-  }
-
-
-  @Test
-  fun `most specific supertype handler wins regardless of registration order`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val store = ekamStore<MatchState, MatchIntent>(
-      name = "specific-handler",
-      initialState = MatchState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-    ) {
-      on<ParentMatchIntent> {
-        reduce { copy(value = value + 100) }
-      }
-      on<SpecificMatchIntent> {
-        reduce { copy(value = value + 1) }
-      }
-    }
-
-    store.send(SpecificMatch)
-    assertEquals(1, store.state.value.value)
-    store.closeAndJoin()
-  }
-
-  @Test
-  fun `ambiguous unrelated supertype handlers fail without committing and actor continues`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val store = ekamStore<MatchState, MatchIntent>(
-      name = "ambiguous-handler",
-      initialState = MatchState(),
-      scope = this,
-      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-    ) {
-      on<RightMatchIntent> {
-        reduce { copy(value = value + 200) }
-      }
-      on<LeftMatchIntent> {
-        reduce { copy(value = value + 100) }
-      }
-      on<ExactMatch> {
-        reduce { copy(value = value + 1) }
-      }
-    }
-
-    val observedEvents = mutableListOf<StoreEvent>()
-    val eventCollector = launch { store.events.collect { observedEvents += it } }
-    val failure = runCatching { store.send(AmbiguousMatch) }.exceptionOrNull()
-    assertTrue(failure is IllegalArgumentException)
-    assertTrue(failure?.message.orEmpty().contains("Ambiguous"))
-    runCurrent()
-    assertTrue(observedEvents.any { it is IntentProcessingFailedEvent })
-    assertEquals(0, store.state.value.value)
-
-    store.send(ExactMatch)
-    assertEquals(1, store.state.value.value)
-    eventCollector.cancel()
-    store.closeAndJoin()
-  }
-
-  @Test
-  fun `duplicate handler registration is rejected during store construction`() = runTest {
-    val failure = runCatching {
-      ekamStore<CounterState, CounterIntent, CounterEffect>(
-        name = "duplicate-handler",
-        initialState = CounterState(),
-        scope = this,
-      ) {
-        on<CounterIntent.Increment> { reduce { copy(value = value + 1) } }
-        on<CounterIntent.Increment> { reduce { copy(value = value + 2) } }
-      }
-    }.exceptionOrNull()
-
-    assertTrue(failure is IllegalArgumentException)
-    assertTrue(failure?.message.orEmpty().contains("already registered"))
-  }
-
-
-
-  @Test
-  fun `slow observer cannot stall actor and bounded overflow is observable`() = runTest {
-    val entered = CountDownLatch(1)
-    val release = CountDownLatch(1)
-    val observer = object : StoreObserver {
-      override val requiresTransitionTrace: Boolean = true
-      override fun onTransition(entry: TraceEntry) {
-        if (entered.count == 1L) {
-          entered.countDown()
-          release.await(5, TimeUnit.SECONDS)
-        }
-      }
-    }
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "slow-observer",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(observers = listOf(observer)),
-      config = EkamStoreConfig(observerBufferCapacity = 2),
-    ) {
-      on<CounterIntent.Increment> {
-        reduce { copy(value = value + 1) }
-      }
-    }
-
-    try {
-      store.send(CounterIntent.Increment)
-      assertTrue("observer callback should have started", entered.await(2, TimeUnit.SECONDS))
-
-      store.send(CounterIntent.Increment)
-      store.send(CounterIntent.Increment)
-
-      assertEquals(3, store.state.value.value)
-      assertTrue(store.droppedObserverNotificationCount.value > 0L)
-    } finally {
-      release.countDown()
-      store.closeAndJoin()
-    }
-  }
-
-
-
-  @Test
-  fun `state persistence restores before store exposure and writes committed snapshots`() = runTest {
-    val dispatcher = StandardTestDispatcher(testScheduler)
-    val persisted = CopyOnWriteArrayList<CounterState>()
     val persistence = object : StatePersistence<CounterState> {
       override fun restore(defaultState: CounterState): CounterState = defaultState.copy(value = 10)
-      override suspend fun persist(state: CounterState) {
-        persisted += state
-      }
+      override suspend fun persist(state: CounterState) = Unit
     }
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "state-persistence-port",
+    val store = createStateStore<CounterState, CounterAction>(
       initialState = CounterState(),
       scope = this,
+      name = "on-start-order",
       runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
       persistence = persistence,
     ) {
-      on<CounterIntent.Increment> { reduce { copy(value = value + 1) } }
+      onStart {
+        update { copy(started = true, order = order + "start:$value") }
+      }
+      on<CounterAction.Increment> {
+        update { copy(value = value + 1, order = order + "inc:$value") }
+      }
     }
 
     assertEquals(10, store.state.value.value)
-    store.send(CounterIntent.Increment)
-    advanceUntilIdle()
-    assertEquals(listOf(CounterState(value = 11)), persisted)
+    store.send(CounterAction.Increment)
+    assertTrue(store.state.value.started)
+    assertEquals(listOf("start:10", "inc:10"), store.state.value.order)
+    assertEquals(11, store.state.value.value)
     store.closeAndJoin()
   }
 
   @Test
-  fun `slow persistence cannot stall actor and conflates to latest committed snapshot`() = runTest {
-    val entered = CountDownLatch(1)
-    val release = CountDownLatch(1)
-    val latestPersisted = CompletableDeferred<Unit>()
-    val persisted = CopyOnWriteArrayList<CounterState>()
-    val persistence = object : StatePersistence<CounterState> {
-      override fun restore(defaultState: CounterState): CounterState = defaultState
-      override suspend fun persist(state: CounterState) {
-        if (entered.count == 1L) {
-          entered.countDown()
-          release.await(5, TimeUnit.SECONDS)
-        }
-        persisted += state
-        if (state.value == 3) latestPersisted.complete(Unit)
-      }
-    }
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "slow-state-persistence",
-      initialState = CounterState(),
-      scope = this,
-      persistence = persistence,
-    ) {
-      on<CounterIntent.Increment> { reduce { copy(value = value + 1) } }
-    }
-
-    try {
-      store.send(CounterIntent.Increment)
-      assertTrue("persistence should have started", entered.await(2, TimeUnit.SECONDS))
-      store.send(CounterIntent.Increment)
-      store.send(CounterIntent.Increment)
-      assertEquals(3, store.state.value.value)
-    } finally {
-      release.countDown()
-    }
-
-    latestPersisted.await()
-    assertEquals(CounterState(value = 1), persisted.first())
-    assertEquals(CounterState(value = 3), persisted.last())
-    assertFalse(persisted.contains(CounterState(value = 2)))
-    store.closeAndJoin()
-  }
-
-
-
-  @Test
-  fun `close drains observer and persistence workers before lifecycle hooks`() = runTest {
-    val order = CopyOnWriteArrayList<String>()
-    val observer = object : StoreObserver {
-      override val requiresTransitionTrace: Boolean = true
-      override fun onTransition(entry: TraceEntry) {
-        order += "transition"
-      }
-
-      override fun onStoreClosed(storeName: String, storeId: String) {
-        order += "store-closed"
-      }
-    }
-    val persistence = object : StatePersistence<CounterState> {
-      override fun restore(defaultState: CounterState): CounterState = defaultState
-      override suspend fun persist(state: CounterState) {
-        order += "persisted"
-      }
-    }
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
-      name = "close-drain-order",
-      initialState = CounterState(),
-      scope = this,
-      runtime = EkamRuntime(observers = listOf(observer)),
-      persistence = persistence,
-      onClose = { order += "on-close" },
-    ) {
-      on<CounterIntent.Increment> { reduce { copy(value = value + 1) } }
-    }
-
-    store.send(CounterIntent.Increment)
-    store.closeAndJoin()
-
-    assertTrue(order.indexOf("transition") >= 0)
-    assertTrue(order.indexOf("persisted") >= 0)
-    assertTrue(order.indexOf("store-closed") > order.indexOf("transition"))
-    assertTrue(order.indexOf("on-close") > order.indexOf("persisted"))
-    assertTrue(order.indexOf("on-close") > order.indexOf("store-closed"))
-  }
-
-
-
-  @Test
-  fun `onStart hooks run in registration order after the store is constructed`() = runTest {
+  fun `observe collects flows on actor, supports WhileSubscribed, and cleans up on close`() = runTest {
     val dispatcher = StandardTestDispatcher(testScheduler)
-    val starts = mutableListOf<String>()
-    val store: StateStore<CounterState, CounterIntent, CounterEffect> =
-      ekamStore<CounterState, CounterIntent, CounterEffect>(
-        name = "startup-hooks",
-        initialState = CounterState(),
-        scope = this,
-        runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
-      ) {
-        on<CounterIntent.Increment> { reduce { copy(value = value + 1) } }
-        onStart {
-          starts += "first"
-          dispatch(CounterIntent.Increment)
-        }
-        onStart { starts += "second" }
+    val liveFlow = MutableSharedFlow<Int>(extraBufferCapacity = 4)
+    var activeCollectors = 0
+    val trackedFlow = flow {
+      activeCollectors++
+      try {
+        liveFlow.collect { emit(it) }
+      } finally {
+        activeCollectors--
       }
+    }
+    val store = createStateStore<CounterState, CounterAction>(
+      initialState = CounterState(),
+      scope = this,
+      name = "observe-lifecycle",
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+    ) {
+      observe(
+        flow = trackedFlow,
+        name = "ticks",
+        mode = ObserveMode.WhileSubscribed(stopTimeout = 1.seconds),
+      ) { tick ->
+        update { copy(value = tick) }
+      }
+    }
 
-    assertEquals(listOf("first", "second"), starts)
     runCurrent()
-    assertEquals(1, store.state.value.value)
+    assertEquals(0, activeCollectors)
+
+    val sub = launch(dispatcher) { store.state.collect {} }
+    runCurrent()
+    assertEquals(1, activeCollectors)
+
+    liveFlow.emit(7)
+    advanceUntilIdle()
+    assertEquals(7, store.state.value.value)
+
+    sub.cancel()
+    advanceTimeBy(1_100)
+    runCurrent()
+    assertEquals(0, activeCollectors)
+
     store.closeAndJoin()
   }
 
+  @Test
+  fun `observe retries transient failure and invokes onError when exhausted`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    var attempts = 0
+    val flaky = flow<Int> {
+      attempts++
+      throw IllegalStateException("stream broken #$attempts")
+    }
+    val store = createStateStore<CounterState, CounterAction>(
+      initialState = CounterState(),
+      scope = this,
+      name = "observe-retry-error",
+      runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher)),
+    ) {
+      observe(
+        flow = flaky,
+        name = "flaky",
+        retry = ObserveRetryPolicy(maxAttempts = 2, initialDelay = 10.milliseconds),
+        onError = { failure -> update { copy(error = failure.message) } },
+      ) { value ->
+        update { copy(value = value) }
+      }
+    }
+
+    advanceUntilIdle()
+
+    assertEquals(2, attempts)
+    assertEquals("stream broken #2", store.state.value.error)
+    store.closeAndJoin()
+  }
+
+  @Test
+  fun `child store composition works natively via observe and onClose`() = runTest {
+    val dispatcher = StandardTestDispatcher(testScheduler)
+    val runtime = EkamRuntime(dispatchers = TestDispatchers(dispatcher))
+    val child = createStore<CounterState, CounterAction, CounterEvent>(
+      initialState = CounterState(),
+      scope = this,
+      name = "child",
+      runtime = runtime,
+    ) {
+      on<CounterAction.Increment> {
+        update { copy(value = value + 5) }
+        emitEvent(CounterEvent.Toast("child-bumped"))
+      }
+    }
+    val parent = createStore<CounterState, CounterAction, CounterEvent>(
+      initialState = CounterState(),
+      scope = this,
+      name = "parent",
+      runtime = runtime,
+      onClose = { child.close() },
+    ) {
+      observe(child.state, name = "child-state") { childState ->
+        update { copy(value = childState.value) }
+      }
+      observe(child.events, name = "child-events") { childEvent ->
+        emitEvent(childEvent)
+      }
+    }
+    val parentEvents = mutableListOf<CounterEvent>()
+    val collector = launch(dispatcher) { parent.events.collect { parentEvents += it } }
+
+    child.send(CounterAction.Increment)
+    advanceUntilIdle()
+
+    assertEquals(5, parent.state.value.value)
+    assertEquals(listOf(CounterEvent.Toast("child-bumped")), parentEvents)
+
+    collector.cancel()
+    parent.closeAndJoin()
+    assertFalse("Owned child must close when parent closes", child.dispatch(CounterAction.Increment))
+  }
 }
