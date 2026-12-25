@@ -22,7 +22,7 @@ The default capacity is 2,000 events. Hosts can choose a smaller capacity for me
 
 ## State snapshot bridge
 
-`ToolingSnapshotObserver` is a separate opt-in observer that sends structured snapshots to a `ToolingSnapshotSink`. A host-supplied provider maps `EkamState` to scalar strings; a non-empty allowlist is required, selected fields can be masked, and values are bounded/redacted before publication. See [State Snapshot Bridge](STATE_SNAPSHOT_BRIDGE.md).
+`ToolingSnapshotObserver` is a separate opt-in observer that sends structured snapshots to a `ToolingSnapshotSink`. A host-supplied provider maps store state (`Any`) to scalar strings; a non-empty allowlist is required, selected fields can be masked, and values are bounded/redacted before publication. See [State Snapshot Bridge](STATE_SNAPSHOT_BRIDGE.md).
 
 ## Loopback transport
 

@@ -1,74 +1,80 @@
 # Ekam MVI 1.0 — Architecture and Framework Specification
 
-This document describes the first production 1.0 architecture. The old prototype command/reducer/four-generic store model is superseded and is not the 1.0 consumer API.
+This document describes the Ekam 1.0 **Unified 6-Verb MVI DSL** architecture. Superseded prototype APIs (four-generic stores, marker interfaces, `SimpleEkamStore`, `EffectHandler`, `EkamViewModel`) are removed.
 
 ## 1. Design principles
 
-Ekam provides a single progressive store-authoring model built around immutable state, typed intents, synchronous transition handlers, one-shot effects, and explicitly managed asynchronous tasks. The API should remain simple for common features while exposing lifecycle, concurrency, persistence, composition, and tooling contracts for advanced use cases.
+Ekam provides ONE unified store-authoring model built around immutable plain-Kotlin state, typed sealed actions and events, pure synchronous `@EkamDsl` transitions, bounded ephemeral UI events, keyed asynchronous `task(...)` work, and continuous `observe(...)` streams—designed for a 10-minute developer onboarding curve and zero-assumption LLM code generation.
 
 ## 2. Public authoring model
 
-The canonical public type is `EkamStore<State, Intent, Effect>`. A store without effects can use the effect-free two-generic factory. There is no public command generic.
+The canonical public contract is `EkamStore<State : Any, Action : Any, Event : Any>` created with `createStore(...)`. Event-free stores use `createStateStore<State, Action>(...)`, returning `StateStore<State, Action>` (`EkamStore<State, Action, Nothing>`). There is no public command generic and no marker interfaces.
 
 ```kotlin
-data class CounterState(val count: Int = 0) : EkamState
+data class CounterState(val count: Int = 0)
 
-sealed interface CounterIntent : EkamIntent {
-  data object Increment : CounterIntent
+sealed interface CounterAction {
+  data object Increment : CounterAction
 }
 
-val store = ekamStore<CounterState, CounterIntent>(
+val store = createStateStore<CounterState, CounterAction>(
   name = "CounterStore",
   initialState = CounterState(),
-  scope = viewModelScope,
+  scope = scope,
 ) {
-  on<CounterIntent.Increment> {
-    reduce { copy(count = count + 1) }
+  on<CounterAction.Increment> {
+    update { copy(count = count + 1) }
   }
 }
 ```
 
-An intent handler is synchronous. It computes one logical transition; state changes are committed through `reduce`. I/O, suspension, dispatchers, clocks, and coroutine launches do not belong in reducer execution. Asynchronous work is declared with typed `runAsync(key, policy) { ... }` tasks and reports results by sending typed intents back through the store.
+The six `@EkamDsl` verbs:
+- `on<ConcreteAction> { action -> ... }` — exact concrete action handler (synchronous; abstract/interface and duplicate registrations fail fast at build time naming the store).
+- `onStart { ... }` — runs once on store start after synchronous state restoration.
+- `observe(flow, name, mode, retry, onError) { value -> ... }` — continuous `Flow` collection (`AlwaysActive` / `WhileSubscribed`, `ObserveRetryPolicy`) routed through the single-writer actor.
+- `update { copy(...) }` — pure, synchronous state mutation guarded by `@EkamDsl` against accidental `task`/`emitEvent` calls.
+- `task(key, mode, debounce, retry, onError) { ... }` — keyed async work (`TaskMode.Latest`, `Sequential`, `Drop`, `Concurrent`) with virtual-time `debounce`, `TaskRetryPolicy`, and actor-routed `TaskScope.update`/`emitEvent`/`onError`.
+- `emitEvent(event)` — bounded single-consumer ephemeral UI cue (snackbars, navigation, haptics only).
 
 ## 3. Runtime semantics
 
-- **Serialization:** one actor processes accepted intents and commits transitions in order.
-- **Acknowledgement:** `dispatch(intent)` reports queue acceptance. `send(intent)` waits for the synchronous transition commit or throws on failure, cancellation, or closure; neither waits for effects or tasks.
-- **Handler matching:** exact runtime intent-class registration takes precedence. Otherwise, a unique most-specific assignable handler is selected. Incomparable matching supertypes fail with an ambiguity diagnostic; registration order is not a tie-breaker.
-- **Atomic transition:** one handler may perform one logical reduce. A second reduce in the same handler fails before state/effect/task commit.
-- **Concurrency:** `Latest`, `Drop`, `Sequential`, and `Concurrent` policies govern tasks by key. Retry is configured separately and cancellation propagates.
-- **Effects:** bounded single-consumer delivery; multiple collectors compete rather than receive broadcasts. Overflow is counted and observable.
-- **Observers:** diagnostics are delivered through a bounded ordered background queue so slow observers do not block state transitions. Queue saturation drops diagnostic notifications and increments observable drop accounting. Lifecycle registration callbacks are synchronous and should remain fast.
-- **Persistence and close:** persistence is platform-neutral in core; close drains committed work and isolates callback failures without swallowing cancellation from ordinary suspending work.
+- **Single-writer FIFO actor:** One serialized actor processes `onStart`, `on<Action>`, `observe` emissions/errors, and async `TaskScope.update`/`emitEvent`/`onError` messages in order.
+- **Acknowledgement:** `dispatch(action): Boolean` reports bounded queue acceptance only. `send(action)` suspends until the synchronous transition commits or throws on failure, cancellation, or closure; neither waits for async tasks or UI event collection.
+- **Exact-class handler matching:** `on<SubAction>` registers exact concrete classes; abstract/interface and duplicate registrations fail fast at build time with `IllegalArgumentException` naming the store. Missing handlers follow `EkamStoreConfig.failOnUnhandledAction`.
+- **Concurrency & race protection:**
+  - `TaskMode.Latest` cancels older same-key work and checks `taskJob.isActive` under `stateLock` before committing `TaskScope.update`, `TaskScope.emitEvent`, or `onError`. Admission release happens inside `stateLock` after the liveness check so superseded tasks cannot ghost-write and failing tasks' `onError` can schedule recovery tasks under the same key.
+  - `TaskMode.Drop` tracks active admission by `key -> taskId` and releases inside `stateLock` right before `onError` so a failing task's `finally` never releases a recovery task's lock.
+  - `TaskMode.Sequential` synchronizes lane lookup, liveness verification, lazy worker creation, `invokeOnCompletion` cleanup, and `trySend` under one lock.
+  - `CancellationException` always propagates—never swallowed, retried, or passed to `onError`.
+- **Stream separation:** `EkamStore.events: Flow<E>` is the bounded single-consumer UI event stream; `EkamStore.diagnostics: Flow<StoreEvent>` is a separate bounded single-consumer runtime diagnostic stream.
+- **Observers:** `StoreObserver` transition/task/observe/persistence callbacks run on a bounded asynchronous queue (slow observers never block the actor; saturation increments `droppedObserverNotificationCount`). Lifecycle callbacks (`onStoreCreated`, `onStoreClosed`) are synchronous and exception-isolated.
+- **Persistence & shutdown:** Core persistence (`StatePersistence<S>` / `StateSaver<S>`) restores synchronously before `onStart` and writes asynchronously on `runtime.dispatchers.io` via a conflated queue. `close()` / `closeAndJoin()` drains persistence and observer queues before invoking `onStoreClosed` and `onClose`.
 
-See ADR-014 for ratified public API and runtime semantics.
+See [ADR-013](../../feature/adrs/ADR-013-child-store-composition.md) and [ADR-014](../../feature/adrs/ADR-014-ekam-1.0-architecture-ratification.md) for ratified contracts.
 
 ## 4. Module boundaries
 
 | Module | Responsibility |
 |---|---|
-| `:ekam-core` | Store API, immutable state transitions, typed tasks, effects, observers, child composition, platform-neutral persistence |
-| `:ekam-tooling` | Opt-in inspector registry, strict-mode validation, trace snapshots, time travel, tooling protocol |
-| `:ekam-platform` | Platform ports, runtime construction and platform-to-core configuration |
-| `:ekam-android` | Android lifecycle, Compose integration, SavedStateHandle persistence, Android Lint publication |
-| `:ekam-hilt` | Hilt bindings and multibindings for observers and network interceptors |
-| `:ekam-testing` | Test dispatchers, store test support, and platform fakes |
-| `:ekam-ai-api`, `:ekam-flow-model` | Optional AI-facing contracts and flow/model integrations |
+| `:ekam-core` | Pure-JVM Unified 6-Verb DSL, single-writer actor, keyed task scheduler, `observe`, `StoreObserver`, platform-neutral `StatePersistence` |
+| `:ekam-tooling` | Opt-in inspector registry, strict-mode validation, trace snapshots, read-only time travel, ADR-012 wire protocol |
+| `:ekam-platform` | Android platform service ports, default adapters, and `EkamPlatform.toEkamRuntime()` |
+| `:ekam-android` | `CollectEvents`, `collectState()`, `SavedStateHandle.persist(...)`, Compose navigation adapter, published Lint rule |
+| `:ekam-hilt` | Optional Hilt bindings for `EkamPlatform`, `EkamRuntime`, ports, and `StoreObserver`/`EkamNetworkInterceptor` multibindings |
+| `:ekam-testing` | `StoreTestHarness` (`store.test(this)`), `TestClock`, `TestEkamDispatchers`, platform fakes, `EkamComposeRobot` |
+| `:ekam-ai-api`, `:ekam-flow-model` | Optional standalone AI contracts/prompts and runtime flow graph model |
 
-Core has no dependency on Android, Compose, Hilt, or tooling. Applications opt into the modules they use.
+`:ekam-core` has zero dependency on Android, Compose, Hilt, or tooling.
 
-## 5. Child-store composition
+## 5. Android hosting & child-store composition
 
-Child composition is a first-class 1.0 contract. A parent explicitly declares how child state is projected, how parent intents are routed, how child effects are mapped, whether the child is owned or borrowed, and how cancellation, failure isolation, detach, and close behave. Competing ownership and parent-close races are covered by deterministic tests.
+- **Android hosting:** Standardize on **Standalone Store + Thin ViewModel** (no `EkamViewModel` base class) + `CollectEvents(viewModel.events)` in Compose routes.
+- **Child-store composition (ADR-013):** Compose child stores natively using `observe(child.state)`, `observe(child.events)`, and `onClose = { child.close() }` (owned) or omitting `child.close()` (borrowed).
 
-## 6. Persistence and tooling
+## 6. Distribution and release
 
-Core exposes `StatePersistence<State>` without depending on Android. SavedStateHandle overloads live in `:ekam-android`. Inspector and time travel are opt-in through `:ekam-tooling`; time-travel scrubbing updates the tooling projection and never rewinds the live store state.
+Public artifacts use the `com.ekam.mvi` group aligned by `:ekam-bom` and `:ekam-catalog`. Stable `1.0.0` tagging and GitHub Packages publication remain pending explicit project-owner approval after all release gates pass.
 
-## 7. Distribution and release
+## 7. Source of truth
 
-Public artifacts use the `com.ekam.mvi` group and are aligned by the Ekam BOM and version catalog. The first stable production release is intended to be version `1.0.0`. The redesigned implementation is available on `main`. Stable publication and tagging remain pending: complete the release gates, verify the exact release candidate, and obtain explicit project-owner approval. The superseded prototype packages are not the redesigned release; their deletion is a separate package-maintenance decision.
-
-## 8. Source of truth
-
-Accepted ADRs, compiled public declarations, executable tests, and independent consumer builds are authoritative in that order. The [production acceptance matrix](architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md) tracks evidence and remaining release gates.
+Accepted ADRs, compiled public declarations, executable tests, and independent consumer builds are authoritative in that order. See the [production acceptance matrix](architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md).

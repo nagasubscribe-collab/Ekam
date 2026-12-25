@@ -6,7 +6,7 @@ Production Android apps must recover compact user data after process death, prot
 
 Do not serialize an entire screen snapshot or a large catalog into Android saved state. Persist only compact, durable user choices and drafts; reconstruct transient presentation state when the feature starts.
 
-Implement the platform-neutral `StateSaver<S>`:
+Implement the platform-neutral `StateSaver<S>` in `:ekam-core`:
 
 ```kotlin
 object CheckoutStateSaver : StateSaver<CheckoutState> {
@@ -36,16 +36,20 @@ object CheckoutStateSaver : StateSaver<CheckoutState> {
 }
 ```
 
-The Android module's `SavedStateHandleBridge` connects this contract to `SavedStateHandle` while keeping Android types out of `:ekam-core`. The bridge stores schema metadata, invokes migration before restore, validates supported values, and enforces a conservative payload budget. If data is missing or incompatible, restore from the supplied fallback state.
+The `:ekam-android` module's `SavedStateHandle.persist(key, saver)` connects this contract to `SavedStateHandle` while keeping Android types out of `:ekam-core`. The bridge stores schema metadata, invokes `migrate(...)` before `restore(...)`, validates supported values, and enforces a conservative payload budget. If data is missing or incompatible, restore falls back safely to `initialState`.
 
-Use the platform-neutral `StatePersistence<S>` port to restore before the store is exposed and persist committed snapshots asynchronously. On Android, create it with `savedStateHandle.persist(CheckoutStateSaver)` and pass it as `persistence = ...` to `ekamStore`. Restore is synchronous; writes run on the runtime IO dispatcher and are conflated to the latest snapshot if a previous write is still running. The optional `onStatePersisted` callback is also asynchronous. Persist durable state only; loading indicators, snackbar visibility, and temporary progress should be rebuilt.
+Pass the resulting `StatePersistence<S>` into `createStore(..., persistence = ...)`:
+- `restore(initialState)` runs synchronously before `createStore` returns (and before `onStart`).
+- Subsequent state commits persist asynchronously on `runtime.dispatchers.io` via a conflated queue.
+- Persist durable user drafts/selections only; loading flags and ephemeral snackbars should be rebuilt.
 
-## 2. Strict-mode validation
+## 2. Strict-mode validation and tooling setup
 
-Strict mode checks state snapshots for common immutability mistakes and warns about slow synchronous transitions. Enable it explicitly per store through immutable configuration:
+Strict mode checks state snapshots for common immutability mistakes and warns about slow synchronous handlers. Configure it explicitly through immutable `EkamRuntime` / `EkamStoreConfig`:
 
 ```kotlin
 import com.ekam.mvi.core.Ekam
+import com.ekam.mvi.core.createStore
 import com.ekam.mvi.inspector.EkamInspectorRegistry
 import com.ekam.mvi.inspector.installTooling
 
@@ -55,19 +59,20 @@ val runtime = Ekam.configure {
   installTooling()
 }
 
-val store = ekamStore<CheckoutState, CheckoutIntent, CheckoutEffect>(
+val store = createStore<CheckoutState, CheckoutAction, CheckoutEvent>(
   name = "CheckoutStore",
   initialState = CheckoutState(),
   scope = viewModelScope,
   runtime = runtime,
+  persistence = savedStateHandle.persist("checkout_draft", CheckoutStateSaver),
 ) {
-  on<CheckoutIntent.NoteChanged> { intent ->
-    reduce { copy(deliveryNote = intent.value) }
+  on<CheckoutAction.NoteChanged> { action ->
+    update { copy(deliveryNote = action.value) }
   }
 }
 ```
 
-Configuration is captured by the store at construction. There is no mutable process-global `configure()` call. Observer callbacks are delivered in order on a bounded background queue, not on the transition actor. A slow observer cannot block state transitions; overflow is counted in `store.droppedObserverNotificationCount` and reported as an event. Observer exceptions are isolated.
+Configuration is captured immutably at construction—there is no mutable process-global configuration. Observer callbacks run in order on a bounded background queue, never on the store actor. A slow observer cannot block state transitions; saturation increments `store.droppedObserverNotificationCount` and emits `ObserverNotificationDroppedEvent`. Observer exceptions are isolated.
 
 ## 3. In-app time-travel debugging
 
@@ -81,9 +86,9 @@ EkamInspectorRegistry.stores.value["CheckoutStore"]?.timeTravelTo(4)
 EkamInspectorRegistry.stores.value["CheckoutStore"]?.resumeLive()
 ```
 
-Time travel changes only the tooling projection exposed by `InspectableStoreHandle.observer.displayedState`. The application's `store.state` remains live and continues to process intents. Historical inspection does not replay reducers or repeat side effects.
+Time travel changes only the tooling projection exposed by `InspectableStoreHandle.observer.displayedState`. The application's `store.state` remains live and continues processing actions. Historical inspection never replays handlers or repeats side effects.
 
-The Inspector can show transition history, field-level state diffs, task lifecycle events, and correlated platform diagnostics. Task lifecycle is expressed using 1.0 task IDs and outcomes—not the old public command model.
+The Inspector displays transition history, field-level state diffs, task lifecycle events (`taskId`, `taskKey`, `TaskMode`, outcomes), and correlated platform diagnostics.
 
 ## 4. Export AI-ready trace JSON
 
@@ -96,14 +101,14 @@ val traceJson: String? = EkamInspectorRegistry
   ?.exportTraceJson(limit = 25)
 ```
 
-Trace data can help a coding assistant identify the transition sequence, task outcomes, and state fields involved. Review and redact the payload before sharing it outside your development environment. Never include credentials, tokens, personal data, or sensitive business payloads in diagnostics.
+Trace data helps a coding assistant identify the transition sequence, task outcomes, and state fields involved. Always review and redact the payload before sharing it outside your development environment; never include credentials, tokens, PII, or sensitive business data in diagnostics.
 
 ## 5. Production guidance
 
-- Keep persisted state small and version the schema when its meaning changes.
-- Install the tooling observer intentionally, typically only in debug builds.
+- Keep persisted state small and bump `schemaVersion` when its meaning changes.
+- Install the tooling observer intentionally (typically only in debug builds).
 - Treat traces as diagnostic data and redact sensitive fields.
-- Use one lifecycle-aware collector for single-consumer effect and event streams.
-- Verify process restoration and time travel with deterministic tests.
+- Keep one lifecycle-aware `CollectEvents(viewModel.events)` collector per store.
+- Verify process restoration and time travel with deterministic unit tests.
 
 Next: [Tutorial 4 — Testing Ekam 1.0](04-testing-pyramid.md).

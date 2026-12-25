@@ -11,7 +11,17 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
-/** Supplies one application-scoped Ekam platform assembled from optional set contributions. */
+/**
+ * Supplies one application-scoped [EkamPlatform] and [EkamRuntime] assembled from optional Hilt
+ * multibindings (`Set<EkamPlatformConfigurer>`, `Set<StoreObserver>`, `Set<EkamNetworkInterceptor>`).
+ *
+ * Canonical Android hosting pattern:
+ * - Inject [EkamRuntime] and feature repositories into a standalone, pure-JVM store factory
+ *   (`class FeatureStore @Inject constructor(private val repo: Repo, private val runtime: EkamRuntime)`
+ *   with `fun create(scope: CoroutineScope): EkamStore<S, A, E>`).
+ * - Host that store in a thin `@HiltViewModel` that passes `viewModelScope`, exposes `state` and
+ *   `events`, forwards `onAction`, and calls `store.close()` in `onCleared()`.
+ */
 @Module
 @InstallIn(SingletonComponent::class)
 object EkamPlatformHiltModule {

@@ -242,7 +242,7 @@ class FirebaseAnalyticsAdapter(
 }
 ```
 
-> **Tip:** Any `EkamIntent` implementing `TrackableIntent` automatically fires through `AnalyticsStoreObserver` into your `FirebaseAnalyticsAdapter` — zero manual tracking calls in ViewModels or Compose!
+> **Tip:** Any action implementing `TrackableIntent` automatically fires through `AnalyticsStoreObserver` into your `FirebaseAnalyticsAdapter` — zero manual tracking calls in ViewModels or Compose!
 
 ---
 
@@ -420,17 +420,17 @@ class SlowTransitionAlertObserver(
   override val requiresTransitionTrace: Boolean = true
 
   override fun onTransition(entry: TraceEntry) {
-    if (entry.reducerDurationMicros > thresholdMicros) {
+    if (entry.handlerDurationMicros > thresholdMicros) {
       logger.w(
         tag = "SlowTransition",
-        message = "Transition in ${entry.storeName} took ${entry.reducerDurationMicros}µs on ${entry.intentSummary}",
+        message = "Transition in ${entry.storeName} took ${entry.handlerDurationMicros}µs on ${entry.actionSummary}",
       )
     }
   }
 }
 ```
 
-Attach it globally in your ViewModel factory alongside `platform.defaultObservers()`:
+Attach it in your `EkamRuntime` alongside `platform.defaultObservers()`:
 
 ```kotlin
 val runtime = Ekam.configure {
@@ -439,13 +439,13 @@ val runtime = Ekam.configure {
   addObservers(platform.defaultObservers() + SlowTransitionAlertObserver(platform.logger))
 }
 
-val store = ekamStore<ScreenState, ScreenIntent, ScreenEffect>(
+val store = createStore<ScreenState, ScreenAction, ScreenEvent>(
   name = "screen",
   initialState = ScreenState(),
   scope = viewModelScope,
   runtime = runtime,
 ) {
-  // Register the screen's typed on<Intent> handlers here.
+  // Register the screen's typed on<Action> handlers here.
 }
 ```
 

@@ -1,80 +1,87 @@
 # Ekam MVI 1.0 — Frequently Asked Questions
 
-This FAQ describes the first production Ekam 1.0 API, now available on `main`. Previously published prototype artifacts and their command/reducer API are superseded; do not copy those examples into 1.0 applications.
+This FAQ describes the Ekam 1.0 **Unified 6-Verb MVI DSL** on `main`. Previously published prototype artifacts and their `SimpleEkamStore` / `EffectHandler` / marker-interface APIs are superseded and removed.
 
 ## Fundamentals
 
 ### What is an Ekam store?
 
-An `EkamStore<State, Intent, Effect>` owns immutable state, accepts typed intents, processes synchronous handlers serially, emits one-shot effects, and manages asynchronous tasks. The canonical authoring API is `ekamStore { on<Intent> { ... } }`. Stores without effects can use the effect-free two-generic factory.
+An `EkamStore<State, Action, Event>` owns immutable state (`StateFlow<State>`), accepts typed actions (`dispatch`/`send`), executes synchronous handlers on a single-writer FIFO actor, emits bounded ephemeral UI events (`Flow<Event>`), manages keyed asynchronous `task(...)` work, and collects continuous `observe(...)` streams. Create one with `createStore<S, A, E>(...)` or event-free `createStateStore<S, A>(...)` (returning `StateStore<S, A>`).
 
 ### How is a store different from a ViewModel?
 
-A ViewModel is an Android lifecycle owner that can create and close a store. The core store itself is platform-neutral. Android lifecycle and SavedStateHandle integration live in `:ekam-android`.
+A store is a pure-JVM, Android-free state machine (`class SearchStore @Inject constructor(...)` with `fun create(scope: CoroutineScope)`). A `ViewModel` is a thin ~15-line Android lifecycle shell that passes `viewModelScope`, wires `SavedStateHandle.persist(...)`, forwards `onAction`, and calls `store.close()` in `onCleared()`. There is no `EkamViewModel` base class.
 
 ### Do I need a store for every UI detail?
 
-No. Use Compose `remember` for ephemeral view-local state. Use an Ekam store when state or behavior needs a typed transition boundary, asynchronous work, concurrency policy, persistence, reusable composition, or deterministic tests.
+No. Use Compose `remember` for purely visual local state (text-field focus, expanded animation). Use an Ekam store when state or behavior needs typed transitions, async concurrency policies, persistence, reusable composition, or deterministic unit tests.
 
 ### Do I need Hilt?
 
-No. Core and platform APIs can be wired manually. The optional `:ekam-hilt` module provides Android DI integration and multibindings for observers and network interceptors.
+No. `:ekam-core` has zero DI dependency—manual construction and Koin work out of the box. The optional `:ekam-hilt` module provides singleton `EkamPlatform`, `EkamRuntime`, platform port bindings, and `StoreObserver`/`EkamNetworkInterceptor` multibindings for Hilt apps.
 
-## State, handlers, effects, and tasks
+## The 6-Verb DSL (`@EkamDsl`)
 
-### What belongs in state versus an effect?
+### What are the 6 verbs?
 
-Put durable UI information in state (loading, selected filters, form errors, loaded data). Use effects for transient actions such as navigation, snackbars, or haptics. Effects use a bounded single-consumer stream: multiple collectors compete for events, so install one lifecycle-aware collector.
+1. `on<ActionSubtype> { action -> ... }` — exact concrete action handler (synchronous).
+2. `onStart { ... }` — runs once on store start (after synchronous state restoration).
+3. `observe(flow, name, mode, retry, onError) { value -> ... }` — continuous `Flow` collection tied to store scope.
+4. `update { copy(...) }` — pure, synchronous state mutation guarded by `@EkamDsl`.
+5. `task(key, mode, debounce, retry, onError) { ... }` — keyed async work (`TaskMode.Latest`, `Sequential`, `Drop`, `Concurrent`) whose `TaskScope.update` and `TaskScope.emitEvent` route back through the actor.
+6. `emitEvent(event)` — bounded single-consumer ephemeral UI cue.
 
-### Can a handler perform I/O or suspend?
+### What belongs in state versus `emitEvent`?
 
-No. An `on<Intent>` handler is synchronous. Use `runAsync(key, policy) { ... }` for repository calls and other suspending work, then send a typed result intent back through the store.
+Put durable UI information in state (loading, selected filters, form errors, dialogs, banners, loaded data). Use `emitEvent(...)` strictly for transient one-shot cues such as snackbars, navigation triggers, or haptics. Collect `viewModel.events` once per route with `CollectEvents(viewModel.events)` from `:ekam-android`.
 
-### Which concurrency policy should I choose?
+### Can an `on<Action>` handler or `update { ... }` block perform I/O or suspend?
 
-- `Latest`: newer work with the same key cancels older work (search/type-ahead).
-- `Drop`: ignore duplicate work while the key is active (submit/load-more).
-- `Sequential`: queue same-key work in FIFO order (ordered writes).
-- `Concurrent`: allow same-key work to run in parallel (independent requests).
+No. `on<Action>` handlers are synchronous and `update { ... }` is pure and guarded by `@EkamDsl` (calling `task(...)` or `emitEvent(...)` implicitly inside `update` fails to compile). Put all I/O, suspension, `debounce`, and retries inside `task(...)`.
 
-Choose stable keys that represent the operation's concurrency domain.
+### Which `TaskMode` should I choose?
 
-### What does `send()` wait for?
+- `TaskMode.Latest`: newer same-key work cancels older work and prevents superseded ghost writes (search, refresh).
+- `TaskMode.Drop`: ignore duplicate work while the key is active (checkout submit, pagination trigger).
+- `TaskMode.Sequential`: queue same-key work in FIFO order on a synchronized lane (ordered writes).
+- `TaskMode.Concurrent`: allow same-key work to run in parallel (independent reads/uploads).
 
-`send(intent)` waits until the synchronous state transition commits or reports failure, cancellation, or store closure. It does not wait for asynchronous tasks or effect delivery. `dispatch(intent)` reports queue acceptance only. These semantics are ratified in ADR-014.
+### What does `send()` wait for vs `dispatch()`?
 
-### How does retry work?
+`dispatch(action)` returns a `Boolean` immediately indicating queue acceptance only (never waits for execution). `send(action)` suspends until the action's synchronous transition commits on the actor (or throws on closure/cancellation/handler failure). Neither waits for asynchronous `task(...)` work or UI event collection.
 
-Configure retry for a task only when repeating the operation is safe. Task retry and event-source retry are separate policies. Cancellation must propagate; it is not a recoverable failure.
+### How do retries and cancellation work?
+
+`TaskRetryPolicy` (for `task`) and `ObserveRetryPolicy` (for `observe`) are opt-in, bounded, and separate. `CancellationException` always propagates—it is never swallowed, retried, or passed to `onError`.
 
 ## Lifecycle, persistence, and composition
 
-### How do I persist state?
+### How do I persist state across process death?
 
-Core defines the platform-neutral `StatePersistence<State>` contract. Android SavedStateHandle integration is provided by `:ekam-android`. Persist compact, durable user input and restore it before normal work begins; do not treat saved state as a database for large result sets.
+Implement platform-neutral `StateSaver<State>` in `:ekam-core`, then bridge it in your thin `ViewModel` via `savedStateHandle.persist("key", saver)` from `:ekam-android`. Restore runs synchronously before `onStart`; writes run asynchronously on `runtime.dispatchers.io` via a conflated queue.
 
 ### How do child stores work?
 
-Child-store composition explicitly defines state projection, intent routing, effect mapping, ownership, cancellation, failure isolation, and close semantics. Choose owned or borrowed lifecycle behavior deliberately and test attach/detach and parent-close races.
+Compose child stores natively using `observe(child.state)`, `observe(child.events)`, and `onClose = { child.close() }` for owned children (omit `child.close()` for borrowed/shared children), per ADR-013.
 
 ### Does time travel change live application state?
 
-No. Inspector and time-travel features are opt-in through `:ekam-tooling`. Scrubbing changes the tooling projection; it does not rewind the live `EkamStore.state`.
+No. Inspector and time-travel features are opt-in via `:ekam-tooling`. Scrubbing updates only the inspector's historical projection—never live `EkamStore.state`.
 
 ## Platform, testing, and distribution
 
-### Does core depend on Android, Compose, Hilt, or tooling?
+### Does `:ekam-core` depend on Android, Compose, Hilt, or tooling?
 
-No. `:ekam-core` is platform-neutral. Android, platform services, Hilt, and optional tooling are separate modules. Keep vendor SDKs behind platform ports or dedicated adapters.
+No. `:ekam-core` is pure JVM and depends only on Kotlin coroutines.
 
 ### How should I test a feature?
 
-Use deterministic coroutine test dispatchers and test the store's state transitions, effects, task policies, cancellation, retry, queue behavior, persistence, and lifecycle. Add Compose/UI tests for user journeys where needed. Run the independent JVM and Android consumer smoke projects before release.
+Test your standalone store directly on the JVM with `StoreTestHarness` (`store.test(this)`), `TestClock`, and `TestEkamDispatchers(StandardTestDispatcher(testScheduler))`. Cover state updates, `TaskMode`, virtual-time `debounce`, retries, cancellation, `observe`, events, persistence, and shutdown. Add Robolectric/Compose UI tests only for Android/UI integration.
 
 ### Where should I start?
 
-Start with the [Ekam 1.0 Getting Started guide](ekam-1.0.md), then read [Core Concepts](core-concepts.md) and [Tutorial 1](tutorials/01-first-feature.md). The [Feature Playbook](llm/FEATURE_PLAYBOOK.md) is the canonical blueprint for AI coding tools.
+Start with [Ekam 1.0 Getting Started](ekam-1.0.md), [Core Concepts](core-concepts.md), and [Tutorial 1](tutorials/01-first-feature.md). For AI coding agents, see `AGENTS.md` and the [LLM Feature Playbook](llm/FEATURE_PLAYBOOK.md).
 
 ### Is 1.0.0 released?
 
-The implementation has been merged after its required exact-candidate checks passed. The stable 1.0.0 release is still pending: complete the remaining release gates and obtain explicit project-owner approval before creating a release tag or publishing packages. Do not infer release readiness from historical prototype packages.
+Stable 1.0.0 package publication is pending explicit project-owner approval after all release gates complete. Use the checked-out source revision for development and validation.

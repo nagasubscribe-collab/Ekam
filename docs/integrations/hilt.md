@@ -8,9 +8,66 @@ dependencies {
 }
 ```
 
+## Canonical Standalone Store + Thin `@HiltViewModel`
+
+`:ekam-hilt` provides an application-scoped singleton `EkamRuntime` assembled from the resolved `EkamPlatform` dispatchers, clock, and `Set<StoreObserver>` multibindings.
+
+Inject `EkamRuntime` and repositories into a **standalone store factory** (pure JVM, directly unit-testable without Hilt or Android) and host it in a **thin `@HiltViewModel`** (~15 lines):
+
+```kotlin
+class SearchStore @Inject constructor(
+  private val repository: SearchRepository,
+  private val runtime: EkamRuntime,
+) {
+  fun create(
+    scope: CoroutineScope,
+    persistence: StatePersistence<SearchState>? = null,
+  ): EkamStore<SearchState, SearchAction, SearchEvent> = createStore(
+    name = "SearchStore",
+    initialState = SearchState(),
+    scope = scope,
+    runtime = runtime,
+    persistence = persistence,
+  ) {
+    on<SearchAction.QueryChanged> { action ->
+      update { copy(query = action.query, isLoading = true) }
+      task(
+        key = "search",
+        mode = TaskMode.Latest,
+        debounce = 300.milliseconds,
+        onError = { failure ->
+          update { copy(isLoading = false, errorMessage = failure.message ?: "Search failed") }
+          emitEvent(SearchEvent.ShowSnackbar(failure.message ?: "Search failed"))
+        },
+      ) {
+        val results = repository.search(action.query)
+        update { copy(results = results, isLoading = false, errorMessage = null) }
+      }
+    }
+  }
+}
+
+@HiltViewModel
+class SearchViewModel @Inject constructor(
+  searchStore: SearchStore,
+  savedStateHandle: SavedStateHandle,
+) : ViewModel() {
+  private val store = searchStore.create(
+    scope = viewModelScope,
+    persistence = savedStateHandle.persist("search_draft", SearchStateSaver),
+  )
+  val state: StateFlow<SearchState> = store.state
+  val events: Flow<SearchEvent> = store.events
+  fun onAction(action: SearchAction) { store.dispatch(action) }
+  override fun onCleared() { store.close(); super.onCleared() }
+}
+```
+
+Collect `viewModel.events` in your Compose route with `CollectEvents(viewModel.events) { ... }` from `:ekam-android`.
+
 ## Inject the platform or an individual port
 
-The library provides one application-scoped `EkamPlatform` and singleton bindings for every resolved platform port (clock, dispatchers, analytics, crash reporting, logging, performance tracing, key-value storage, flags, sessions, experiments, connectivity, HTTP, updates, reviews, work scheduling, on-device AI, and navigation).
+The library provides one application-scoped `EkamPlatform`, one `EkamRuntime`, and singleton bindings for every resolved platform port (clock, dispatchers, analytics, crash reporting, logging, performance tracing, key-value storage, flags, sessions, experiments, connectivity, HTTP, updates, reviews, work scheduling, on-device AI, and navigation).
 
 ```kotlin
 @AndroidEntryPoint
@@ -53,6 +110,6 @@ abstract class AppEkamContributions {
 }
 ```
 
-Inject `Set<StoreObserver>` when creating a store. The set includes Ekam's three standard observers plus application contributions. Inject `Set<EkamNetworkInterceptor>` to compose the app's middleware chain into its chosen HTTP client. The Hilt adapter exposes this extension point without silently replacing Ekam's default demo-routing HTTP client.
+`EkamPlatformHiltModule.provideEkamRuntime` automatically collects `Set<StoreObserver>` (Ekam's default observers plus your `@IntoSet` contributions) into the injected `EkamRuntime`. Inject `Set<EkamNetworkInterceptor>` or let `EkamPlatformHiltModule` compose your interceptors into the default platform HTTP client.
 
-See the [platform ports guide](../tutorials/05-customizing-platform-ports.md) for port contracts and implementation guidance.
+See the [Dependency Injection tutorial](../tutorials/07-dependency-injection.md) and the [Platform Ports guide](../tutorials/05-customizing-platform-ports.md) for full details.

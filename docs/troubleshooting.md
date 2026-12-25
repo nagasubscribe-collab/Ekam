@@ -1,6 +1,6 @@
 # Troubleshooting Ekam 1.0
 
-Use this page as a symptom-to-diagnosis guide. Most integration issues come from misunderstanding a bounded queue, single-consumer flow, task policy, or lifecycle owner.
+Use this page as a symptom-to-diagnosis guide. Most integration issues come from misunderstanding a bounded queue, single-consumer flow, `TaskMode`, `@EkamDsl` scope, or lifecycle owner.
 
 Start with [Lifecycle and concurrency](architecture/lifecycle-and-concurrency.md) for the full runtime sequence and [the testing cookbook](testing/cookbook.md) for deterministic reproductions.
 
@@ -10,108 +10,85 @@ Start with [Lifecycle and concurrency](architecture/lifecycle-and-concurrency.md
 
 **Check:**
 
-1. Did **dispatch(intent)** return `true`? A false return means the store is closed or its bounded intent queue could not accept the intent.
-2. Is there an **on<Intent>** handler for the concrete intent type?
-3. Does the handler call **reduce { ... }**? Mutating an object already held in state does not create a new immutable state snapshot.
-4. Does the async task send a typed result intent back to the store?
-5. Does every success/failure path clear the loading state?
+1. Did `dispatch(action)` return `true`? A `false` return means the store is closed or its bounded action queue could not accept the action.
+2. Is there an `on<ConcreteAction>` handler registered for the exact concrete action class? (Supertype/abstract registrations are rejected at build time.)
+3. Does the handler call `update { copy(...) }`? Mutating an object already held in state does not emit a new immutable snapshot.
+4. Inside `task(...)`, did you call `update { ... }` on success AND in `onError` so `isLoading` is always cleared?
 
-**Fix:** keep state immutable; use **reduce** in handlers; perform I/O in **runAsync**; handle repository failure through a typed intent or **onFailure** callback. Use **send(intent)** when the caller must await the transition commit.
+**Fix:** keep state immutable; mutate only via `update { ... }`; perform I/O inside `task(...)`; handle failures in `onError = { ... }`. Use `send(action)` when the caller must await synchronous transition commit.
 
-## An intent is dropped or a dispatch returns false
+## `IllegalArgumentException` when creating a store
 
-The intent queue is bounded by **EkamStoreConfig**. **dispatch** is non-suspending and returns false when the store is closed or the queue is full. A true return means accepted into the queue, not committed.
+**Cause:** `StoreBuilder.on<SubAction>` fails fast at build time when:
+- You register an abstract class or interface instead of an exact concrete action subtype, OR
+- You register two handlers for the same concrete action class, OR
+- Two `observe(...)` streams share the same `name`.
 
-**Fix:** do not blindly retry every rejected action. Decide whether the caller should disable/retry the action, use suspending **send**, or increase capacity after measuring the expected burst. Observe the dropped-intent diagnostic and queue metrics. Avoid hiding overload by making queues arbitrarily large.
+The error message includes `Store '<name>'` and the offending type/name so you can fix it immediately.
 
-## An effect is received by only one screen
+## Compiler error calling `task(...)` or `emitEvent(...)` inside `update { ... }`
 
-This is expected. **effects** is a bounded single-consumer stream. Multiple collectors compete for items; they do not each receive a copy.
+**Cause:** This is intentional! `@EkamDsl` guards `StoreBuilder`, `HandlerScope`, `TaskScope`, and the `update` receiver so side effects cannot be invoked implicitly inside pure synchronous `update { ... }` blocks.
 
-**Fix:** install one lifecycle-aware collector at the feature/UI boundary and route the effect to the correct UI behavior. Put durable information—validation errors, banners, loading state, dialog visibility—in state. Do not use effects as a state synchronization channel.
+**Fix:** Move `task(...)` and `emitEvent(...)` outside `update { ... }`, directly inside the `on<Action>` / `onStart` / `observe` / `onError` handler body (or call `emitEvent(...)` inside `task { ... }`).
 
-## Runtime events appear to disappear
+## An action is dropped or `dispatch` returns `false`
 
-The runtime **events** flow is also single-consumer, not a broadcast. If multiple diagnostics consumers need independent delivery, register **StoreObserver** implementations instead. Observer notifications are delivered in order on a bounded background queue; slow observers do not block the serialized actor, but queue overflow is counted and diagnosed.
+The action queue is bounded by `EkamStoreConfig.actionBufferCapacity`. `dispatch` is non-suspending and returns `false` when the store is closed or full (emitting `ActionDroppedEvent` when open). A `true` return means queued, not committed.
 
-Keep synchronous store-created/store-closed registration callbacks short. They are lifecycle callbacks, not background notification delivery.
+**Fix:** Do not blindly retry every rejected action. Decide whether the UI should disable/throttle the trigger, use suspending `send(action)`, or tune capacity after measuring bursts.
+
+## A UI event is received by only one screen
+
+This is expected. `store.events` is a bounded single-consumer stream. Multiple collectors compete for items; they do not each receive copies.
+
+**Fix:** Install one `CollectEvents(viewModel.events)` collector at the route boundary. Put durable UI state—validation errors, dialogs, banners, loading flags—in `state`, not `events`.
+
+## Runtime diagnostics appear to disappear
+
+`store.diagnostics: Flow<StoreEvent>` is also a bounded single-consumer stream, separate from `store.events`. If multiple telemetry consumers need independent delivery, register `StoreObserver` implementations on `EkamRuntime`. Observer notifications run in order on a bounded background queue; overflow increments `droppedObserverNotificationCount` and emits `ObserverNotificationDroppedEvent`.
 
 ## Search results arrive out of order
 
-**Cause:** requests for one logical operation use independent keys or a policy that permits overlap.
+**Cause:** Requests for one logical operation use different keys or `TaskMode.Concurrent`.
 
-**Fix:** use one stable key and **ConcurrencyPolicy.Latest** for replaceable work such as search or refresh. If the domain needs stronger guarantees, include a request/version token in the result intent and reject stale results in the handler. Use **Concurrent** only when tasks are independent, **Sequential** for ordered same-key operations, and **Drop** to suppress duplicate work while a task is active.
+**Fix:** Use one stable key and `TaskMode.Latest` (with optional `debounce = 300.milliseconds`). Ekam cancels the previous task and verifies `taskJob.isActive` under `stateLock` before committing any `TaskScope.update`, `TaskScope.emitEvent`, or `onError` callback, preventing ghost writes. Use `Drop` to ignore duplicate taps while active, `Sequential` for FIFO ordered mutations, and `Concurrent` only for independent requests.
 
 ## A task is cancelled unexpectedly
 
 **Check:**
+- A newer same-key task started under `TaskMode.Latest`.
+- The owning store (or parent `viewModelScope`) closed/cancelled.
+- Your task caught `Throwable` or `CancellationException` and swallowed it.
 
-- Another same-key task may have started with **Latest**.
-- The owning store or parent may have begun shutdown.
-- A task may have been explicitly cancelled by its owner.
-- A cancellation exception may be caught too broadly and incorrectly converted into a normal failure.
-
-**Fix:** allow cancellation to propagate. Cancellation is lifecycle control, not a retryable failure. Do not catch **Throwable** and turn it into a success/failure intent without rethrowing cancellation. Use a different key or policy if concurrent execution is actually required.
+**Fix:** Always allow `CancellationException` to propagate—never swallow it, retry it, or pass it to `onError`.
 
 ## A task keeps running after a screen disappears
 
-A screen disappearing does not necessarily mean its ViewModel/store owner has ended. That is expected for configuration changes and retained navigation back stacks. Conversely, a store created in a composable or a coroutine launched outside the store may outlive the UI unexpectedly.
+A screen leaving composition does not immediately close its `ViewModel` during configuration changes or back-stack retention. Conversely, a store created inside a composable or an untracked coroutine may outlive the screen unexpectedly.
 
-**Fix:** create the store in a ViewModel or explicit feature owner. Track store work with **runAsync**. Use **WhileSubscribed** event sources when the stream should stop after the last state subscriber leaves. Close the store when the actual owner ends.
+**Fix:** Always host standalone stores in a thin `ViewModel` (`store.close()` in `onCleared()`). Keep async work inside `task(...)` and use `ObserveMode.WhileSubscribed(stopTimeoutMs)` for flows that should pause when no UI subscribes to `state`.
 
-## A store leaks or shutdown never completes
+## A child store stops (or stays alive) unexpectedly when its parent closes
 
-**Common causes:** untracked coroutines, blocking non-cancellable calls, a child forwarding job that cannot finish, or a resource that is not closed by its owner.
+Check the parent's `onClose` callback (ADR-013):
+- **Owned child:** `onClose = { child.close() }` closes the child when the parent closes.
+- **Borrowed / shared child:** omitting `child.close()` cancels only the parent's `observe(child.state)` / `observe(child.events)` collectors while leaving the child running.
 
-**Fix:**
+## Retry does not happen, or an operation runs twice
 
-- Keep store lifetime attached to a ViewModel/feature scope.
-- Do not launch independent work from handlers.
-- Use cancellable repository APIs; isolate blocking calls appropriately.
-- Use **closeAndJoin()** when deterministic cleanup is required.
-- Check child ownership and ensure a borrowed child is not accidentally expected to close with its parent.
+`TaskRetryPolicy` and `ObserveRetryPolicy` are opt-in and bounded. Failures must match `shouldRetry`, and `CancellationException` is never retried. Retrying re-executes the suspending block, so ensure retried network writes are idempotent (or use idempotency keys).
 
-## A child store stops when its parent closes
+## Persistence appears to skip intermediate states or restores defaults
 
-Check the ownership declaration:
+Persistence writes run asynchronously on `runtime.dispatchers.io` via a conflated queue—slow storage skips intermediate snapshots and persists the latest state. On Android, `SavedStateHandle.persist(key, saver)` falls back to `initialState` if the saved schema version is incompatible, unrecognized, or exceeds the payload budget.
 
-- **OWNED:** the parent connection closes the child.
-- **BORROWED:** the parent detaches the connection but leaves the child running.
-
-A child supports one active parent connection. Do not attach the same child to multiple parents concurrently. Map child state/effects explicitly; returning null intentionally ignores that update/effect.
-
-## A child cannot be attached to another parent
-
-The previous connection may still be active or its forwarding lifecycle may not have completed.
-
-**Fix:** detach/close the old connection and await cleanup before attaching the child elsewhere. Avoid racing parent teardown against child reattachment. Add a deterministic barrier-based test for the expected ordering.
-
-## Retry does not happen, or an operation happens twice
-
-Retry is opt-in and bounded. A failure must satisfy the retry predicate. Cancellation is never retried. A retry repeats the external operation; if a request may have reached the server before the client lost the response, a retry can duplicate a write.
-
-**Fix:** retry only recoverable failures and use idempotency keys for non-idempotent writes. Test attempt count and backoff with virtual time. Ekam does not replay external work merely because routing the result intent failed during store shutdown.
-
-## Persistence appears to skip intermediate states
-
-Persistence uses a conflated latest-snapshot queue. This is intentional: slow storage does not block transitions, and intermediate snapshots may be coalesced.
-
-**Fix:** persist durable current state, not every transition. If every event must be retained, use a separate durable event log/repository. Test that the final snapshot is persisted and that storage failure does not roll back committed state.
-
-## SavedStateHandle restores the default state
-
-Check the **StateSaver** schema version, key prefix, supported primitive value types, and configured payload size. The Android bridge falls back to the provided default state for invalid, unsupported, oversized, or newer saved schemas.
-
-**Fix:** keep saved payload small, version the schema, implement migration for supported older versions, and test restore/migration with Robolectric. Do not store credentials, large result lists, or database source-of-truth data in SavedStateHandle.
+**Fix:** Persist compact durable user input/drafts only, bump `schemaVersion` with a `migrate(...)` implementation when changing keys, and store durable domain records in repositories/databases.
 
 ## Studio does not show a store
 
-Studio does not automatically instrument an application. The host must explicitly install the optional tooling observer, register inspectable stores, and start the loopback server. Confirm the application and desktop client use the same local connection settings.
-
-The loopback transport is intended for trusted local development. Do not expose it on a network interface or treat loopback as authentication. Scrubbing history changes the tooling projection only; it does not rewind the live store.
+Studio does not auto-instrument apps. Install the optional tooling observer via `Ekam.configure { installTooling() }`, register inspectable stores, and start the loopback transport on trusted local development builds only. Time-travel scrubbing updates only the inspector's historical projection—never live `store.state`.
 
 ## Still stuck?
 
-Capture the exact source commit or package version, store configuration, task key/policy, relevant lifecycle owner, and a minimal reproduction. Redact credentials, tokens, personal data, and production state before sharing logs or traces.
-
-Read [Architecture overview](architecture/overview.md), [Lifecycle and concurrency](architecture/lifecycle-and-concurrency.md), [Testing cookbook](testing/cookbook.md), [FAQ](faq.md), and [Tutorial 2](tutorials/02-concurrency-and-flows.md) before filing an issue.
+Capture the exact source commit, `EkamStoreConfig`, task key/`TaskMode`, lifecycle owner, and a minimal `StoreTestHarness` reproduction. Always redact credentials, tokens, and PII before sharing traces.

@@ -1,12 +1,12 @@
 # Tutorial 2: Flows, Concurrency & Child Stores in Ekam 1.0
 
-Ekam 1.0 keeps one serialized transition loop while allowing typed asynchronous tasks and external event streams around it.
+Ekam 1.0 keeps one serialized single-writer actor while providing keyed asynchronous tasks, lifecycle-aware flow observation, and native child-store composition around it.
 
-## 1. Choose a task policy
+## 1. Choose a `TaskMode` (plus `debounce`, `retry`, and `onError`)
 
-`runAsync` accepts a key and a `ConcurrencyPolicy`. Tasks sharing a key follow the selected policy.
+`task(...)` accepts a key, a `TaskMode`, optional `debounce`, optional `TaskRetryPolicy`, and an actor-serialized `onError` handler:
 
-| Policy | Semantics | Example |
+| `TaskMode` | Semantics | Example |
 |---|---|---|
 | `Latest` | Cancel the previous same-key task and start the newest | Search, refresh |
 | `Drop` | Reject new same-key work while a task is active | Duplicate submit taps |
@@ -14,89 +14,109 @@ Ekam 1.0 keeps one serialized transition loop while allowing typed asynchronous 
 | `Concurrent` | Execute independently | Independent reads or telemetry |
 
 ```kotlin
-on<SearchIntent.QueryChanged> { intent ->
-  reduce { copy(query = intent.value, resultsLoading = true) }
-  runAsync(key = "search", policy = ConcurrencyPolicy.Latest) {
-    send(SearchIntent.ResultsLoaded(repository.search(intent.value)))
+on<SearchAction.QueryChanged> { action ->
+  update { copy(query = action.value, isLoading = true, errorMessage = null) }
+  task(
+    key = "search",
+    mode = TaskMode.Latest,
+    debounce = 300.milliseconds,
+    onError = { failure ->
+      update { copy(isLoading = false, errorMessage = failure.message ?: "Search failed") }
+    },
+  ) {
+    val results = repository.search(action.value)
+    update { copy(results = results, isLoading = false) }
   }
 }
 ```
 
-Task retry is opt-in and bounded:
+Task retry is opt-in and bounded via `TaskRetryPolicy`:
 
 ```kotlin
-runAsync(
+task(
   key = "receipt_sync",
-  policy = ConcurrencyPolicy.Sequential,
-  retryPolicy = RetryPolicy(
+  mode = TaskMode.Sequential,
+  retry = TaskRetryPolicy(
     maxAttempts = 3,
     initialDelayMs = 250,
     shouldRetry = { it is IOException },
   ),
+  onError = { failure ->
+    emitEvent(CheckoutEvent.ShowSnackbar(failure.message ?: "Sync failed"))
+  },
 ) {
   repository.syncReceipt()
-  send(CheckoutIntent.ReceiptSynced)
+  update { copy(synced = true) }
 }
 ```
 
-Cancellation is not retried. Ensure retryable work is idempotent. If external work completed but routing its result intent fails, the runtime does not replay that external operation.
+`CancellationException` is never swallowed, retried, or routed to `onError`. Superseded `Latest` tasks are checked for liveness under the store lock so they can never ghost-write via `TaskScope.update`, `TaskScope.emitEvent`, or `onError`. Ensure retryable work is idempotent.
 
-## 2. React to external streams with EventSource
+## 2. React to external streams with `observe(...)`
 
-Use `eventSource` for connectivity, database observations, flags, experiments, or other external flows:
+Use `observe(...)` for connectivity, Room/DataStore queries, feature flags, experiments, or any continuous `Flow`:
 
 ```kotlin
-val connectivity = eventSource(
-  name = "connectivity",
-  mode = SubscriptionMode.WhileSubscribed(stopTimeoutMs = 2_000),
-) {
-  platform.connectivity.status.map { status ->
-    AppIntent.ConnectivityChanged(status is ConnectivityStatus.Online)
-  }
-}
-
-val store = ekamStore<AppState, AppIntent, AppEffect>(
+val store = createStore<AppState, AppAction, AppEvent>(
   name = "AppStore",
   initialState = AppState(),
   scope = scope,
   runtime = runtime,
-  eventSources = listOf(connectivity),
 ) {
-  on<AppIntent.ConnectivityChanged> { intent ->
-    reduce { copy(isOnline = intent.isOnline) }
+  observe(
+    flow = platform.connectivity.status,
+    name = "connectivity",
+    mode = ObserveMode.WhileSubscribed(stopTimeoutMs = 2_000),
+    retry = ObserveRetryPolicy(maxAttempts = 3, initialDelayMs = 500),
+    onError = { failure ->
+      update { copy(connectivityError = failure.message) }
+    },
+  ) { status ->
+    update { copy(isOnline = status is ConnectivityStatus.Online, connectivityError = null) }
   }
 }
 ```
 
-`AlwaysActive` sources run for the store lifetime. `WhileSubscribed` sources follow subscriptions to the store's state flow and stop after their configured timeout. Event-source retry is separate from task retry.
+- `ObserveMode.AlwaysActive` collects for the full store lifetime.
+- `ObserveMode.WhileSubscribed(stopTimeoutMs)` collects only while `store.state` has active subscribers, stopping after the configured timeout.
+- `ObserveRetryPolicy` is separate from `TaskRetryPolicy` because stream and task lifecycles differ.
+- Both `onEach` and `onError` route through the single-writer actor via suspending `send` so emissions and recovery are never silently dropped under backpressure.
 
-## 3. Compose child stores explicitly
+## 3. Compose child stores natively with `observe` + `onClose`
 
-A child connection requires explicit state and effect mappings plus an ownership policy:
+Child stores compose directly using the exact same `observe(...)` verb and `onClose` callback (ADR-013)—no wrapper connection API required:
 
 ```kotlin
-val connection = parent.connectChildStore(
-  child = filterStore,
-  ownership = ChildStoreOwnership.OWNED,
-  mapStateToParentIntent = { childState ->
-    ParentIntent.FilterChanged(childState.selectedFilter)
-  },
-  mapEffectToParentIntent = { childEffect ->
-    null // Ignore child effects, or map them to parent intents.
-  },
-  onFailure = { error -> logger.warn("Child forwarding failed", error) },
-)
+val parent = createStore<ParentState, ParentAction, ParentEvent>(
+  name = "ParentStore",
+  initialState = ParentState(filter = filterStore.state.value),
+  scope = scope,
+  runtime = runtime,
+  onClose = { filterStore.close() }, // Owned child; omit for a borrowed/shared child
+) {
+  observe(filterStore.state, name = "filter-state") { childState ->
+    update { copy(filter = childState) }
+  }
+
+  observe(filterStore.events, name = "filter-events") { childEvent ->
+    when (childEvent) {
+      is FilterEvent.ResetApplied -> emitEvent(ParentEvent.ShowSnackbar("Filters cleared"))
+    }
+  }
+
+  on<ParentAction.Filter> { action ->
+    filterStore.dispatch(action.nested)
+  }
+}
 ```
 
-- `OWNED`: closing the parent connection closes the child.
-- `BORROWED`: closing the connection detaches the child but leaves it running.
-- A child can have one active parent connection.
-- State/effect mapping and forwarding failures are isolated and can be reported through `onFailure`.
-- `closeAndJoin()` waits for forwarding jobs and owned child shutdown.
+- **Owned child:** pass `onClose = { child.close() }`. Closing the parent closes the child idempotently.
+- **Borrowed / shared child:** omit `child.close()` from `onClose`. Closing the parent cancels only the parent's `observe(...)` collectors while leaving the shared child alive.
+- Child state and events always enter the parent through its single-writer actor; child task failures stay isolated inside the child store.
 
 ## 4. Runtime diagnostics
 
-Pass observers through an immutable `EkamRuntime`:
+Pass `StoreObserver` implementations through an immutable `EkamRuntime`:
 
 ```kotlin
 val runtime = EkamRuntime(
@@ -106,12 +126,13 @@ val runtime = EkamRuntime(
 )
 ```
 
-The runtime calls observer hooks for intents, transitions, task lifecycle, terminal task failures, event-source failures, persistence failures, dropped effects, and strict-mode warnings. Observer exceptions are isolated from store execution.
+`StoreObserver` receives callbacks for actions, transitions, task lifecycle, terminal task failures, observe-stream failures, persistence failures, dropped UI events, and strict-mode warnings. Transition/task/persistence notifications run on a bounded asynchronous observer queue; lifecycle callbacks (`onStoreCreated`, `onStoreClosed`) are synchronous and exception-isolated.
 
-Runtime `events` are a single-consumer diagnostic stream, not a broadcast. Use the observer list for cross-cutting telemetry that must be delivered independently of UI collectors.
+`store.diagnostics: Flow<StoreEvent>` is a per-store bounded single-consumer diagnostic stream (separate from `store.events: Flow<E>`). Use `StoreObserver` for cross-cutting telemetry across all stores.
 
 ## 5. Backpressure and shutdown
 
-Intent, effect, and sequential task queues are bounded by `EkamStoreConfig`. `dispatch` returns `false` when the store cannot accept an intent and publishes an `IntentDroppedEvent` when the store is open but its intent queue is full. `send` fails instead of silently dropping work. Configure capacities based on expected bursts and ensure callers handle overload.
-
-Use `close()` for immediate cancellation and `closeAndJoin()` when the owner must await task and child cleanup.
+Action, UI event, diagnostic, observer, and sequential task queues are all bounded by `EkamStoreConfig`.
+- `dispatch(action)` returns `false` when the store is closed or full, emitting `ActionDroppedEvent` on saturation.
+- `send(action)` suspends until the action's synchronous handler commits on the actor, or throws on closure/cancellation/handler failure.
+- Use `close()` for immediate idempotent cancellation and `closeAndJoin()` when the owner must await full task, persistence, observer, and `onClose` cleanup.

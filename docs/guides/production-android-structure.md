@@ -7,7 +7,7 @@ This guide shows how to place Ekam in a real Android application without turning
 ~~~mermaid
 flowchart TB
   App[app: navigation, DI composition root]
-  Feature[feature modules: contracts, store, UI]
+  Feature[feature modules: contracts, standalone store, thin ViewModel, UI]
   Data[data: repositories and data sources]
   Domain[domain: models and use cases]
   EkamAndroid[ekam-android]
@@ -26,33 +26,27 @@ flowchart TB
   App --> EkamAndroid
 ~~~
 
-Keep the app module as the composition root: navigation, dependency injection setup, root platform instance, and feature entry points. Feature modules own their state contract, store factory/holder, and UI. Repositories own data access and map remote/database models to domain models. The Ekam core is not a repository, network client, navigation framework, or DI container.
+Keep the app module as the composition root: navigation, dependency injection setup, root `EkamPlatform` / `EkamRuntime`, and feature entry points. Feature modules own their state contract, standalone store factory, thin `ViewModel`, and Compose UI. Repositories own data access and map remote/database models to domain models. `:ekam-core` is never a repository, network client, navigation framework, or DI container.
 
 ## Where business logic belongs
 
-A useful rule is: **the store coordinates a feature; the domain decides what the business means; the repository obtains and persists data; the UI presents the result.** Do not put every decision in the store merely because it was triggered by an intent.
+A useful rule is: **the store coordinates a feature; the domain decides what the business means; the repository obtains and persists data; the UI presents the result.** Do not put every decision in the store merely because it was triggered by an action.
 
 | Responsibility | Put it here | Examples |
 |---|---|---|
-| Business policy and decisions | `domain/` (often a use case or domain service) | Eligibility, pricing and discounts, order limits, business authorization, workflow rules, calculations that must be consistent across entry points |
+| Business policy and decisions | `domain/` (use case or domain policy) | Eligibility, pricing and discounts, order limits, business authorization, workflow rules, calculations that must stay consistent across entry points |
 | Data access and persistence | `data/` / repository implementation | HTTP, database queries, cache policy, vendor SDK calls, DTO/entity mapping |
-| Feature orchestration and presentation state | Feature store | Handle intents, set loading/error state, call a use case or repository through `runAsync`, map results to state, emit transient effects |
+| Feature orchestration and presentation state | Standalone feature store (`createStore`) | Handle `on<Action>`, set loading/error state via `update`, call use cases/repositories inside `task(...)`, observe reactive streams via `observe(...)`, emit ephemeral cues via `emitEvent(...)` |
 | Screen-specific interaction | UI / presentation | Text-field focus, animation, formatting, local visual selection, rendering |
-| App-wide wiring and navigation | `app/` composition root | Construct dependencies, choose implementations, connect feature entry points and navigation |
+| App-wide wiring and navigation | `app/` composition root | Construct dependencies, configure `EkamRuntime`, connect feature entry points and navigation |
 
 ### A practical decision rule
 
-Put a rule in the domain layer when it answers a business question and must remain correct regardless of which screen, API, background job, or feature invokes it. Keep a small interaction rule in the store when it exists only to shape the current feature's UI—for example, rejecting a blank search query before starting a request. Keep formatting and purely visual decisions in the UI.
-
-A use case should express a meaningful application action or business policy, not wrap every repository method in a class. Small applications can keep domain code in a package rather than creating a separate Gradle module. The boundary matters more than the folder or module name.
-
-For example, a checkout store should not calculate the authoritative discount itself. It should call a domain operation such as `CalculateCheckoutTotal` (or `PlaceOrder`) and render the returned total/result. The use case can depend on domain contracts; repository implementations remain behind those contracts. The store remains responsible for loading/error state and translating the result into feature state.
+Put a rule in the domain layer when it answers a business question and must remain correct regardless of which screen, API, background job, or feature invokes it. Keep a small interaction guard in the store when it exists only to shape the current feature's UI—for example, ignoring a blank search query before starting a request. Keep formatting and purely visual decisions in the UI.
 
 **Avoid both extremes:** do not turn the store into a god object containing business policy, networking, and persistence; do not create a use-case class for every trivial line of code. Extract domain behavior when it is meaningful, reusable, independently testable, or correctness-critical.
 
 ## Suggested source layout
-
-For a medium-to-large Android app:
 
 ~~~text
 app/
@@ -68,54 +62,38 @@ core/
   designsystem/
 
 feature/
-  home/
-    contract/
-    HomeStore.kt
-    HomeViewModel.kt
-    HomeScreen.kt
-  profile/
-    contract/
-    ProfileStore.kt
-    ProfileViewModel.kt
-    ProfileScreen.kt
+  catalog/
+    CatalogContract.kt
+    CatalogStore.kt
+    CatalogViewModel.kt
+    CatalogScreen.kt
   checkout/
-    contract/
+    CheckoutContract.kt
     CheckoutStore.kt
     CheckoutViewModel.kt
     CheckoutScreen.kt
 
 data/
-  account/
-    AccountRepository.kt
-    AccountRepositoryImpl.kt
-    remote/
-    local/
-  checkout/
-    CheckoutRepository.kt
-    remote/
-    local/
+  catalog/
+    CatalogRepository.kt
+    CatalogRepositoryImpl.kt
 ~~~
-
-This is a logical layout; Gradle modules can be consolidated for a small app. Avoid creating a separate module for every file or every store.
 
 ### How the Weather sample maps to this layout
 
-The [Weather sample](../../samples/weather-app/) intentionally demonstrates this architecture as a **single Gradle app module**. Its packages preserve the same dependency boundaries without introducing separate Gradle modules for a small, self-contained reference app:
+The [Weather sample](../../samples/weather-app/) demonstrates this architecture cleanly as a **single Gradle app module**:
 
-| Suggested responsibility | Weather sample package/files |
+| Responsibility | Weather sample package/files |
 |---|---|
 | App composition root, navigation, platform setup | `com.example.ekamweather` — `WeatherApp`, `MainActivity` |
-| Domain models and repository contract | `domain/` — `WeatherModels.kt`, `WeatherRepository.kt` |
+| Domain models, policies, and repository contract | `domain/` — `WeatherModels.kt`, `WeatherBriefingPolicy.kt`, `WeatherRepository.kt` |
 | Data implementation and API parsing | `data/` — `OpenMeteoWeatherRepository.kt`, `OpenMeteoParser.kt` |
-| Feature contract, store, owner, platform ports | `presentation/` — `WeatherContract.kt`, `WeatherStore.kt`, `WeatherViewModel.kt`, `WeatherPlatformPorts.kt` |
+| Feature contract, standalone store, decomposed handlers, thin ViewModel | `presentation/` — `WeatherContract.kt`, `WeatherStore.kt`, `WeatherForecastHandlers.kt`, `WeatherViewModel.kt`, `WeatherPlatformPorts.kt` |
 | Feature UI | `ui/` — `WeatherScreen.kt`, `DayDetailScreen.kt`, `PlatformPortsDialog.kt` |
 
-In a larger application, these package boundaries can be promoted into independently buildable Gradle modules—for example, `feature:weather`, `core:domain`, and `data:weather`—when independent ownership, reuse, build isolation, or team boundaries justify the extra structure. The sample's single-module setup is a deliberate simplification, not a different architecture.
+## 1. Define a plain feature contract (no marker interfaces)
 
-
-## 1. Define a feature contract
-
-Keep state immutable and UI-oriented. Intents describe user actions and asynchronous results. Effects represent transient UI actions only.
+Keep state immutable and UI-oriented. Actions describe user input. Events represent ephemeral UI cues only.
 
 ~~~kotlin
 data class CatalogState(
@@ -123,25 +101,21 @@ data class CatalogState(
   val items: List<CatalogItem> = emptyList(),
   val isLoading: Boolean = false,
   val errorMessage: String? = null,
-) : EkamState
+)
 
-sealed interface CatalogIntent : EkamIntent {
-  data class QueryChanged(val value: String) : CatalogIntent
-  data object Refresh : CatalogIntent
-  data class Loaded(val items: List<CatalogItem>) : CatalogIntent
-  data class Failed(val message: String) : CatalogIntent
+sealed interface CatalogAction {
+  data class QueryChanged(val value: String) : CatalogAction
+  data object Refresh : CatalogAction
 }
 
-sealed interface CatalogEffect : EkamEffect {
-  data class ShowMessage(val message: String) : CatalogEffect
+sealed interface CatalogEvent {
+  data class ShowMessage(val message: String) : CatalogEvent
 }
 ~~~
 
-Do not place Android **Context**, **NavHostController**, **Activity**, or mutable repository objects in state. Store stable identifiers and serializable/domain values instead.
+Never place Android `Context`, `NavHostController`, `Activity`, or mutable repository objects in state.
 
 ## 2. Keep repositories outside the store
-
-The repository interface is owned by the domain/data boundary and injected into the feature. The implementation can combine Retrofit/OkHttp, Room, DataStore, or another persistence provider. Ekam does not require a particular repository library.
 
 ~~~kotlin
 interface CatalogRepository {
@@ -149,110 +123,121 @@ interface CatalogRepository {
 }
 ~~~
 
-Use a fake implementation in tests. The store orchestrates user intent and state; it should not know how HTTP requests are built or SQL queries are structured.
+Inject a fake implementation in unit tests. The store orchestrates user actions and state; it never builds HTTP requests or SQL queries.
 
-## 3. Build the feature store
+## 3. Build a Standalone Store (pure JVM, directly unit-testable)
 
 ~~~kotlin
-fun createCatalogStore(
-  scope: CoroutineScope,
-  runtime: EkamRuntime,
-  repository: CatalogRepository,
-): EkamStore<CatalogState, CatalogIntent, CatalogEffect> =
-  ekamStore(
+class CatalogStore @Inject constructor(
+  private val repository: CatalogRepository,
+  private val runtime: EkamRuntime = EkamRuntime(),
+) {
+  fun create(
+    scope: CoroutineScope,
+    persistence: StatePersistence<CatalogState>? = null,
+  ): EkamStore<CatalogState, CatalogAction, CatalogEvent> = createStore(
     name = "CatalogStore",
     initialState = CatalogState(),
     scope = scope,
     runtime = runtime,
+    persistence = persistence,
   ) {
-    on<CatalogIntent.QueryChanged> { intent ->
-      reduce { copy(query = intent.value, isLoading = true, errorMessage = null) }
-      runAsync(
+    on<CatalogAction.QueryChanged> { action ->
+      update { copy(query = action.value, isLoading = true, errorMessage = null) }
+      task(
         key = "catalog-search",
-        policy = ConcurrencyPolicy.Latest,
-        onFailure = { failure ->
-          CatalogIntent.Failed(failure.message ?: "Catalog search failed")
+        mode = TaskMode.Latest,
+        debounce = 300.milliseconds,
+        onError = { failure ->
+          val msg = failure.message ?: "Catalog search failed"
+          update { copy(isLoading = false, errorMessage = msg) }
+          emitEvent(CatalogEvent.ShowMessage(msg))
         },
       ) {
-        send(CatalogIntent.Loaded(repository.search(intent.value)))
+        val items = repository.search(action.value)
+        update { copy(items = items, isLoading = false) }
       }
     }
 
-    on<CatalogIntent.Refresh> {
-      val currentQuery = state.query
-      reduce { copy(isLoading = true, errorMessage = null) }
-      runAsync(
+    on<CatalogAction.Refresh> {
+      val currentQuery = currentState.query
+      update { copy(isLoading = true, errorMessage = null) }
+      task(
         key = "catalog-search",
-        policy = ConcurrencyPolicy.Latest,
-        onFailure = { failure ->
-          CatalogIntent.Failed(failure.message ?: "Catalog refresh failed")
+        mode = TaskMode.Latest,
+        onError = { failure ->
+          val msg = failure.message ?: "Catalog refresh failed"
+          update { copy(isLoading = false, errorMessage = msg) }
+          emitEvent(CatalogEvent.ShowMessage(msg))
         },
       ) {
-        send(CatalogIntent.Loaded(repository.search(currentQuery)))
+        val items = repository.search(currentQuery)
+        update { copy(items = items, isLoading = false) }
       }
-    }
-
-    on<CatalogIntent.Loaded> { result ->
-      reduce { copy(items = result.items, isLoading = false) }
-    }
-
-    on<CatalogIntent.Failed> { failure ->
-      reduce { copy(isLoading = false, errorMessage = failure.message) }
-      effect(CatalogEffect.ShowMessage(failure.message))
     }
   }
+}
 ~~~
 
-In production, map repository failures into a typed failure intent or use **runAsync(onFailure = { ... })**, and choose retry behavior intentionally. Do not let an exception leave the UI permanently loading.
+Use `onError` on `task(...)` so exceptions always clear `isLoading` and never leave the UI stuck.
 
-## 4. Let the ViewModel own the store
+## 4. Host in a Thin ViewModel (no `EkamViewModel` inheritance)
 
-For Android, **:ekam-android** includes **EkamViewModel**, **SavedStateHandle.persist(...)**, **collectState()**, and **CollectEffects** helpers. A ViewModel is a natural feature owner because it survives configuration changes and has a clear shutdown boundary.
+Android hosting standardizes on the **Standalone Store + Thin ViewModel** pattern (~15 lines):
 
-A straightforward alternative is to create the store in a regular ViewModel using **viewModelScope** and close it from **onCleared()**. Do not create a store inside a composable function body.
+~~~kotlin
+@HiltViewModel
+class CatalogViewModel @Inject constructor(
+  catalogStore: CatalogStore,
+  savedStateHandle: SavedStateHandle,
+) : ViewModel() {
+  private val store = catalogStore.create(
+    scope = viewModelScope,
+    persistence = savedStateHandle.persist("catalog_draft", CatalogStateSaver),
+  )
+  val state: StateFlow<CatalogState> = store.state
+  val events: Flow<CatalogEvent> = store.events
+  fun onAction(action: CatalogAction) { store.dispatch(action) }
+  override fun onCleared() { store.close(); super.onCleared() }
+}
+~~~
 
-The Android integration's **EkamViewModel** base class accepts the store name, default state, optional **SavedStateHandle** and **StateSaver**, runtime/config, event sources, and the DSL block. Use the helper when it fits; a regular ViewModel is equally valid.
+Never construct a store inside a `@Composable` function body (`:ekam-lint` enforces this with `EkamStoreCreatedInComposable`).
 
-## 5. Collect state and effects once
+## 5. Collect state and events once
 
-Use lifecycle-aware state collection (**collectAsStateWithLifecycle()** or the Ekam **collectState()** extension). Use one **CollectEffects** collector for a store. The effects flow is single-consumer, so multiple screens collecting the same store's effects will compete for events.
-
-Keep navigation and snackbar handling at the UI/navigation boundary. The store emits a typed effect; the host translates it into a navigation command or UI message. Do not inject **NavController** into the core store.
+In your Compose route:
+- Collect `state` via `viewModel.state.collectAsStateWithLifecycle()`.
+- Collect `events` once via `CollectEvents(viewModel.events) { ... }` (uses `repeatOnLifecycle(Lifecycle.State.STARTED)`).
+- Keep navigation and snackbar handling at the Compose route boundary; never inject `NavController` into a store.
 
 ## 6. Persistence and process recreation
 
-Use **StateSaver&lt;S&gt;** to select durable fields and define a schema version. On Android, pass **savedStateHandle.persist(stateSaver)** to the store (or use the **EkamViewModel** helper). Keep the saved payload small and stable; Android SavedState is not a replacement for a database. Persist identifiers and user-entered draft state, not large result sets or credentials.
-
-For durable business data, persist through the repository/database. Ekam state persistence restores a UI/feature snapshot; it does not replace source-of-truth storage.
+Implement `StateSaver<S>` in pure Kotlin and bridge it in the thin `ViewModel` via `savedStateHandle.persist("key", saver)` from `:ekam-android`. Persist compact, versioned draft/selection state only; durable business data belongs in repositories/databases.
 
 ## 7. Dependency injection and runtime
 
-Create one immutable **EkamRuntime** in the application composition root and inject it into feature owners. It contains dispatchers, clock, default config, and observer registrations. The optional **:ekam-hilt** module assembles platform bindings and runtime/observer/network-interceptor multibindings for Hilt apps. Manual DI and Koin remain valid; core has no mandatory DI dependency.
-
-Do not assume a port interface means Ekam ships a production vendor SDK adapter. The application owns Firebase, analytics, crash reporting, feature flag, network, and other vendor adapters and credentials.
+Create one immutable `EkamRuntime` in the application composition root and inject it into standalone stores. The optional `:ekam-hilt` module wires `EkamPlatform`, `EkamRuntime`, `Set<StoreObserver>`, and `Set<EkamNetworkInterceptor>` automatically. Manual DI and Koin remain equally valid.
 
 ## 8. Navigation and multi-feature composition
 
-The app module owns the navigation graph and passes route arguments/feature inputs into feature owners. A feature should request navigation by emitting a typed effect or calling an app-owned navigation interface; it should not reach across to another feature's internal store.
+Keep navigation graph ownership in `app/` and emit typed events from feature stores when navigation is requested.
 
-Use child stores when a sub-feature has a meaningful independent state lifecycle and needs explicit parent coordination. Avoid composing every small UI component as a child store. Define ownership (**OWNED** or **BORROWED**) and state/effect mappings, and never attach one child to multiple parents concurrently.
+When a screen genuinely needs modular sub-state machines, compose child stores natively with `observe(child.state)`, `observe(child.events)`, and `onClose = { child.close() }` (owned) or without closing (borrowed), per [ADR-013](../../feature/adrs/ADR-013-child-store-composition.md). You can also decompose large stores cleanly by extracting domain policies and `StoreBuilder`/`HandlerScope` helper extension files (see `WeatherForecastHandlers.kt`).
 
 ## 9. Production checklist
 
-- [ ] Store creation happens in a stable ViewModel/feature owner, not recomposition.
-- [ ] Feature contracts contain immutable state, typed intents, and transient effects.
-- [ ] Repository interfaces isolate data access from stores.
-- [ ] All I/O runs through tracked Ekam tasks or a separately owned service.
-- [ ] Task keys and concurrency policies reflect business semantics.
-- [ ] Failures clear loading state and produce a recoverable UI model.
-- [ ] One lifecycle-aware effect collector exists per store.
+- [ ] Store is a pure-JVM standalone factory hosted by a thin `ViewModel`, never created in a composable.
+- [ ] Contracts use plain immutable data classes and sealed `Action`/`Event` hierarchies (no marker interfaces).
+- [ ] Repositories and domain policies stay outside the store.
+- [ ] All I/O runs inside `task(...)` or `observe(...)`; `update { ... }` stays pure and synchronous.
+- [ ] Task keys, `TaskMode`, `debounce`, `TaskRetryPolicy`, and `onError` reflect product semantics.
+- [ ] One `CollectEvents` collector exists per store.
 - [ ] Saved-state payload is small, versioned, and excludes secrets.
-- [ ] Durable business data lives in repositories/databases.
 - [ ] Runtime and observers are configured once at the composition root.
-- [ ] Vendor SDK adapters and credentials remain application-owned.
-- [ ] Child ownership and shutdown are explicit.
-- [ ] Tests cover reducers, async tasks, retries, cancellation, persistence, and feature wiring.
+- [ ] Owned children close in `onClose`; borrowed children do not.
+- [ ] Standalone store unit tests use `StoreTestHarness` (`store.test(this)`).
 
 ## Learn by example
 
-The repository's **samples/todo-app** is a standalone consumer build, while **feature:roastops** demonstrates a richer feature store with a repository-like data boundary, platform ports, event sources, and owned child stores. See [Tutorial 1](../tutorials/01-first-feature.md), [Dependency Injection](../tutorials/07-dependency-injection.md), and [Lifecycle and concurrency](../architecture/lifecycle-and-concurrency.md).
+Explore `samples/todo-app`, `samples/weather-app`, and `feature/roastops`. See [Tutorial 1](../tutorials/01-first-feature.md), [Dependency Injection](../tutorials/07-dependency-injection.md), and [Lifecycle and concurrency](../architecture/lifecycle-and-concurrency.md).

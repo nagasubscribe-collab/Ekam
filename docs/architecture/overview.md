@@ -1,28 +1,28 @@
 # Ekam 1.0 architecture overview
 
-Ekam separates the serialized state runtime from Android integration, dependency injection, test utilities, and optional developer tooling. The module graph is intentionally layered: the core has no Android, Compose, Hilt, desktop, or tooling dependency.
+Ekam separates the serialized state runtime from Android integration, dependency injection, test utilities, and optional developer tooling. The module graph is intentionally layered: `:ekam-core` has no Android, Compose, Hilt, desktop, or tooling dependency.
 
 ## Module responsibilities
 
 | Module | Actual role | Dependency notes |
 |---|---|---|
-| `:ekam-core` | Kotlin/JVM store contract and DSL, serialized transitions, task policies, event sources, observers, child composition, platform-neutral persistence | Foundation module; depends on Kotlin coroutines only. |
-| `:ekam-platform` | Android-backed platform service contracts/default adapters, runtime conversion helpers | Android library; exposes `:ekam-core`. Not a pure Kotlin module. |
-| `:ekam-android` | ViewModel/lifecycle/Compose helpers, SavedStateHandle persistence bridge, navigation adapter | Android library; exposes core and platform. Publishes the custom Lint artifact. |
-| `:ekam-hilt` | Hilt bindings and multibindings for platform/runtime observers/interceptors | Optional Android library; depends on platform. |
-| `:ekam-testing` | Test harness, virtual clock/dispatchers, platform fakes, Compose test helpers | Test support module; exposes core, platform, and Android test APIs. |
-| `:ekam-tooling` | Opt-in inspector observer/registry, protocol, strict-mode validation, time-travel projection | Kotlin/JVM module; depends on core. |
-| `:ekam-flow-model` | Flow/graph model used by developer tooling | Depends on core and tooling; it is not a dependency of core. |
-| `:studio:desktop` | Standalone Compose Desktop inspector | Depends on tooling; not pulled into ordinary Android consumers. |
-| `:ekam-ai-api` | Provider-neutral AI-facing API/contracts | Standalone Kotlin/JVM module; no dependency on the store runtime. |
-| `:ekam-lint` | Custom Android Lint detector | Packaged into the Android AAR through `lintPublish`; not an application runtime dependency. |
+| `:ekam-core` | Pure-JVM Unified 6-Verb MVI DSL (`@EkamDsl`), single-writer FIFO actor, keyed `task(...)` scheduler (`TaskMode`, `debounce`, `TaskRetryPolicy`), `observe(...)` (`ObserveMode`, `ObserveRetryPolicy`), `StoreObserver`, platform-neutral `StatePersistence` | Foundation module; depends on Kotlin coroutines only. |
+| `:ekam-platform` | Android-backed platform service contracts/default adapters and runtime conversion helpers | Android library; exposes `:ekam-core`. |
+| `:ekam-android` | `CollectEvents`, `collectState()`, `SavedStateHandle.persist(...)`, Compose navigation adapter | Android library; exposes core and platform. Publishes the custom Lint artifact. |
+| `:ekam-hilt` | Hilt bindings for `EkamPlatform`, `EkamRuntime`, platform ports, and `StoreObserver`/`EkamNetworkInterceptor` multibindings | Optional Android library; depends on platform. |
+| `:ekam-testing` | `StoreTestHarness` (`store.test(this)`), `TestClock`, `TestEkamDispatchers`, platform fakes, `EkamComposeRobot` | Test support module; exposes core, platform, and Android test APIs. |
+| `:ekam-tooling` | Opt-in inspector observer/registry, ADR-012 wire protocol, strict-mode validation, read-only time-travel projection | Kotlin/JVM module; depends on core. |
+| `:ekam-flow-model` | Flow/graph model used by developer tooling | Depends on core and tooling; never a dependency of core. |
+| `:studio:desktop` | Standalone Compose Desktop inspector | Depends on tooling; not pulled into Android consumers. |
+| `:ekam-ai-api` | Provider-neutral AI-facing API/contracts and prompt catalog | Standalone Kotlin/JVM module; no runtime coupling. |
+| `:ekam-lint` | Custom Android Lint detector (`EkamStoreCreatedInComposable` for `createStore`/`createStateStore`) | Packaged into `:ekam-android` via `lintPublish`. |
 | `:ekam-bom`, `:ekam-catalog` | Dependency alignment and version-catalog publication metadata | Distribution metadata, not runtime layers. |
 
-The application repository also contains feature modules, the Showcase app, and the standalone Todo consumer sample. These are consumers and examples, not dependencies required by Ekam core.
+The repository also includes feature modules, the Showcase app, the standalone Todo sample (`samples/todo-app`), and the standalone Weather sample (`samples/weather-app`).
 
 ## Actual module dependency boundaries
 
-The diagram below reflects the project dependencies declared in the Gradle module build files. Solid arrows mean a project dependency; dotted arrows indicate test-only or packaging/host relationships.
+Solid arrows indicate project dependencies; dotted arrows indicate test-only or packaging/host relationships.
 
 ~~~mermaid
 flowchart TB
@@ -31,7 +31,7 @@ flowchart TB
     RoastOps["feature:roastops"]
     InspectorFeature["feature:inspector"]
     OtherFeatures["feature:lab / feature:adrs"]
-    Todo["Standalone Todo sample"]
+    Samples["samples/todo-app & samples/weather-app"]
   end
 
   subgraph AndroidLayer["Android integration"]
@@ -63,7 +63,7 @@ flowchart TB
   InspectorFeature --> Core
   InspectorFeature --> Flow
   InspectorFeature --> Tooling
-  Todo --> Android
+  Samples --> Android
   Platform --> Core
   Android --> Platform
   Android --> Core
@@ -79,31 +79,26 @@ flowchart TB
   App -. dependency alignment .-> Metadata
 ~~~
 
-**Important:** `:ekam-core` does not depend on `:ekam-platform`, `:ekam-android`, `:ekam-hilt`, `:ekam-testing`, `:ekam-tooling`, Studio, or vendor SDKs. Tooling is installed through the core observer extension point; this preserves the optional boundary. The diagram intentionally shows the direction from an integration to the lower-level contract it consumes.
-
-Gradle files and the CI architecture-boundary checks are the authority if this diagram and a future source change ever disagree.
+**Important:** `:ekam-core` never depends on `:ekam-platform`, `:ekam-android`, `:ekam-hilt`, `:ekam-testing`, `:ekam-tooling`, Studio, or vendor SDKs. Tooling plugs in exclusively via `StoreObserver`.
 
 ## Runtime path
 
-1. A UI or feature dispatches a typed intent to its store.
-2. The core accepts it into a bounded intent queue. The serialized actor executes one matching handler at a time.
-3. The handler commits immutable state through `reduce { ... }`, may enqueue a one-shot effect, and may schedule tracked work with `runAsync`.
-4. A task executes suspendable work outside the transition handler and returns through a typed intent using `send(...)`.
-5. The actor processes the result as another serialized transition.
-6. State collectors observe the latest state. One lifecycle-aware collector handles the single-consumer effects stream.
-7. Optional observers receive ordered notifications through a bounded background queue. Optional tooling projects approved diagnostics/snapshots for developer inspection.
+1. A UI or feature calls `store.dispatch(action)` (non-blocking sink returning `Boolean`) or `store.send(action)` (suspending until synchronous commit).
+2. The single-writer FIFO actor runs the exact concrete `on<Action>` handler (verified at build time against duplicates and abstract/interface types).
+3. Inside `HandlerScope` (`@EkamDsl`), the handler mutates immutable state via pure synchronous `update { copy(...) }`, optionally emits ephemeral cues via `emitEvent(...)`, and optionally schedules keyed async work via `task(key, mode, debounce, retry, onError) { ... }`.
+4. Continuous streams registered with `observe(flow, name, mode, retry, onError)` also route emissions and errors through the single-writer actor.
+5. Inside `task(...)`, `TaskScope.update` and `TaskScope.emitEvent` send internal messages back through the actor, verifying task liveness under `stateLock` before committing so cancelled/superseded tasks can never ghost-write.
+6. UI collects `state: StateFlow<S>` with `collectAsStateWithLifecycle()` and collects `events: Flow<E>` once with `CollectEvents(viewModel.events)`.
+7. Optional `StoreObserver`s receive ordered notifications on a bounded asynchronous queue; `store.diagnostics: Flow<StoreEvent>` exposes per-store runtime diagnostics separately from `store.events`.
 
 ## Correctness and ownership boundaries
 
-- **Core owns runtime correctness:** serialization, state transitions, task tracking, cancellation, bounded queue semantics, child ownership, and persistence contracts.
-- **The domain owns business meaning:** business policies, calculations, validation that must be consistent across entry points, and application workflows. These are ordinary application code, not Ekam runtime responsibilities.
-- **Feature stores own orchestration:** translate intents into domain/repository calls, coordinate tracked work, and map outcomes into immutable UI state and transient effects. They should not become the authoritative home for cross-feature business rules.
-- **Repositories own data access:** remote/local data sources, persistence, vendor SDK adapters, credentials, and mapping between external models and domain models.
-- **Android integration owns platform lifecycle:** ViewModel, Compose collection, SavedStateHandle, and Android navigation adapters stay outside core.
-- **DI is optional:** Hilt is an integration module; manual construction and other DI containers are valid.
-- **Testing is a consumer:** test fixtures depend on the public modules they exercise; production core does not depend on test support.
-- **Tooling is opt-in:** standard application runtime does not require Studio or the tooling protocol.
-- **Time travel is observational:** scrubbing changes the inspector's historical projection, never the live store state or side effects.
+- **Core owns runtime correctness:** actor serialization, `@EkamDsl` guardrails, keyed task concurrency, cancellation propagation, bounded queues, and platform-neutral persistence.
+- **Domain/use cases own business meaning:** authoritative policies, calculations, eligibility, and workflows that must remain consistent across screens.
+- **Standalone feature stores own orchestration:** handle actions, coordinate `task`/`observe` work, and map outcomes into immutable state and ephemeral events.
+- **Repositories own data access:** HTTP, databases, caching, vendor SDKs, and DTO mapping.
+- **Thin Android `ViewModel`s own platform lifecycle:** construct the standalone store on `viewModelScope`, wire `SavedStateHandle.persist(...)`, expose `state`/`events`, forward `onAction`, and call `store.close()` in `onCleared()`.
+- **Tooling is opt-in and observational:** time-travel scrubbing updates only the inspector's historical projection, never live `store.state`.
 
 ## Learn next
 

@@ -89,9 +89,9 @@ object EkamAdrCatalog {
         "In-memory uncollected events do not survive abrupt OS process death",
       ),
       alternativesRejected = "Replayable SharedFlow (sticky duplicate-navigation bugs); Pure State-only events for every toast (heavy Ack ceremony).",
-      contractSnippet = """store.CollectEffects { effect ->
-  when (effect) {
-    is Effect.ShowSnackbar -> snackbar.showSnackbar(effect.msg)
+      contractSnippet = """CollectEvents(viewModel.events) { event ->
+  when (event) {
+    is SearchEvent.ShowSnackbar -> snackbar.showSnackbar(event.message)
   }
 }""",
     ),
@@ -240,8 +240,8 @@ android { namespace = "com.acme.feature.checkout" }""",
       chosen = "3-file feature convention, compiler exhaustiveness, zero-codegen core, StrictMode fix hints, AI Trace JSON Export, and bundled AGENTS.md + Golden Playbook",
       context = "Modern teams build features alongside AI coding agents; frameworks with scattered files, reflection magic, and weak typing trigger constant LLM hallucinations.",
       pros = listOf(
-        "Single Contract file gives an LLM complete type context in one read",
-        "kotlinc catches any forgotten Intent/Command/Loadable branch immediately",
+        "Single Contract file gives an LLM complete State/Action/Event type context in one read",
+        "@EkamDsl and kotlinc reject invalid side effects inside update { ... } at compile time",
         "AGENTS.md & Golden Playbook eliminate outdated SharedFlow/MutableList patterns",
       ),
       cons = listOf(
@@ -249,9 +249,9 @@ android { namespace = "com.acme.feature.checkout" }""",
       ),
       alternativesRejected = "Fragmented 8-file-per-screen architecture; KSP/reflection magic.",
       contractSnippet = """// 3 predictable files per feature:
-// 1. <Feature>Contract.kt (State, Intent, Command, Effect)
-// 2. <Feature>Store.kt    (Reducer, EffectHandler, Holder)
-// 3. <Feature>Screen.kt   (Compose UI + testTags)""",
+// 1. <Feature>Contract.kt (State, Action, Event)
+// 2. <Feature>Store.kt    (Standalone Store + Thin ViewModel)
+// 3. <Feature>Screen.kt   (Compose Route + CollectEvents + Screen)""",
     ),
     AdrDocument(
       id = "ADR-011",
