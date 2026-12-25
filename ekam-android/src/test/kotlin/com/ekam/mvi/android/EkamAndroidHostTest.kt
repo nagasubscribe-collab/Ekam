@@ -1,17 +1,20 @@
 package com.ekam.mvi.android
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.ekam.mvi.core.EkamClock
-import com.ekam.mvi.core.EkamRuntime
 import com.ekam.mvi.core.EkamDispatchers
-import com.ekam.mvi.core.EkamEffect
-import com.ekam.mvi.core.EkamExperimentalApi
-import com.ekam.mvi.core.EkamIntent
-import com.ekam.mvi.core.EkamState
+import com.ekam.mvi.core.EkamRuntime
+import com.ekam.mvi.core.StatePersistence
 import com.ekam.mvi.core.StateSaver
+import com.ekam.mvi.core.StateStore
+import com.ekam.mvi.core.createStateStore
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -26,7 +29,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-@OptIn(ExperimentalCoroutinesApi::class, EkamExperimentalApi::class)
+@OptIn(ExperimentalCoroutinesApi::class)
 class EkamAndroidHostTest {
 
   private val mainDispatcher = StandardTestDispatcher()
@@ -41,12 +44,11 @@ class EkamAndroidHostTest {
     val query: String = "",
     val page: Int = 1,
     val isLoading: Boolean = false,
-  ) : EkamState
+  )
 
-  private sealed interface DraftIntent : EkamIntent {
-    data class SetQuery(val query: String) : DraftIntent
-    data object NextPage : DraftIntent
-    data object Bootstrapped : DraftIntent
+  private sealed interface DraftAction {
+    data class SetQuery(val query: String) : DraftAction
+    data object NextPage : DraftAction
   }
 
   private object DraftStateSaver : StateSaver<DraftState> {
@@ -63,29 +65,61 @@ class EkamAndroidHostTest {
       )
   }
 
-  private class TestDraftViewModel(
+  private class DraftStoreFactory(
+    private val runtime: EkamRuntime,
+    private val bootstrap: Boolean = false,
+  ) {
+    fun create(
+      name: String,
+      scope: CoroutineScope,
+      persistence: StatePersistence<DraftState>? = null,
+    ): StateStore<DraftState, DraftAction> = createStateStore(
+      name = name,
+      initialState = DraftState(),
+      scope = scope,
+      runtime = runtime,
+      persistence = persistence,
+    ) {
+      if (bootstrap) {
+        onStart {
+          update { copy(query = "bootstrapped") }
+        }
+      }
+      on<DraftAction.SetQuery> { action -> update { copy(query = action.query) } }
+      on<DraftAction.NextPage> { update { copy(page = page + 1) } }
+    }
+  }
+
+  private class ThinDraftViewModel(
     storeName: String,
     savedStateHandle: SavedStateHandle? = null,
     stateSaver: StateSaver<DraftState>? = null,
     dispatchers: EkamDispatchers,
     bootstrap: Boolean = false,
-  ) : EkamViewModel<DraftState, DraftIntent, Nothing>(
-    storeName = storeName,
-    defaultInitialState = DraftState(),
-    savedStateHandle = savedStateHandle,
-    stateSaver = stateSaver,
-    runtime = EkamRuntime(
+  ) : ViewModel() {
+    private val runtime = EkamRuntime(
       dispatchers = dispatchers,
       clock = EkamClock { 1_700_000_000_000L },
-    ),
-    block = {
-      on<DraftIntent.SetQuery> { intent -> reduce { copy(query = intent.query) } }
-      on<DraftIntent.NextPage> { reduce { copy(page = page + 1) } }
-      on<DraftIntent.Bootstrapped> { reduce { copy(query = "bootstrapped") } }
-    },
-  ) {
-    init {
-      if (bootstrap) store.dispatch(DraftIntent.Bootstrapped)
+    )
+    private val store = DraftStoreFactory(runtime, bootstrap).create(
+      name = storeName,
+      scope = viewModelScope,
+      persistence = if (savedStateHandle != null && stateSaver != null) {
+        savedStateHandle.persist(stateSaver, dispatcher = runtime.dispatchers.main)
+      } else {
+        null
+      },
+    )
+
+    val state: StateFlow<DraftState> = store.state
+
+    fun onAction(action: DraftAction) {
+      store.dispatch(action)
+    }
+
+    override fun onCleared() {
+      store.close()
+      super.onCleared()
     }
 
     fun triggerOnCleared() {
@@ -108,20 +142,16 @@ class EkamAndroidHostTest {
     val handle = SavedStateHandle(mapOf("nav_arg_id" to "bean_42"))
     val fallback = DraftState(query = "default", page = 1, isLoading = true)
 
-    // Empty ekam_ namespace returns fallback untouched
     assertEquals(fallback, SavedStateHandleBridge.restore(handle, DraftStateSaver, fallback))
 
-    // Save writes prefixed keys without overwriting navigation arguments
     SavedStateHandleBridge.save(handle, DraftStateSaver, DraftState(query = "ethiopia", page = 3, isLoading = true))
     assertEquals("bean_42", handle.get<String>("nav_arg_id"))
     assertEquals("ethiopia", handle.get<String>("ekam_query"))
     assertEquals(3, handle.get<Int>("ekam_page"))
 
-    // Restore reads only prefixed keys and resets transient isLoading
     val restored = SavedStateHandleBridge.restore(handle, DraftStateSaver, fallback)
     assertEquals(DraftState(query = "ethiopia", page = 3, isLoading = false), restored)
 
-    // Custom prefix isolates independent sub-states in the same handle
     SavedStateHandleBridge.save(handle, DraftStateSaver, DraftState(query = "custom", page = 9), prefix = "sub_")
     val customRestored = SavedStateHandleBridge.restore(handle, DraftStateSaver, fallback, prefix = "sub_")
     assertEquals("custom", customRestored.query)
@@ -129,30 +159,30 @@ class EkamAndroidHostTest {
   }
 
   @Test
-  fun `EkamViewModel restores from SavedStateHandle, persists transitions, and cleans up in onCleared`() = runTest(mainDispatcher) {
+  fun `thin ViewModel restores from SavedStateHandle, persists transitions, and cleans up in onCleared`() = runTest(mainDispatcher) {
     val handle = SavedStateHandle(
       mapOf(
         "ekam_query" to "restored_query",
         "ekam_page" to 4,
       ),
     )
-    val vm = TestDraftViewModel(
+    val vm = ThinDraftViewModel(
       storeName = "DraftVmStore",
       savedStateHandle = handle,
       stateSaver = DraftStateSaver,
       dispatchers = TestDispatchers(mainDispatcher),
     )
 
-    assertEquals("restored_query", vm.store.state.value.query)
-    assertEquals(4, vm.store.state.value.page)
+    assertEquals("restored_query", vm.state.value.query)
+    assertEquals(4, vm.state.value.page)
 
-    vm.dispatch(DraftIntent.SetQuery("updated_roast"))
-    vm.dispatch(DraftIntent.NextPage)
+    vm.onAction(DraftAction.SetQuery("updated_roast"))
+    vm.onAction(DraftAction.NextPage)
     runCurrent()
     advanceUntilIdle()
 
-    assertEquals("updated_roast", vm.store.state.value.query)
-    assertEquals(5, vm.store.state.value.page)
+    assertEquals("updated_roast", vm.state.value.query)
+    assertEquals(5, vm.state.value.page)
     assertEquals("updated_roast", handle.get<String>("ekam_query"))
     assertEquals(5, handle.get<Int>("ekam_page"))
 
@@ -160,8 +190,8 @@ class EkamAndroidHostTest {
   }
 
   @Test
-  fun `EkamViewModel works without SavedStateHandle and dispatches initial work`() = runTest(mainDispatcher) {
-    val vm = TestDraftViewModel(
+  fun `thin ViewModel works without SavedStateHandle and executes onStart bootstrap`() = runTest(mainDispatcher) {
+    val vm = ThinDraftViewModel(
       storeName = "BootstrapVmStore",
       savedStateHandle = null,
       stateSaver = null,
@@ -172,7 +202,7 @@ class EkamAndroidHostTest {
     runCurrent()
     advanceUntilIdle()
 
-    assertEquals("bootstrapped", vm.store.state.value.query)
+    assertEquals("bootstrapped", vm.state.value.query)
     vm.triggerOnCleared()
   }
 
@@ -195,12 +225,12 @@ class EkamAndroidHostTest {
     SavedStateHandleBridge.save(handle, sparseSaver, DraftState(query = "kenya", page = 2))
     assertTrue(handle.contains("ekam_query"))
 
-    // Clearing query omits "query" from the saved map; stale ekam_query must be removed
     SavedStateHandleBridge.save(handle, sparseSaver, DraftState(query = "", page = 2))
     assertFalse(handle.contains("ekam_query"))
     assertEquals(2, handle.get<Int>("ekam_page"))
     assertEquals("bean_99", handle.get<String>("nav_arg_id"))
   }
+
   @Test
   fun `versioned state saver migrates legacy values and writes schema metadata`() {
     val handle = SavedStateHandle(mapOf("ekam_old_query" to "legacy"))
@@ -287,5 +317,4 @@ class EkamAndroidHostTest {
     val restored = SavedStateHandleBridge.restore(handle, DraftStateSaver, DraftState(isLoading = true))
     assertEquals(DraftState(query = "persist", page = 8, isLoading = false), restored)
   }
-
 }

@@ -1,12 +1,8 @@
 package com.ekam.mvi.testing
 
-import com.ekam.mvi.core.EkamEffect
-import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.EkamResult
-import com.ekam.mvi.core.EkamState
-import com.ekam.mvi.core.EkamStore
 import com.ekam.mvi.core.EkamRuntime
-import com.ekam.mvi.core.ekamStore
+import com.ekam.mvi.core.createStore
 import com.ekam.mvi.platform.ConnectivityStatus
 import com.ekam.mvi.platform.EkamHttpRequest
 import com.ekam.mvi.platform.EkamHttpResponse
@@ -26,58 +22,56 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class EkamTestingKitTest {
 
-  private data class CounterState(val count: Int = 0, val status: String = "idle") : EkamState
+  private data class CounterState(val count: Int = 0, val status: String = "idle")
 
-  private sealed interface CounterIntent : EkamIntent {
-    data object Increment : CounterIntent
-    data object TriggerDelayed : CounterIntent
-    data object DelayedDone : CounterIntent
+  private sealed interface CounterAction {
+    data object Increment : CounterAction
+    data object TriggerDelayed : CounterAction
   }
 
-  private sealed interface CounterEffect : EkamEffect {
-    data class Announced(val count: Int) : CounterEffect
+  private sealed interface CounterEvent {
+    data class Announced(val count: Int) : CounterEvent
   }
 
   private data class DemoRoute(override val route: String) : EkamRoute
 
   @Test
-  fun `StoreTestHarness tests virtual-time state transitions and consumes effects deterministically`() {
+  fun `StoreTestHarness tests virtual-time state transitions and consumes events deterministically`() {
     val dispatcher = StandardTestDispatcher()
     runTest(dispatcher) {
       val clock = TestClock(1_700_000_000_000L)
       val dispatchers = TestEkamDispatchers(dispatcher)
-      val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
+      val store = createStore<CounterState, CounterAction, CounterEvent>(
         name = "HarnessTestStore",
         initialState = CounterState(),
         scope = this,
         runtime = EkamRuntime(dispatchers = dispatchers, clock = clock),
       ) {
-        on<CounterIntent.Increment> {
-          val nextCount = state.count + 1
-          reduce { copy(count = nextCount) }
-          effect(CounterEffect.Announced(nextCount))
+        on<CounterAction.Increment> {
+          val nextCount = currentState.count + 1
+          update { copy(count = nextCount) }
+          emitEvent(CounterEvent.Announced(nextCount))
         }
-        on<CounterIntent.TriggerDelayed> {
-          reduce { copy(status = "pending") }
-          runAsync(key = "wait_and_finish") {
+        on<CounterAction.TriggerDelayed> {
+          update { copy(status = "pending") }
+          task(key = "wait_and_finish") {
             delay(500L)
-            send(CounterIntent.DelayedDone)
+            update { copy(status = "done") }
           }
         }
-        on<CounterIntent.DelayedDone> { reduce { copy(status = "done") } }
       }
 
       store.test(this) {
         assertStateEquals(CounterState(count = 0, status = "idle"))
-        assertNoEffects()
+        assertNoEvents()
 
-        send(CounterIntent.Increment)
+        send(CounterAction.Increment)
         advanceUntilIdle()
         assertState("count should increment") { it.count == 1 }
-        assertEffects(CounterEffect.Announced(1))
-        assertNoEffects() // assertEffects clears consumed buffer
+        assertEvents(CounterEvent.Announced(1))
+        assertNoEvents()
 
-        dispatch(CounterIntent.TriggerDelayed)
+        dispatch(CounterAction.TriggerDelayed)
         advanceTimeBy(200L)
         assertState { it.status == "pending" }
 

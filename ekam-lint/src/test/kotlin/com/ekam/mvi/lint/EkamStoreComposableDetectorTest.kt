@@ -7,7 +7,6 @@ import org.junit.Test
 class EkamStoreComposableDetectorTest {
 
   @Test
-  // Covers both the source-level overload and its distinct JVM name.
   fun storeCreationInsideComposableIsReported() {
     lint()
       .files(
@@ -25,10 +24,9 @@ class EkamStoreComposableDetectorTest {
           """
           package com.ekam.mvi.core
 
-          fun ekamStore() = Unit
+          fun createStore() = Unit
 
-          @JvmName("ekamStoreWithoutEffects")
-          fun <S, I> ekamStore(withoutEffects: Boolean) = Unit
+          fun <S, A> createStateStore() = Unit
           """.trimIndent(),
         ),
         kotlin(
@@ -36,7 +34,7 @@ class EkamStoreComposableDetectorTest {
           """
           package sample.other
 
-          fun ekamStore() = Unit
+          fun createStore() = Unit
           """.trimIndent(),
         ),
         kotlin(
@@ -45,21 +43,22 @@ class EkamStoreComposableDetectorTest {
           package sample
 
           import androidx.compose.runtime.Composable
-          import com.ekam.mvi.core.ekamStore
+          import com.ekam.mvi.core.createStateStore
+          import com.ekam.mvi.core.createStore
 
           fun createOutsideComposition() {
-            ekamStore()
+            createStore()
           }
 
           @Composable
           fun createDuringComposition() {
-            ekamStore()
-            ekamStore<Any, Any>(withoutEffects = true)
+            createStore()
+            createStateStore<Any, Any>()
           }
 
           @Composable
           fun createUnrelatedStoreDuringComposition() {
-            sample.other.ekamStore()
+            sample.other.createStore()
           }
           """.trimIndent(),
         ),
@@ -70,7 +69,6 @@ class EkamStoreComposableDetectorTest {
       .expectContains("Create Ekam stores in a ViewModel or lifecycle owner")
   }
 }
-
 
 class EkamStoreComposableLambdaDetectorTest {
   @Test
@@ -91,7 +89,7 @@ class EkamStoreComposableLambdaDetectorTest {
           """
           package com.ekam.mvi.core
 
-          fun ekamStore() = Unit
+          fun createStore() = Unit
           """.trimIndent(),
         ),
         kotlin(
@@ -116,14 +114,14 @@ class EkamStoreComposableLambdaDetectorTest {
           package sample
 
           import androidx.compose.runtime.Composable
-          import com.ekam.mvi.core.ekamStore
+          import com.ekam.mvi.core.createStore
 
           @Composable
           fun screen() {
-            setContent { ekamStore() }
-            NavGraphBuilder().composable { ekamStore() }
-            viewModel { ekamStore() }
-            val deferredFactory = { ekamStore() }
+            setContent { createStore() }
+            NavGraphBuilder().composable { createStore() }
+            viewModel { createStore() }
+            val deferredFactory = { createStore() }
           }
           """.trimIndent(),
         ),

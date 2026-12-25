@@ -1,11 +1,10 @@
 package com.ekam.mvi.testing
 
-import com.ekam.mvi.core.EkamEffect
-import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.EkamRuntime
-import com.ekam.mvi.core.EkamState
-import com.ekam.mvi.core.ConcurrencyPolicy
-import com.ekam.mvi.core.ekamStore
+import com.ekam.mvi.core.TaskMode
+import com.ekam.mvi.core.createStateStore
+import com.ekam.mvi.core.createStore
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -13,17 +12,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /** Compile-and-behavior checks for the runnable examples in docs/testing/cookbook.md. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class DocumentationCookbookTest {
-  private data class CounterState(val count: Int = 0) : EkamState
+  private data class CounterState(val count: Int = 0)
 
-  private sealed interface CounterIntent : EkamIntent {
-    data object Increment : CounterIntent
-    data object Refresh : CounterIntent
-    data class Refreshed(val value: Int) : CounterIntent
+  private sealed interface CounterAction {
+    data object Increment : CounterAction
+    data object Refresh : CounterAction
   }
 
-  private sealed interface CounterEffect : EkamEffect {
-    data object ReachedLimit : CounterEffect
+  private sealed interface CounterEvent {
+    data object ReachedLimit : CounterEvent
   }
 
   private class FakeCounterRepository(var result: Int = 42) {
@@ -36,29 +35,29 @@ class DocumentationCookbookTest {
   }
 
   @Test
-  fun incrementCommitsStateAndEffect() = runTest {
-    val store = ekamStore<CounterState, CounterIntent, CounterEffect>(
+  fun incrementCommitsStateAndEvent() = runTest {
+    val store = createStore<CounterState, CounterAction, CounterEvent>(
       name = "docs-counter-test",
       initialState = CounterState(),
       scope = this,
     ) {
-      on<CounterIntent.Increment> {
-        reduce { copy(count = count + 1) }
-        if (state.count == 1) effect(CounterEffect.ReachedLimit)
+      on<CounterAction.Increment> {
+        update { copy(count = count + 1) }
+        if (currentState.count == 1) emitEvent(CounterEvent.ReachedLimit)
       }
     }
 
     store.test(this) {
-      send(CounterIntent.Increment)
+      send(CounterAction.Increment)
       assertStateEquals(CounterState(count = 1))
-      assertEffects(CounterEffect.ReachedLimit)
+      assertEvents(CounterEvent.ReachedLimit)
     }
   }
 
   @Test
-  fun asyncTaskRoutesRepositoryResultThroughIntent() = runTest {
+  fun asyncTaskUpdatesStateThroughSingleWriterActor() = runTest {
     val repository = FakeCounterRepository()
-    val store = ekamStore<CounterState, CounterIntent>(
+    val store = createStateStore<CounterState, CounterAction>(
       name = "docs-counter-refresh-test",
       initialState = CounterState(),
       scope = this,
@@ -67,17 +66,15 @@ class DocumentationCookbookTest {
         clock = TestClock(),
       ),
     ) {
-      on<CounterIntent.Refresh> {
-        runAsync(key = "counter-refresh", policy = ConcurrencyPolicy.Latest) {
-          send(CounterIntent.Refreshed(repository.load()))
+      on<CounterAction.Refresh> {
+        task(key = "counter-refresh", mode = TaskMode.Latest) {
+          val loaded = repository.load()
+          update { copy(count = loaded) }
         }
-      }
-      on<CounterIntent.Refreshed> { result ->
-        reduce { copy(count = result.value) }
       }
     }
 
-    store.send(CounterIntent.Refresh)
+    store.send(CounterAction.Refresh)
     advanceUntilIdle()
 
     assertEquals(CounterState(count = 42), store.state.value)

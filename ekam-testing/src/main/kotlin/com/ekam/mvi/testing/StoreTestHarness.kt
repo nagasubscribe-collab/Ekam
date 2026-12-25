@@ -2,9 +2,6 @@ package com.ekam.mvi.testing
 
 import com.ekam.mvi.core.EkamClock
 import com.ekam.mvi.core.EkamDispatchers
-import com.ekam.mvi.core.EkamEffect
-import com.ekam.mvi.core.EkamIntent
-import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.EkamStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -16,6 +13,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import kotlin.time.Duration
 
 /**
  * Deterministic mutable [EkamClock] for unit tests.
@@ -64,33 +62,31 @@ class TestEkamDispatchers(
 /**
  * Layer 1 virtual-time test harness DSL for [EkamStore] (ADR-006 & ADR-011).
  *
- * Provides concise helpers to send intents, control virtual coroutine time, assert on state
- * snapshots, and verify one-shot [EkamEffect] emissions deterministically on the JVM.
+ * Provides concise helpers to send actions, control virtual coroutine time, assert on state
+ * snapshots, and verify one-shot [E] event emissions deterministically on the JVM.
  *
  * @param S Immutable state type of the store under test.
- * @param I Intent type accepted by the store under test.
- * @param E One-shot effect type emitted by the store under test.
+ * @param A Action type accepted by the store under test.
+ * @param E One-shot event type emitted by the store under test.
  * @property store The [EkamStore] instance being exercised.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class StoreTestScope<S : EkamState, I : EkamIntent, E : EkamEffect>(
-  val store: EkamStore<S, I, E>,
+class StoreTestScope<S : Any, A : Any, E : Any>(
+  val store: EkamStore<S, A, E>,
   private val testScope: TestScope,
-  private val capturedEffects: MutableList<E>,
+  private val capturedEvents: MutableList<E>,
 ) {
-  /** Latest [EkamState] snapshot held by [store]. */
+  /** Latest state snapshot held by [store]. */
   val currentState: S
     get() = store.state.value
 
-  /** Suspends while submitting [intent] to the store's intent channel. */
-  suspend fun send(intent: I) {
-    store.send(intent)
+  /** Suspends until [action]'s synchronous handler has committed. */
+  suspend fun send(action: A) {
+    store.send(action)
   }
 
-  /** Non-suspending fire-and-forget wrapper delegating to [EkamStore.dispatch]. */
-  fun dispatch(intent: I) {
-    store.dispatch(intent)
-  }
+  /** Non-blocking enqueue delegating to [EkamStore.dispatch]. */
+  fun dispatch(action: A): Boolean = store.dispatch(action)
 
   /**
    * Advances the virtual coroutine scheduler by [delayTimeMillis] milliseconds.
@@ -101,7 +97,12 @@ class StoreTestScope<S : EkamState, I : EkamIntent, E : EkamEffect>(
     testScope.advanceTimeBy(delayTimeMillis)
   }
 
-  /** Drains all pending virtual-time tasks until the store and its effect handlers are idle. */
+  /** Advances the virtual coroutine scheduler by [duration]. */
+  fun advanceTimeBy(duration: Duration) {
+    testScope.advanceTimeBy(duration)
+  }
+
+  /** Drains all pending virtual-time tasks until the store and its tasks are idle. */
   fun advanceUntilIdle() {
     testScope.advanceUntilIdle()
   }
@@ -126,43 +127,43 @@ class StoreTestScope<S : EkamState, I : EkamIntent, E : EkamEffect>(
   }
 
   /**
-   * Asserts that the buffered one-shot effects match [expected] in exact order, then clears the
-   * buffer so subsequent assertions only observe newly emitted effects.
+   * Asserts that the buffered one-shot events match [expected] in exact order, then clears the
+   * buffer so subsequent assertions only observe newly emitted events.
    *
-   * @param expected Ordered sequence of expected effects since the previous assertion.
+   * @param expected Ordered sequence of expected events since the previous assertion.
    */
-  fun assertEffects(vararg expected: E) {
-    assertEquals(expected.toList(), capturedEffects.toList())
-    capturedEffects.clear()
+  fun assertEvents(vararg expected: E) {
+    assertEquals(expected.toList(), capturedEvents.toList())
+    capturedEvents.clear()
   }
 
-  /** Asserts that no unconsumed one-shot effects have been emitted since the last check. */
-  fun assertNoEffects() {
-    assertTrue("Expected no effects, but received: $capturedEffects", capturedEffects.isEmpty())
+  /** Asserts that no unconsumed one-shot events have been emitted since the last check. */
+  fun assertNoEvents() {
+    assertTrue("Expected no events, but received: $capturedEvents", capturedEvents.isEmpty())
   }
 }
 
 /**
  * Runs a deterministic virtual-time test block against this [EkamStore].
  *
- * Automatically starts a background collector for [EkamStore.effects], executes [block] inside a
- * [StoreTestScope], and guarantees cleanup by cancelling the collector and calling [EkamStore.close]
+ * Automatically starts a background collector for [EkamStore.events], executes [block] inside a
+ * [StoreTestScope], and guarantees cleanup by cancelling the collector and calling [EkamStore.closeAndJoin]
  * in a `finally` block.
  *
  * @param testScope The `runTest` [TestScope] driving virtual time.
- * @param block Test assertions and intent dispatches executed against the store.
+ * @param block Test assertions and action dispatches executed against the store.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-suspend fun <S : EkamState, I : EkamIntent, E : EkamEffect> EkamStore<S, I, E>.test(
+suspend fun <S : Any, A : Any, E : Any> EkamStore<S, A, E>.test(
   testScope: TestScope,
-  block: suspend StoreTestScope<S, I, E>.() -> Unit,
+  block: suspend StoreTestScope<S, A, E>.() -> Unit,
 ) {
-  val capturedEffects = mutableListOf<E>()
+  val capturedEvents = mutableListOf<E>()
   val collectorJob = testScope.backgroundScope.launch(UnconfinedTestDispatcher(testScope.testScheduler)) {
-    effects.collect { capturedEffects += it }
+    events.collect { capturedEvents += it }
   }
   try {
-    val harness = StoreTestScope(this, testScope, capturedEffects)
+    val harness = StoreTestScope(this, testScope, capturedEvents)
     harness.block()
   } finally {
     collectorJob.cancel()

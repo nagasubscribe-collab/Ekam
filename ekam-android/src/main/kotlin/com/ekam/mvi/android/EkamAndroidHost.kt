@@ -9,30 +9,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavHostController
-import com.ekam.mvi.core.EkamEffect
 import com.ekam.mvi.core.EkamError
-import com.ekam.mvi.core.EkamIntent
-import com.ekam.mvi.core.EkamState
 import com.ekam.mvi.core.EkamStore
-import com.ekam.mvi.core.EkamStoreBuilder
-import com.ekam.mvi.core.EkamRuntime
-import com.ekam.mvi.core.EkamStoreConfig
-import com.ekam.mvi.core.ekamStore
-import com.ekam.mvi.core.EventSource
 import com.ekam.mvi.core.Loadable
-import com.ekam.mvi.core.StateSaver
 import com.ekam.mvi.core.StatePersistence
+import com.ekam.mvi.core.StateSaver
 import com.ekam.mvi.platform.EkamNavigator
 import com.ekam.mvi.platform.EkamPlatform
 import com.ekam.mvi.platform.EkamRoute
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 
 /**
@@ -47,7 +38,7 @@ object SavedStateHandleBridge {
    * Creates the Android persistence adapter. Restore is synchronous before store construction;
    * writes are dispatched to [dispatcher] by the core persistence worker.
    */
-  fun <S : EkamState> persistence(
+  fun <S : Any> persistence(
     handle: SavedStateHandle,
     saver: StateSaver<S>,
     prefix: String = "ekam_",
@@ -77,7 +68,7 @@ object SavedStateHandleBridge {
    * Invalid, oversized, unsupported, future-version, or unmigratable data falls back to [fallback].
    * [onRestoreError] is best-effort diagnostics and cannot prevent fallback recovery.
    */
-  fun <S : EkamState> restore(
+  fun <S : Any> restore(
     handle: SavedStateHandle,
     saver: StateSaver<S>,
     fallback: S,
@@ -141,7 +132,7 @@ object SavedStateHandleBridge {
     val values: Map<String, Any?>,
   )
 
-  private fun <S : EkamState> prepare(
+  private fun <S : Any> prepare(
     saver: StateSaver<S>,
     state: S,
     prefix: String,
@@ -177,7 +168,7 @@ object SavedStateHandleBridge {
     }
   }
 
-  fun <S : EkamState> save(
+  fun <S : Any> save(
     handle: SavedStateHandle,
     saver: StateSaver<S>,
     state: S,
@@ -240,66 +231,11 @@ object SavedStateHandleBridge {
 }
 
 /**
- * Base Android ViewModel hosting the canonical Ekam store with lifecycle-bound execution and
- * optional process-death persistence through [SavedStateHandle].
- *
- * @param S Immutable state snapshot type.
- * @param I Intent hierarchy.
- * @param E One-shot effect hierarchy.
- * @param storeName Stable store identifier.
- * @param defaultInitialState Fallback state when no saved snapshot is available.
- * @param savedStateHandle Optional Android saved-state owner.
- * @param stateSaver Platform-neutral persistence contract.
- * @param runtime Immutable, injectable execution environment.
- * @param config Immutable per-store runtime policy.
- * @param eventSources Optional reactive intent sources.
- * @param block Progressive Ekam DSL registering intent handlers.
- */
-abstract class EkamViewModel<S : EkamState, I : EkamIntent, E : EkamEffect>(
-  storeName: String,
-  defaultInitialState: S,
-  savedStateHandle: SavedStateHandle? = null,
-  stateSaver: StateSaver<S>? = null,
-  runtime: EkamRuntime = EkamRuntime(),
-  config: EkamStoreConfig = runtime.defaultStoreConfig,
-  eventSources: List<EventSource<I>> = emptyList(),
-  block: EkamStoreBuilder<S, I, E>.() -> Unit,
-) : ViewModel() {
-
-  private val persistence: StatePersistence<S>? =
-    if (savedStateHandle != null && stateSaver != null) {
-      savedStateHandle.persist(stateSaver, dispatcher = runtime.dispatchers.main)
-    } else {
-      null
-    }
-
-  /** Store instance owned by this ViewModel's lifecycle. */
-  val store: EkamStore<S, I, E> = ekamStore(
-    name = storeName,
-    initialState = defaultInitialState,
-    scope = viewModelScope,
-    runtime = runtime,
-    config = config,
-    eventSources = eventSources,
-    persistence = persistence,
-    block = block,
-  )
-
-  /** Convenience delegate forwarding an intent to the store. */
-  fun dispatch(intent: I) = store.dispatch(intent)
-
-  override fun onCleared() {
-    store.close()
-    super.onCleared()
-  }
-}
-
-/**
- * Creates a StatePersistence adapter backed by this SavedStateHandle.
+ * Creates a [StatePersistence] adapter backed by this [SavedStateHandle].
  *
  * Restore is synchronous; writes are performed on [dispatcher] by the core persistence worker.
  */
-fun <S : EkamState> SavedStateHandle.persist(
+fun <S : Any> SavedStateHandle.persist(
   saver: StateSaver<S>,
   prefix: String = "ekam_",
   maxBytes: Int = 32 * 1024,
@@ -312,26 +248,44 @@ fun <S : EkamState> SavedStateHandle.persist(
   dispatcher = dispatcher,
 )
 
-/** Lifecycle-aware Compose state collection helper. */
+/** Lifecycle-aware Compose state collection helper for an [EkamStore]. */
 @Composable
-fun <S : EkamState, I : EkamIntent, E : EkamEffect> EkamStore<S, I, E>.collectState(): State<S> =
+fun <S : Any, A : Any, E : Any> EkamStore<S, A, E>.collectState(): State<S> =
   state.collectAsStateWithLifecycle()
 
-/** Lifecycle-aware one-shot effect collector. */
+/**
+ * Lifecycle-aware one-shot event collector using [repeatOnLifecycle] on [Dispatchers.Main.immediate].
+ *
+ * Designed for thin ViewModel hosts exposing `val events: Flow<E>` directly to Compose routes.
+ */
 @Composable
-fun <S : EkamState, I : EkamIntent, E : EkamEffect> EkamStore<S, I, E>.CollectEffects(
+fun <E : Any> CollectEvents(
+  events: Flow<E>,
   minActiveState: Lifecycle.State = Lifecycle.State.STARTED,
-  onEffect: suspend (E) -> Unit,
+  onEvent: suspend (E) -> Unit,
 ) {
   val lifecycleOwner = LocalLifecycleOwner.current
-  val currentOnEffect by rememberUpdatedState(onEffect)
-  LaunchedEffect(this, lifecycleOwner) {
+  val currentOnEvent by rememberUpdatedState(onEvent)
+  LaunchedEffect(events, lifecycleOwner, minActiveState) {
     lifecycleOwner.lifecycle.repeatOnLifecycle(minActiveState) {
       withContext(Dispatchers.Main.immediate) {
-        effects.collect { effect -> currentOnEffect(effect) }
+        events.collect { event -> currentOnEvent(event) }
       }
     }
   }
+}
+
+/** Lifecycle-aware one-shot event collector extension on [EkamStore]. */
+@Composable
+fun <S : Any, A : Any, E : Any> EkamStore<S, A, E>.CollectEvents(
+  minActiveState: Lifecycle.State = Lifecycle.State.STARTED,
+  onEvent: suspend (E) -> Unit,
+) {
+  CollectEvents(
+    events = events,
+    minActiveState = minActiveState,
+    onEvent = onEvent,
+  )
 }
 
 /**

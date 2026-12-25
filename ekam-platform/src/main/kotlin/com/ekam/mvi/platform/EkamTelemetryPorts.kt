@@ -3,7 +3,6 @@ package com.ekam.mvi.platform
 import android.os.Trace
 import android.util.Log
 import com.ekam.mvi.core.EkamClock
-import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.StoreObserver
 import com.ekam.mvi.core.SystemEkamClock
 import com.ekam.mvi.core.TransitionCommittedEvent
@@ -30,11 +29,11 @@ data class AnalyticsEvent(
 )
 
 /**
- * Opt-in contract implemented on [EkamIntent]s that should automatically track analytics events
+ * Opt-in contract implemented on store actions that should automatically track analytics events
  * whenever dispatched to an [com.ekam.mvi.core.EkamStore] wired with [AnalyticsStoreObserver].
  */
-interface TrackableIntent : EkamIntent {
-  /** Converts this intent into the [AnalyticsEvent] sent to [EkamAnalytics]. */
+interface TrackableIntent {
+  /** Converts this action into the [AnalyticsEvent] sent to [EkamAnalytics]. */
   fun toAnalyticsEvent(): AnalyticsEvent
 }
 
@@ -90,9 +89,9 @@ class DefaultEkamAnalytics(
 class AnalyticsStoreObserver(
   private val analytics: EkamAnalytics,
 ) : StoreObserver {
-  override fun onIntentReceived(storeName: String, intent: EkamIntent) {
-    if (intent is TrackableIntent) {
-      val event = intent.toAnalyticsEvent()
+  override fun onActionReceived(storeName: String, action: Any) {
+    if (action is TrackableIntent) {
+      val event = action.toAnalyticsEvent()
       analytics.trackEvent(event.copy(params = event.params + ("store" to storeName)))
     }
   }
@@ -191,25 +190,25 @@ class DefaultCrashReporter(
 class CrashBreadcrumbObserver(
   private val crashReporter: EkamCrashReporter,
 ) : StoreObserver {
-  override fun onIntentReceived(storeName: String, intent: EkamIntent) {
+  override fun onActionReceived(storeName: String, action: Any) {
     crashReporter.leaveBreadcrumb(
-      message = intent.toString().take(120),
-      category = "intent:$storeName",
+      message = action.toString().take(120),
+      category = "action:$storeName",
     )
   }
 
-  override fun onTaskFailure(storeName: String, taskId: String, taskType: String, throwable: Throwable) {
+  override fun onTaskFailure(storeName: String, taskId: String, taskName: String, throwable: Throwable) {
     crashReporter.recordException(
       throwable = throwable,
       metadata = mapOf(
         "store" to storeName,
-        "task" to taskType,
+        "task" to taskName,
         "task_id" to taskId,
       ),
     )
   }
 
-  override fun onEventSourceError(storeName: String, sourceName: String, throwable: Throwable) {
+  override fun onObserveError(storeName: String, sourceName: String, throwable: Throwable) {
     crashReporter.recordException(
       throwable = throwable,
       metadata = mapOf(
@@ -404,9 +403,9 @@ class PerformanceStoreObserver(
 ) : StoreObserver {
   override fun onTransitionCommitted(event: TransitionCommittedEvent) {
     tracer.recordSpan(
-      name = "reducer:${event.storeName}",
-      durationMicros = event.reducerDurationMicros,
-      attributes = mapOf("intent" to event.intentType.take(40)),
+      name = "handler:${event.storeName}",
+      durationMicros = event.handlerDurationMicros,
+      attributes = mapOf("action" to event.actionType.take(40)),
     )
   }
 }

@@ -1,7 +1,6 @@
 package com.ekam.mvi.platform
 
 import com.ekam.mvi.core.EkamClock
-import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.core.EkamResult
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -19,7 +18,7 @@ class EkamPlatformPortsTest {
 
   private enum class CtaVariant { Control, Express, Social }
 
-  private object TrackedClick : EkamIntent, TrackableIntent {
+  private object TrackedClick : TrackableIntent {
     override fun toAnalyticsEvent() = AnalyticsEvent("cta_clicked", mapOf("source" to "test"))
   }
 
@@ -161,8 +160,8 @@ class EkamPlatformPortsTest {
     val analytics = DefaultEkamAnalytics(clock)
     val crashReporter = DefaultCrashReporter(clock)
 
-    AnalyticsStoreObserver(analytics).onIntentReceived("DemoStore", TrackedClick)
-    CrashBreadcrumbObserver(crashReporter).onIntentReceived("DemoStore", TrackedClick)
+    AnalyticsStoreObserver(analytics).onActionReceived("DemoStore", TrackedClick)
+    CrashBreadcrumbObserver(crashReporter).onActionReceived("DemoStore", TrackedClick)
 
     assertEquals(1, analytics.recentEvents.value.size)
     assertEquals("cta_clicked", analytics.recentEvents.value.first().name)

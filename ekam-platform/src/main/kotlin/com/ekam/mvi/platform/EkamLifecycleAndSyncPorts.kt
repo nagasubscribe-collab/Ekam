@@ -14,15 +14,12 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
-import com.ekam.mvi.core.ConcurrencyPolicy
 import com.ekam.mvi.core.EkamClock
-import com.ekam.mvi.core.EkamEffect
-import com.ekam.mvi.core.EkamIntent
-import com.ekam.mvi.core.EkamState
-import com.ekam.mvi.core.EkamStore
 import com.ekam.mvi.core.EkamRuntime
-import com.ekam.mvi.core.ekamStore
+import com.ekam.mvi.core.EkamStore
 import com.ekam.mvi.core.SystemEkamClock
+import com.ekam.mvi.core.TaskMode
+import com.ekam.mvi.core.createStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -158,85 +155,91 @@ class DefaultSimulatedAppUpdater(
   }
 }
 
-/** Reusable drop-in Child Store for Play In-App Updates (showcases ADR-006 Composable Child Stores). */
+/** Reusable drop-in Child Store for Play In-App Updates. */
 object AppUpdateContract {
   data class State(
     val availability: UpdateAvailability = UpdateAvailability.UpToDate,
     val progress: UpdateProgress = UpdateProgress.Idle,
     val isChecking: Boolean = false,
     val dismissed: Boolean = false,
-  ) : EkamState
+  )
 
-  sealed interface Intent : EkamIntent {
+  sealed interface Intent {
     data object CheckForUpdate : Intent
     data class StartUpdate(val mode: UpdateMode = UpdateMode.Flexible) : Intent
     data object CompleteInstall : Intent
     data object DismissBanner : Intent
-    data class AvailabilityLoaded(val availability: UpdateAvailability) : Intent
-    data class ProgressChanged(val progress: UpdateProgress) : Intent
   }
 
-  sealed interface Effect : EkamEffect {
+  sealed interface Effect {
     data class UpdateInstalled(val versionName: String) : Effect
   }
 }
 
 /**
  * Creates a reusable drop-in child [EkamStore] managing Play In-App Update checks, downloads,
- * and banner dismissal for composition via [EkamStore.connectChild].
- *
- * @param updater Backing [EkamAppUpdater] implementation.
- * @param scope Owning [CoroutineScope].
- * @param autoCheck When `true`, schedules [AppUpdateContract.Command.RunCheck] on startup.
+ * and banner dismissal for composition via `observe(child.state)` / `observe(child.events)`.
  */
 fun createAppUpdateChildStore(
   updater: EkamAppUpdater,
   scope: CoroutineScope,
   autoCheck: Boolean = true,
   runtime: EkamRuntime = EkamRuntime(),
-): EkamStore<AppUpdateContract.State, AppUpdateContract.Intent, AppUpdateContract.Effect> {
-  val store = ekamStore<AppUpdateContract.State, AppUpdateContract.Intent, AppUpdateContract.Effect>(
-    name = "AppUpdateChildStore",
+): EkamStore<AppUpdateContract.State, AppUpdateContract.Intent, AppUpdateContract.Effect> =
+  createStore(
     initialState = AppUpdateContract.State(),
     scope = scope,
+    name = "AppUpdateChildStore",
     runtime = runtime,
   ) {
-    on<AppUpdateContract.Intent.CheckForUpdate> {
-      reduce { copy(isChecking = true, dismissed = false) }
-      runAsync(key = "app_update_check", policy = ConcurrencyPolicy.Drop) {
-        send(AppUpdateContract.Intent.AvailabilityLoaded(updater.checkForUpdate()))
+    if (autoCheck) {
+      onStart {
+        update { copy(isChecking = true, dismissed = false) }
+        task(key = "app_update_check", mode = TaskMode.Drop) {
+          val availability = updater.checkForUpdate()
+          update { copy(isChecking = false, availability = availability) }
+        }
       }
     }
-    on<AppUpdateContract.Intent.AvailabilityLoaded> { result ->
-      reduce { copy(isChecking = false, availability = result.availability) }
+    on<AppUpdateContract.Intent.CheckForUpdate> {
+      update { copy(isChecking = true, dismissed = false) }
+      task(key = "app_update_check", mode = TaskMode.Drop) {
+        val availability = updater.checkForUpdate()
+        update { copy(isChecking = false, availability = availability) }
+      }
     }
     on<AppUpdateContract.Intent.StartUpdate> { request ->
-      reduce { copy(progress = UpdateProgress.Downloading(0)) }
-      runAsync(key = "app_update_flow", policy = ConcurrencyPolicy.Drop) {
-        updater.startUpdateFlow(request.mode).collect { send(AppUpdateContract.Intent.ProgressChanged(it)) }
+      update { copy(progress = UpdateProgress.Downloading(0)) }
+      task(key = "app_update_flow", mode = TaskMode.Drop) {
+        updater.startUpdateFlow(request.mode).collect { progress ->
+          val version = (currentState.availability as? UpdateAvailability.Available)?.versionName ?: "latest"
+          val installed = progress is UpdateProgress.Installed
+          update {
+            copy(
+              progress = progress,
+              availability = if (installed) UpdateAvailability.UpToDate else availability,
+            )
+          }
+          if (installed) emitEvent(AppUpdateContract.Effect.UpdateInstalled(version))
+        }
       }
     }
     on<AppUpdateContract.Intent.CompleteInstall> {
-      runAsync(key = "app_update_complete", policy = ConcurrencyPolicy.Drop) {
-        send(AppUpdateContract.Intent.ProgressChanged(updater.completeFlexibleUpdate()))
+      task(key = "app_update_complete", mode = TaskMode.Drop) {
+        val progress = updater.completeFlexibleUpdate()
+        val version = (currentState.availability as? UpdateAvailability.Available)?.versionName ?: "latest"
+        val installed = progress is UpdateProgress.Installed
+        update {
+          copy(
+            progress = progress,
+            availability = if (installed) UpdateAvailability.UpToDate else availability,
+          )
+        }
+        if (installed) emitEvent(AppUpdateContract.Effect.UpdateInstalled(version))
       }
     }
-    on<AppUpdateContract.Intent.ProgressChanged> { update ->
-      val version = (state.availability as? UpdateAvailability.Available)?.versionName ?: "latest"
-      val installed = update.progress is UpdateProgress.Installed
-      reduce {
-        copy(
-          progress = update.progress,
-          availability = if (installed) UpdateAvailability.UpToDate else availability,
-        )
-      }
-      if (installed) effect(AppUpdateContract.Effect.UpdateInstalled(version))
-    }
-    on<AppUpdateContract.Intent.DismissBanner> { reduce { copy(dismissed = true) } }
+    on<AppUpdateContract.Intent.DismissBanner> { update { copy(dismissed = true) } }
   }
-  if (autoCheck) store.dispatch(AppUpdateContract.Intent.CheckForUpdate)
-  return store
-}
 
 // ---------------------------------------------------------------------------
 // Port 13: Play-Compliant Throttled In-App Review

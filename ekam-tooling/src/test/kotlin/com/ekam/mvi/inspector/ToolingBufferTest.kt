@@ -1,7 +1,6 @@
 package com.ekam.mvi.inspector
 
 import com.ekam.mvi.core.EkamExperimentalApi
-import com.ekam.mvi.core.EkamIntent
 import com.ekam.mvi.inspector.ToolingEventEnvelope
 import com.ekam.mvi.inspector.ToolingEventSink
 import com.ekam.mvi.inspector.ToolingEventKind
@@ -67,10 +66,10 @@ class ToolingBufferTest {
   @Test
   fun `sample tooling runtime redacts common sensitive assignments`() {
     EkamToolingRuntime.clear()
-    EkamToolingRuntime.observer.onIntentReceived(
+    EkamToolingRuntime.observer.onActionReceived(
       "AuthStore",
       "auth-store-instance",
-      object : EkamIntent {
+      object {
         override fun toString() = "Login(token=secret-token, password=hunter2)"
       },
     )
