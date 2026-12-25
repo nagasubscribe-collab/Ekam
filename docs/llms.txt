@@ -1,17 +1,17 @@
 # Ekam MVI 1.0 — LLM context index
 
-> **Status:** Ekam MVI 1.0 is implemented on `main`; stable package publication remains a separate release decision. Previously published 1.0.0 prototype packages are superseded. Reviewed source baseline: `e0e3e0b3d99885b0fbfda48ce2b37845dd33755b` (parent of the current documentation-only audit series). Always verify APIs against the exact checked-out source.
+> **Status:** Ekam MVI 1.0 (Unified 6-Verb MVI DSL) is implemented on `main`; stable package publication remains a separate release decision. Previously published 1.0.0 prototype packages are superseded. Always verify APIs against the exact checked-out source.
 
 ## Canonical 1.0 references
-- [Ekam 1.0 Getting Started](https://nagasubscribe-collab.github.io/Ekam/ekam-1.0.md) — canonical public API and end-to-end store example.
-- [Core Concepts](https://nagasubscribe-collab.github.io/Ekam/core-concepts.md) — Store, State, Intent, Effect, tasks, and MVI fundamentals.
+- [Ekam 1.0 Getting Started](https://nagasubscribe-collab.github.io/Ekam/ekam-1.0.md) — 6-verb `@EkamDsl` API, Standalone Store + Thin ViewModel, and end-to-end example.
+- [Core Concepts](https://nagasubscribe-collab.github.io/Ekam/core-concepts.md) — Store, State, Action, Event, tasks, and the 6-verb mental model.
 - [Production Acceptance Matrix](https://nagasubscribe-collab.github.io/Ekam/architecture/EKAM_1_0_ACCEPTANCE_MATRIX.md) — release gates and current evidence.
 - [Production Android Structure](https://nagasubscribe-collab.github.io/Ekam/guides/production-android-structure.md) — business-logic ownership, domain/use-case boundaries, repositories, stores, and UI.
 - [Complete LLM Context Pack](https://nagasubscribe-collab.github.io/Ekam/llms-full.txt) — one-file 1.0 coding reference.
 
 ## Tutorials
 - [01 — First Feature](https://nagasubscribe-collab.github.io/Ekam/tutorials/01-first-feature.md)
-- [02 — Concurrency, Event Sources, and Child Stores](https://nagasubscribe-collab.github.io/Ekam/tutorials/02-concurrency-and-flows.md)
+- [02 — Concurrency, Observed Flows, and Child Stores](https://nagasubscribe-collab.github.io/Ekam/tutorials/02-concurrency-and-flows.md)
 - [03 — Process Death and Debugging](https://nagasubscribe-collab.github.io/Ekam/tutorials/03-process-death-and-debugging.md)
 - [04 — Testing Pyramid](https://nagasubscribe-collab.github.io/Ekam/tutorials/04-testing-pyramid.md)
 - [05 — Platform Ports](https://nagasubscribe-collab.github.io/Ekam/tutorials/05-customizing-platform-ports.md)
@@ -28,17 +28,18 @@
 
 ## Source files for exact signatures
 - ekam-core/src/main/kotlin/com/ekam/mvi/core/EkamStore.kt
+- ekam-core/src/main/kotlin/com/ekam/mvi/core/EkamContracts.kt
 - ekam-core/src/main/kotlin/com/ekam/mvi/core/EkamRuntime.kt
 - ekam-core/src/main/kotlin/com/ekam/mvi/core/EkamPrimitives.kt
-- ekam-core/src/main/kotlin/com/ekam/mvi/core/EkamChildConnection.kt
 - ekam-android/src/main/kotlin/com/ekam/mvi/android/EkamAndroidHost.kt
 - ekam-hilt/src/main/kotlin/com/ekam/mvi/hilt/
 
 ## AI/privacy and version boundary
-The public store is `EkamStore<S, I, E>`, created with `ekamStore { on<Intent> { ... } }`. Do not generate the superseded public command generic, `EkamCommand`, `Reducer`, or `EffectHandler` API. The standalone `:ekam-ai-api` provides provider-neutral contracts, bounded context, explicit external source/trace consent, safe proposal artifacts, validation models, and version-gated prompts. It does not provide provider SDKs, context crawling, secret redaction, compiler/test execution, or file writes. Redact secrets before request construction; raw and redacted traces both require explicit external trace consent. Treat model output as a proposal and validate with the host compiler/tests.
+The public store is `EkamStore<S, A, E>` (created with `createStore { ... }`) or `StateStore<S, A>` (created with `createStateStore { ... }`). The 6 `@EkamDsl` verbs are `on<Action>`, `onStart`, `observe`, `update`, `task`, and `emitEvent`. Do not generate marker interfaces (`EkamState`/`EkamIntent`/`EkamEffect`), the four-generic store, `EkamCommand`, `Reducer`, `EffectHandler`, `SimpleEkamStore`, or `EkamViewModel`. The standalone `:ekam-ai-api` provides provider-neutral contracts, bounded context, explicit external source/trace consent, safe proposal artifacts, validation models, and version-gated prompts. Redact secrets before request construction; raw and redacted traces both require explicit external trace consent.
+
 ## Architecture placement rules
 - Domain/use cases own authoritative business rules, calculations, eligibility, and workflows shared across entry points.
 - Repositories own data access, persistence, caching, SDK integration, and external-model mapping.
-- Ekam stores coordinate intents, tracked work, and feature state/effects; keep reusable business policy out of stores.
-- UI owns rendering and presentation-only behavior. A simple screen-local guard (such as rejecting a blank search query) may remain in a store.
+- Ekam stores coordinate actions, tracked tasks/observations, and feature state/events; keep reusable business policy out of stores.
+- UI owns rendering and presentation-only behavior (`Route` + `CollectEvents(viewModel.events)` + stateless `Screen(state, onAction)`). A simple screen-local guard (such as rejecting a blank search query) may remain in a store.
 - Do not create a use-case class for every trivial operation; extract meaningful, reusable, independently testable, or correctness-critical domain behavior.
