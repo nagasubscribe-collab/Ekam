@@ -21,18 +21,24 @@ This page is the navigation index for Ekam 1.0's Unified 6-Verb MVI DSL. The can
 
 ## Android & Compose API (`:ekam-android`)
 
+Lightweight Android/Compose host depending only on `:ekam-core` (no dependency on `:ekam-platform`):
+
 - `CollectEvents(events, minActiveState = Lifecycle.State.STARTED, onEvent)` — lifecycle-aware one-shot event collector on `Dispatchers.Main.immediate`.
 - `EkamStore.CollectEvents(...)` and `EkamStore.collectState()` — store convenience extensions.
 - `SavedStateHandle.persist(saver, prefix, maxBytes, dispatcher)` & `SavedStateHandleBridge` — R8-safe process-death persistence.
-- `RenderLoadable(...)` & `ComposeEkamNavigator`.
+- `RenderLoadable(...)`.
+
+## Optional Platform Ports (`:ekam-platform`)
+
+- 15 pluggable platform service ports, `EkamPlatform.build(...)`, `EkamPlatform.toEkamRuntime()`, `ComposeEkamNavigator`, and `LocalEkamPlatform`.
 
 ## Ekam 1.0 modules
 
 | Artifact | Public responsibility |
 |---|---|
 | `ekam-core` | Pure-JVM store contract, 6-verb `@EkamDsl`, single-writer actor, task scheduler, persistence port, observability |
-| `ekam-platform` | 15 pluggable platform ports and runtime conversion helpers |
-| `ekam-android` | `CollectEvents`, `collectState`, `RenderLoadable`, `SavedStateHandle.persist`, navigation adapter |
+| `ekam-android` | Lightweight Android/Compose host (`CollectEvents`, `collectState`, `RenderLoadable`, `SavedStateHandle.persist`, embedded Lint rule) — independent of `ekam-platform` |
+| `ekam-platform` | Optional 15 pluggable platform ports, `ComposeEkamNavigator`, `LocalEkamPlatform`, and runtime conversion helpers |
 | `ekam-hilt` | Hilt runtime, observer, and network-interceptor multibindings |
 | `ekam-testing` | `StoreTestHarness` (`store.test(this)`), `TestEkamDispatchers`, `TestClock`, fakes, BDD Compose Robot |
 | `ekam-ai-api` | Standalone provider-neutral AI contracts and version-gated prompt catalog |

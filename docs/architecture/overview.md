@@ -7,8 +7,8 @@ Ekam separates the serialized state runtime from Android integration, dependency
 | Module | Actual role | Dependency notes |
 |---|---|---|
 | `:ekam-core` | Pure-JVM Unified 6-Verb MVI DSL (`@EkamDsl`), single-writer FIFO actor, keyed `task(...)` scheduler (`TaskMode`, `debounce`, `TaskRetryPolicy`), `observe(...)` (`ObserveMode`, `ObserveRetryPolicy`), `StoreObserver`, platform-neutral `StatePersistence` | Foundation module; depends on Kotlin coroutines only. |
-| `:ekam-platform` | Android-backed platform service contracts/default adapters and runtime conversion helpers | Android library; exposes `:ekam-core`. |
-| `:ekam-android` | `CollectEvents`, `collectState()`, `SavedStateHandle.persist(...)`, Compose navigation adapter | Android library; exposes core and platform. Publishes the custom Lint artifact. |
+| `:ekam-platform` | Optional Android-backed platform service ports/default adapters, `ComposeEkamNavigator`, `LocalEkamPlatform`, and runtime conversion helpers | Android library; exposes `:ekam-core`. |
+| `:ekam-android` | Lightweight Android/Compose MVI host (`CollectEvents`, `collectState()`, `SavedStateHandle.persist(...)`, `RenderLoadable`) | Android library; exposes `:ekam-core` only (independent of `:ekam-platform`). Publishes the custom Lint artifact. |
 | `:ekam-hilt` | Hilt bindings for `EkamPlatform`, `EkamRuntime`, platform ports, and `StoreObserver`/`EkamNetworkInterceptor` multibindings | Optional Android library; depends on platform. |
 | `:ekam-testing` | `StoreTestHarness` (`store.test(this)`), `TestClock`, `TestEkamDispatchers`, platform fakes, `EkamComposeRobot` | Test support module; exposes core, platform, and Android test APIs. |
 | `:ekam-tooling` | Opt-in inspector observer/registry, ADR-012 wire protocol, strict-mode validation, read-only time-travel projection | Kotlin/JVM module; depends on core. |
@@ -65,7 +65,6 @@ flowchart TB
   InspectorFeature --> Tooling
   Samples --> Android
   Platform --> Core
-  Android --> Platform
   Android --> Core
   Hilt --> Platform
   Testing -. test support .-> Android

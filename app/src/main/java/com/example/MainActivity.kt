@@ -77,7 +77,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
-import com.ekam.mvi.android.LocalEkamPlatform
+import com.ekam.mvi.platform.LocalEkamPlatform
 import com.ekam.mvi.android.SavedStateHandleBridge
 import com.ekam.mvi.core.EkamExperimentalApi
 import com.ekam.mvi.inspector.EkamInspectorRegistry

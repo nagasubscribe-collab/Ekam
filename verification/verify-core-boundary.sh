@@ -33,4 +33,18 @@ for path in "${legacy_paths[@]}"; do
   [[ ! -e "$path" ]] || { echo "Superseded source/fixture must be deleted: $path"; exit 1; }
 done
 
-echo "Core/tooling dependency boundary and clean-break source removal verified."
+android_main="ekam-android/src/main/kotlin"
+android_test="ekam-android/src/test/kotlin"
+android_build="ekam-android/build.gradle.kts"
+
+# :ekam-android must stay lightweight and independent of :ekam-platform (and its vendor/service deps).
+if grep -R -n 'import com\.ekam\.mvi\.platform' "$android_main" "$android_test"; then
+  echo ":ekam-android must not import :ekam-platform."
+  exit 1
+fi
+if grep -E -n '(^|[[:space:]])(api|implementation|testImplementation)[[:space:]]*\((projects\.ekamPlatform|project\(":ekam-platform"\))\)' "$android_build"; then
+  echo ":ekam-android must not depend on :ekam-platform."
+  exit 1
+fi
+
+echo "Core/tooling/android dependency boundaries and clean-break source removal verified."

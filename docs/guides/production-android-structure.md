@@ -11,14 +11,13 @@ flowchart TB
   Data[data: repositories and data sources]
   Domain[domain: models and use cases]
   EkamAndroid[ekam-android]
-  EkamPlatform[ekam-platform]
+  EkamPlatform[ekam-platform optional]
   EkamCore[ekam-core]
   Hilt[ekam-hilt optional]
   Feature --> EkamAndroid
   Feature --> Domain
   Feature --> Data
   Data --> Domain
-  EkamAndroid --> EkamPlatform
   EkamAndroid --> EkamCore
   EkamPlatform --> EkamCore
   App --> Feature
