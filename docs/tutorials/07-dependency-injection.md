@@ -66,7 +66,7 @@ class TasksViewModel @Inject constructor(
 ) : ViewModel() {
   private val store = tasksStore.create(
     scope = viewModelScope,
-    persistence = savedStateHandle.persist("tasks_draft", TasksStateSaver),
+    persistence = savedStateHandle.persist(TasksStateSaver, prefix = "tasks_draft_"),
   )
   val state: StateFlow<TasksState> = store.state
   val events: Flow<TasksEvent> = store.events

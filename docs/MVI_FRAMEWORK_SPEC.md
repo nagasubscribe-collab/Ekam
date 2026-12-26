@@ -50,7 +50,7 @@ The six `@EkamDsl` verbs:
 - **Observers:** `StoreObserver` transition/task/observe/persistence callbacks run on a bounded asynchronous queue (slow observers never block the actor; saturation increments `droppedObserverNotificationCount`). Lifecycle callbacks (`onStoreCreated`, `onStoreClosed`) are synchronous and exception-isolated.
 - **Persistence & shutdown:** Core persistence (`StatePersistence<S>` / `StateSaver<S>`) restores synchronously before `onStart` and writes asynchronously on `runtime.dispatchers.io` via a conflated queue. `close()` / `closeAndJoin()` drains persistence and observer queues before invoking `onStoreClosed` and `onClose`.
 
-See [ADR-013](../../feature/adrs/ADR-013-child-store-composition.md) and [ADR-014](../../feature/adrs/ADR-014-ekam-1.0-architecture-ratification.md) for ratified contracts.
+See [ADR-013](../feature/adrs/ADR-013-child-store-composition.md) and [ADR-014](../feature/adrs/ADR-014-ekam-1.0-architecture-ratification.md) for ratified contracts.
 
 ## 4. Module boundaries
 

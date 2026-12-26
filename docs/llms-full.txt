@@ -13,15 +13,15 @@ This single-file reference gives AI coding assistants the exact, zero-assumption
   - `fun close()` / `suspend fun closeAndJoin()` (idempotent shutdown)
 - `typealias StateStore<S, A> = EkamStore<S, A, Nothing>`
 - Factories:
-  - `createStore<S, A, E>(name, initialState, scope, runtime = EkamRuntime(), config = runtime.defaultStoreConfig, persistence = null, onStatePersisted = {}, onClose = {}) { ... }`
-  - `createStateStore<S, A>(name, initialState, scope, runtime = EkamRuntime(), config = runtime.defaultStoreConfig, persistence = null, onStatePersisted = {}, onClose = {}) { ... }`
+  - `createStore<S, A, E>(initialState, scope, name = "EkamStore", runtime = EkamRuntime(), config = runtime.defaultStoreConfig, persistence = null, onStatePersisted = null, onClose = null) { ... }`
+  - `createStateStore<S, A>(initialState, scope, name = "EkamStore", runtime = EkamRuntime(), config = runtime.defaultStoreConfig, persistence = null, onStatePersisted = null, onClose = null) { ... }`
 - **NO** marker interfaces (`EkamState`, `EkamIntent`, `EkamEffect`), **NO** public `Command` generic, **NO** `SimpleEkamStore`, **NO** `Reducer`/`EffectHandler`, **NO** `EkamViewModel`.
 
 ## The 6 Verbs (`@EkamDsl`)
 
-1. `on<ActionSubtype> { action -> ... }` — exact concrete class match; duplicate registration throws `IllegalStateException` at build time. Synchronous & pure.
+1. `on<ActionSubtype> { action -> ... }` — exact concrete class match; abstract/interface types and duplicate registrations throw `IllegalArgumentException` (naming the store) at build time. Synchronous & pure.
 2. `onStart { ... }` — runs once on store start, after optional synchronous `StatePersistence.restore`.
-3. `observe(flow, name, mode = ObserveMode.AlwaysActive, retry = ObserveRetryPolicy.None) { value -> ... }` — collects continuous `Flow`s tied to store scope; supports `ObserveMode.WhileSubscribed(stopTimeout = 5.seconds)`.
+3. `observe(flow, name, mode = ObserveMode.AlwaysActive, retry: ObserveRetryPolicy? = null, onError = null) { value -> ... }` — collects continuous `Flow`s tied to store scope; supports `ObserveMode.WhileSubscribed(stopTimeout = 5.seconds)`.
 4. `update { copy(...) }` — pure, synchronous state mutation (`(@EkamDsl S).() -> S`); `@EkamDsl` blocks `suspend`, `task`, and `emitEvent` inside `update`.
 5. `task(key, mode = TaskMode.Latest, debounce = Duration.ZERO, retry = TaskRetryPolicy.None, onError = { ... }) { ... }` — keyed async work (`TaskMode.Latest`, `Sequential`, `Drop`, `Concurrent`). Inside `TaskScope`, `currentState`, `suspend fun update`, and `suspend fun emitEvent` route back through the single-writer actor. `CancellationException` is ALWAYS rethrown before retry or `onError`.
 6. `emitEvent(event)` — ephemeral UI cues only (snackbars, navigation, haptics). Dialogs, banners, and persistent errors belong in state.

@@ -38,7 +38,7 @@ task(
   mode = TaskMode.Sequential,
   retry = TaskRetryPolicy(
     maxAttempts = 3,
-    initialDelayMs = 250,
+    initialDelay = 250.milliseconds,
     shouldRetry = { it is IOException },
   ),
   onError = { failure ->
@@ -66,8 +66,8 @@ val store = createStore<AppState, AppAction, AppEvent>(
   observe(
     flow = platform.connectivity.status,
     name = "connectivity",
-    mode = ObserveMode.WhileSubscribed(stopTimeoutMs = 2_000),
-    retry = ObserveRetryPolicy(maxAttempts = 3, initialDelayMs = 500),
+    mode = ObserveMode.WhileSubscribed(stopTimeout = 2.seconds),
+    retry = ObserveRetryPolicy(maxAttempts = 3, initialDelay = 500.milliseconds),
     onError = { failure ->
       update { copy(connectivityError = failure.message) }
     },
@@ -78,7 +78,7 @@ val store = createStore<AppState, AppAction, AppEvent>(
 ```
 
 - `ObserveMode.AlwaysActive` collects for the full store lifetime.
-- `ObserveMode.WhileSubscribed(stopTimeoutMs)` collects only while `store.state` has active subscribers, stopping after the configured timeout.
+- `ObserveMode.WhileSubscribed(stopTimeout)` collects only while `store.state` has active subscribers, stopping after the configured timeout.
 - `ObserveRetryPolicy` is separate from `TaskRetryPolicy` because stream and task lifecycles differ.
 - Both `onEach` and `onError` route through the single-writer actor via suspending `send` so emissions and recovery are never silently dropped under backpressure.
 

@@ -36,7 +36,7 @@ object CheckoutStateSaver : StateSaver<CheckoutState> {
 }
 ```
 
-The `:ekam-android` module's `SavedStateHandle.persist(key, saver)` connects this contract to `SavedStateHandle` while keeping Android types out of `:ekam-core`. The bridge stores schema metadata, invokes `migrate(...)` before `restore(...)`, validates supported values, and enforces a conservative payload budget. If data is missing or incompatible, restore falls back safely to `initialState`.
+The `:ekam-android` module's `SavedStateHandle.persist(saver, prefix = ...)` connects this contract to `SavedStateHandle` while keeping Android types out of `:ekam-core`. The bridge stores schema metadata, invokes `migrate(...)` before `restore(...)`, validates supported values, and enforces a conservative payload budget. If data is missing or incompatible, restore falls back safely to `initialState`.
 
 Pass the resulting `StatePersistence<S>` into `createStore(..., persistence = ...)`:
 - `restore(initialState)` runs synchronously before `createStore` returns (and before `onStart`).
@@ -64,7 +64,7 @@ val store = createStore<CheckoutState, CheckoutAction, CheckoutEvent>(
   initialState = CheckoutState(),
   scope = viewModelScope,
   runtime = runtime,
-  persistence = savedStateHandle.persist("checkout_draft", CheckoutStateSaver),
+  persistence = savedStateHandle.persist(CheckoutStateSaver, prefix = "checkout_draft_"),
 ) {
   on<CheckoutAction.NoteChanged> { action ->
     update { copy(deliveryNote = action.value) }

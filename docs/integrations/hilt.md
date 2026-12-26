@@ -54,7 +54,7 @@ class SearchViewModel @Inject constructor(
 ) : ViewModel() {
   private val store = searchStore.create(
     scope = viewModelScope,
-    persistence = savedStateHandle.persist("search_draft", SearchStateSaver),
+    persistence = savedStateHandle.persist(SearchStateSaver, prefix = "search_draft_"),
   )
   val state: StateFlow<SearchState> = store.state
   val events: Flow<SearchEvent> = store.events

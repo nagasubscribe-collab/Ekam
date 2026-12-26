@@ -67,7 +67,7 @@ This is expected. `store.events` is a bounded single-consumer stream. Multiple c
 
 A screen leaving composition does not immediately close its `ViewModel` during configuration changes or back-stack retention. Conversely, a store created inside a composable or an untracked coroutine may outlive the screen unexpectedly.
 
-**Fix:** Always host standalone stores in a thin `ViewModel` (`store.close()` in `onCleared()`). Keep async work inside `task(...)` and use `ObserveMode.WhileSubscribed(stopTimeoutMs)` for flows that should pause when no UI subscribes to `state`.
+**Fix:** Always host standalone stores in a thin `ViewModel` (`store.close()` in `onCleared()`). Keep async work inside `task(...)` and use `ObserveMode.WhileSubscribed(stopTimeout)` for flows that should pause when no UI subscribes to `state`.
 
 ## A child store stops (or stays alive) unexpectedly when its parent closes
 
@@ -81,7 +81,7 @@ Check the parent's `onClose` callback (ADR-013):
 
 ## Persistence appears to skip intermediate states or restores defaults
 
-Persistence writes run asynchronously on `runtime.dispatchers.io` via a conflated queue—slow storage skips intermediate snapshots and persists the latest state. On Android, `SavedStateHandle.persist(key, saver)` falls back to `initialState` if the saved schema version is incompatible, unrecognized, or exceeds the payload budget.
+Persistence writes run asynchronously on `runtime.dispatchers.io` via a conflated queue—slow storage skips intermediate snapshots and persists the latest state. On Android, `SavedStateHandle.persist(saver, prefix = ...)` falls back to `initialState` if the saved schema version is incompatible, unrecognized, or exceeds the payload budget.
 
 **Fix:** Persist compact durable user input/drafts only, bump `schemaVersion` with a `migrate(...)` implementation when changing keys, and store durable domain records in repositories/databases.
 

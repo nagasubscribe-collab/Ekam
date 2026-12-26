@@ -95,7 +95,7 @@ Use stable, domain-meaningful keys. Different keys are independent scheduling la
 Use `observe(flow, name, mode, retry, onError) { value -> ... }` to collect external `Flow`s safely on the store scope:
 
 - **`ObserveMode.AlwaysActive`** collects for the full store lifetime.
-- **`ObserveMode.WhileSubscribed(stopTimeoutMs)`** collects only while `store.state` has active subscribers, stopping after the configured timeout.
+- **`ObserveMode.WhileSubscribed(stopTimeout)`** collects only while `store.state` has active subscribers, stopping after the configured timeout.
 - **`ObserveRetryPolicy`** is separate from `TaskRetryPolicy` because stream and task lifecycles differ.
 - Both `onEach` and `onError` suspend on `queue.send(...)` + actor acknowledgement so stream values and error recovery are never silently dropped under actor queue backpressure.
 
@@ -133,7 +133,7 @@ Per [ADR-013](../../feature/adrs/ADR-013-child-store-composition.md), child stor
 
 Core restores synchronously through `StatePersistence.restore(initialState)` before `createStore` returns (and before `onStart`). After state commits, persistence writes run asynchronously on `runtime.dispatchers.io` via a conflated queue so slow storage never blocks transitions.
 
-On Android, `SavedStateHandle.persist(key, saver)` from `:ekam-android` supplies the adapter while keeping AndroidX types out of `:ekam-core`.
+On Android, `SavedStateHandle.persist(saver, prefix = ...)` from `:ekam-android` supplies the adapter while keeping AndroidX types out of `:ekam-core`.
 
 ## Lifecycle checklist
 

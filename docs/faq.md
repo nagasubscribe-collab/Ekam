@@ -58,7 +58,7 @@ No. `on<Action>` handlers are synchronous and `update { ... }` is pure and guard
 
 ### How do I persist state across process death?
 
-Implement platform-neutral `StateSaver<State>` in `:ekam-core`, then bridge it in your thin `ViewModel` via `savedStateHandle.persist("key", saver)` from `:ekam-android`. Restore runs synchronously before `onStart`; writes run asynchronously on `runtime.dispatchers.io` via a conflated queue.
+Implement platform-neutral `StateSaver<State>` in `:ekam-core`, then bridge it in your thin `ViewModel` via `savedStateHandle.persist(saver, prefix = ...)` from `:ekam-android`. Restore runs synchronously before `onStart`; writes run asynchronously on `runtime.dispatchers.io` via a conflated queue.
 
 ### How do child stores work?
 
