@@ -9,9 +9,9 @@ This page is the navigation index for Ekam 1.0's Unified 6-Verb MVI DSL. The can
 - `createStore<S, A, E>(...)` and `createStateStore<S, A>(...)` — unambiguous store factory functions.
 - `@EkamDsl` — compile-time DSL marker applied to `StoreBuilder`, `HandlerScope`, `TaskScope`, and the `update` receiver (`(@EkamDsl S).() -> S`).
 - The 6 verbs:
-  - `StoreBuilder.on<ActionSubtype>` — exact concrete class handler (duplicate registration fails fast).
+  - `StoreBuilder.on<ActionSubtype>` — exact concrete class handler (abstract/interface types and duplicate registrations fail fast with `IllegalArgumentException` naming the store).
   - `StoreBuilder.onStart` — one-time startup handler (runs after synchronous restore).
-  - `StoreBuilder.observe(flow, name, mode, retry)` — continuous flow collection (`ObserveMode.AlwaysActive`, `ObserveMode.WhileSubscribed(stopTimeout)`).
+  - `StoreBuilder.observe(flow, name, mode, retry, onError)` — continuous flow collection (`ObserveMode.AlwaysActive`, `ObserveMode.WhileSubscribed(stopTimeout)`, optional `ObserveRetryPolicy`, actor-routed `onError`).
   - `HandlerScope.update` / `TaskScope.update` — pure synchronous state transition routed through the single-writer actor.
   - `HandlerScope.task(key, mode, debounce, retry, onError)` — keyed async task (`TaskMode.Latest`, `Sequential`, `Drop`, `Concurrent`; `TaskRetryPolicy`; always rethrows `CancellationException`).
   - `HandlerScope.emitEvent` / `TaskScope.emitEvent` — bounded single-consumer ephemeral UI event.

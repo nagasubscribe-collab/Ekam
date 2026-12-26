@@ -193,7 +193,7 @@ class CatalogViewModel @Inject constructor(
 ) : ViewModel() {
   private val store = catalogStore.create(
     scope = viewModelScope,
-    persistence = savedStateHandle.persist("catalog_draft", CatalogStateSaver),
+    persistence = savedStateHandle.persist(CatalogStateSaver, prefix = "catalog_draft_"),
   )
   val state: StateFlow<CatalogState> = store.state
   val events: Flow<CatalogEvent> = store.events
@@ -213,7 +213,7 @@ In your Compose route:
 
 ## 6. Persistence and process recreation
 
-Implement `StateSaver<S>` in pure Kotlin and bridge it in the thin `ViewModel` via `savedStateHandle.persist("key", saver)` from `:ekam-android`. Persist compact, versioned draft/selection state only; durable business data belongs in repositories/databases.
+Implement `StateSaver<S>` in pure Kotlin and bridge it in the thin `ViewModel` via `savedStateHandle.persist(saver, prefix = ...)` from `:ekam-android`. Persist compact, versioned draft/selection state only; durable business data belongs in repositories/databases.
 
 ## 7. Dependency injection and runtime
 
