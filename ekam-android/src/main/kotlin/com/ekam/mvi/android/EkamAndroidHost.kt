@@ -1,10 +1,8 @@
 package com.ekam.mvi.android
 
-import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.Lifecycle
@@ -12,15 +10,11 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.navigation.NavHostController
 import com.ekam.mvi.core.EkamError
 import com.ekam.mvi.core.EkamStore
 import com.ekam.mvi.core.Loadable
 import com.ekam.mvi.core.StatePersistence
 import com.ekam.mvi.core.StateSaver
-import com.ekam.mvi.platform.EkamNavigator
-import com.ekam.mvi.platform.EkamPlatform
-import com.ekam.mvi.platform.EkamRoute
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -313,39 +307,4 @@ fun <T> RenderLoadable(
     is Loadable.Failure -> onFailure(loadable.error, loadable.previous)
     is Loadable.Success -> onSuccess(loadable.data)
   }
-}
-
-/**
- * Default [EkamNavigator] implementation backed by Jetpack Navigation Compose ([NavHostController]),
- * decoupling `:feature:*` modules from direct `NavHostController` references.
- *
- * @property navController Underlying Jetpack Navigation controller managed by `:app`.
- */
-class ComposeEkamNavigator(
-  private val navController: NavHostController,
-) : EkamNavigator {
-  override fun navigate(route: EkamRoute, popUpToRoute: String?, inclusive: Boolean) {
-    navController.navigate(route.route) {
-      launchSingleTop = true
-      if (popUpToRoute != null) {
-        popUpTo(popUpToRoute) { this.inclusive = inclusive }
-      }
-    }
-  }
-
-  override fun popBackStack(): Boolean = navController.popBackStack()
-
-  override fun openDeepLink(uri: String): Boolean = runCatching {
-    navController.navigate(Uri.parse(uri))
-    true
-  }.getOrDefault(false)
-}
-
-/**
- * CompositionLocal providing the active [EkamPlatform] service registry to Jetpack Compose trees.
- *
- * Wrap your root Composable with `CompositionLocalProvider(LocalEkamPlatform provides platform) { ... }`.
- */
-val LocalEkamPlatform = compositionLocalOf<EkamPlatform> {
-  error("No EkamPlatform provided. Wrap your root UI with CompositionLocalProvider(LocalEkamPlatform provides platform).")
 }

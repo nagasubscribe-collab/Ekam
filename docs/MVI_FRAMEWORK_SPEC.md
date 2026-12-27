@@ -58,13 +58,13 @@ See [ADR-013](../feature/adrs/ADR-013-child-store-composition.md) and [ADR-014](
 |---|---|
 | `:ekam-core` | Pure-JVM Unified 6-Verb DSL, single-writer actor, keyed task scheduler, `observe`, `StoreObserver`, platform-neutral `StatePersistence` |
 | `:ekam-tooling` | Opt-in inspector registry, strict-mode validation, trace snapshots, read-only time travel, ADR-012 wire protocol |
-| `:ekam-platform` | Android platform service ports, default adapters, and `EkamPlatform.toEkamRuntime()` |
-| `:ekam-android` | `CollectEvents`, `collectState()`, `SavedStateHandle.persist(...)`, Compose navigation adapter, published Lint rule |
+| `:ekam-platform` | Optional Android platform service ports, default adapters, `ComposeEkamNavigator`, `LocalEkamPlatform`, and `EkamPlatform.toEkamRuntime()` |
+| `:ekam-android` | Lightweight Android/Compose host (`CollectEvents`, `collectState()`, `SavedStateHandle.persist(...)`, `RenderLoadable`, published Lint rule) — independent of `:ekam-platform` |
 | `:ekam-hilt` | Optional Hilt bindings for `EkamPlatform`, `EkamRuntime`, ports, and `StoreObserver`/`EkamNetworkInterceptor` multibindings |
 | `:ekam-testing` | `StoreTestHarness` (`store.test(this)`), `TestClock`, `TestEkamDispatchers`, platform fakes, `EkamComposeRobot` |
 | `:ekam-ai-api`, `:ekam-flow-model` | Optional standalone AI contracts/prompts and runtime flow graph model |
 
-`:ekam-core` has zero dependency on Android, Compose, Hilt, or tooling.
+`:ekam-core` has zero dependency on Android, Compose, Hilt, or tooling; `:ekam-android` depends only on `:ekam-core` and AndroidX Lifecycle/Compose (never `:ekam-platform`).
 
 ## 5. Android hosting & child-store composition
 

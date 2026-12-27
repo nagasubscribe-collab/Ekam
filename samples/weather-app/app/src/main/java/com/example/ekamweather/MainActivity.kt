@@ -16,7 +16,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.ekam.mvi.android.ComposeEkamNavigator
+import com.ekam.mvi.platform.ComposeEkamNavigator
 import com.example.ekamweather.domain.WeatherRepository
 import com.example.ekamweather.presentation.WeatherPlatformPorts
 import com.example.ekamweather.presentation.WeatherRoute

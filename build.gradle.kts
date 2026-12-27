@@ -49,7 +49,12 @@ tasks.register("verifyStudioOptionalDependencies") {
         "$path unexpectedly depends on optional Studio modules: ${leakedProjects.joinToString()}"
       }
     }
-    logger.lifecycle("Studio optional dependency boundary verified for ${consumers.joinToString()}")
+    val androidProjects = linkedSetOf<String>()
+    collectProjectDependencies(":ekam-android", androidProjects)
+    check(":ekam-platform" !in androidProjects) {
+      ":ekam-android must remain decoupled from :ekam-platform (resolved: ${androidProjects.joinToString()})"
+    }
+    logger.lifecycle("Studio and Android/platform optional dependency boundaries verified for ${consumers.joinToString()}")
   }
 }
 // Robolectric uses JDK internals for Android runtime emulation on Java 21.

@@ -12,10 +12,8 @@ dependencies {
   // Package Ekam custom lint checks in the published Android AAR.
   lintPublish(project(":ekam-lint"))
   api(projects.ekamCore)
-  api(projects.ekamPlatform)
   api(libs.androidx.lifecycle.runtime.compose)
   api(libs.androidx.lifecycle.viewmodel.compose)
-  api(libs.androidx.navigation.compose)
   implementation(libs.androidx.core.ktx)
   implementation(libs.kotlinx.coroutines.android)
 

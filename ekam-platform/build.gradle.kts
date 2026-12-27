@@ -9,6 +9,12 @@ android {
 
 dependencies {
   api(projects.ekamCore)
+  api(libs.androidx.navigation.compose)
+  constraints {
+    api(libs.androidx.lifecycle.runtime.compose)
+    api(libs.androidx.lifecycle.viewmodel.compose)
+    api(libs.androidx.lifecycle.runtime.ktx)
+  }
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.datastore.preferences)
   implementation(libs.androidx.work.runtime.ktx)

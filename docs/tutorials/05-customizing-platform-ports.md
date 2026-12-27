@@ -40,7 +40,7 @@ These defaults already use real Android, Jetpack, OkHttp, or ML Kit APIs with no
 | **Background Sync** (`EkamWorkScheduler`) | `WorkManagerEkamScheduler` | Real **Jetpack WorkManager** (`EkamSyncWorker`) | Replace `EkamSyncWorker.doWork()` (or swap adapter) with your real sync work |
 | **Performance** (`EkamPerformanceTracer`) | `AndroidPerfettoTracer` | Real Android **`Trace` (Perfetto)** sections + Inspector buffer | None |
 | **On-Device AI** (`EkamOnDeviceAi`) | `HybridOnDeviceAi` | Real **ML Kit GenAI / Gemini Nano** via Android AICore (API 26+) with automatic fallback to `LocalOnDeviceNlpAi` | Zero API keys or `google-services.json`; if `minSdk < 26`, include `<uses-sdk tools:overrideLibrary="com.google.mlkit.genai.prompt, com.google.mlkit.genai.common" />` in `AndroidManifest.xml` |
-| **Navigation** (`EkamNavigator`) | `NoOpEkamNavigator` (`:ekam-platform`) + **`ComposeEkamNavigator`** (`:ekam-android`) | Real Jetpack Navigation Compose bridge in `:ekam-android` | Pass `ComposeEkamNavigator(navController)` into `EkamPlatform.build` |
+| **Navigation** (`EkamNavigator`) | `NoOpEkamNavigator` + **`ComposeEkamNavigator`** (`:ekam-platform`) | Real Jetpack Navigation Compose bridge in `:ekam-platform` | Pass `ComposeEkamNavigator(navController)` into `EkamPlatform.build` |
 
 ### Local, In-Memory & Simulated Defaults (8 Ports)
 
