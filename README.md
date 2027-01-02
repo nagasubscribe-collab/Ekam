@@ -24,13 +24,120 @@
 
 **[Explore the Ekam documentation](https://nagasubscribe-collab.github.io/Ekam/#/)** — practical guides, tutorials, API reference, architecture, and Ekam Studio.
 
+## Start Lightweight — Add Only What You Need
+
+You do **not** have to adopt a platform suite, DI framework, or inspector to use Ekam. Start with just the MVI core and add outer modules only if you want them:
+
+| Adoption Tier | Modules | What It Pulls In |
+|---|---|---|
+| **Core MVI (pure JVM)** | `:ekam-core` (+ `:ekam-testing`) | **Only `kotlinx-coroutines-core`**. Zero Android, Compose, Hilt, or reflection dependencies. |
+| **Android + Compose MVI** | `:ekam-core` + `:ekam-android` | Only `:ekam-core` + AndroidX Lifecycle & Compose (`CollectEvents`, `SavedStateHandle.persist`, Lint). **No** OkHttp, DataStore, WorkManager, Navigation, ML Kit, or `:ekam-platform` pulled in (enforced in CI). |
+| **Opt-in Add-ons** | `:ekam-hilt`, `:ekam-platform`, `:ekam-tooling`, `:studio:desktop`, `:ekam-ai-api` | Strictly optional. Add Hilt helpers, 15 testable Android platform ports, live Studio inspector, or AI proposal contracts only where your app needs them. |
+
+## Before vs. After: Why Not Plain `ViewModel` + `StateFlow`?
+
+Plain `ViewModel` + `MutableStateFlow` works great for simple screens. The pain starts the moment a screen combines **debounced search** and a **double-tap-safe submit** with one-shot snackbars:
+
+<details open>
+<summary><strong>Before — Plain ViewModel + StateFlow + Channel (hidden coroutine footguns)</strong></summary>
+
+```kotlin
+class CheckoutViewModel(private val repo: CheckoutRepository) : ViewModel() {
+  private val _state = MutableStateFlow(CheckoutState())
+  val state: StateFlow<CheckoutState> = _state.asStateFlow()
+  private val _events = Channel<CheckoutEvent>(Channel.BUFFERED)
+  val events: Flow<CheckoutEvent> = _events.receiveAsFlow()
+
+  private var searchJob: Job? = null
+  private var submitJob: Job? = null // Easy to forget cancellation / double-tap race
+
+  fun onQueryChanged(query: String) {
+    _state.update { it.copy(query = query, isSearching = true, error = null) }
+    searchJob?.cancel()
+    searchJob = viewModelScope.launch {
+      delay(300) // Manual debounce; hard to reason about with rapid cancellations
+      try {
+        val items = repo.search(query)
+        _state.update { it.copy(results = items, isSearching = false) }
+      } catch (e: Exception) {
+        // Bug #1: catches CancellationException unless you manually rethrow it!
+        // Bug #2: a late failure from an old request can overwrite newer state!
+        _state.update { it.copy(isSearching = false, error = e.message) }
+      }
+    }
+  }
+
+  fun onSubmit() {
+    if (submitJob?.isActive == true) return // Bug #3: non-atomic check-then-act off-main
+    submitJob = viewModelScope.launch {
+      _state.update { it.copy(isSubmitting = true) }
+      runCatching { repo.submit(_state.value.cart) } // Bug #4: runCatching swallows CancellationException!
+        .onSuccess { _events.send(CheckoutEvent.NavigateReceipt(it.id)) }
+        .onFailure { _state.update { s -> s.copy(isSubmitting = false, error = it.message) } }
+    }
+  }
+}
+```
+
+</details>
+
+<details open>
+<summary><strong>After — Ekam 6-Verb Store (actor-serialized, cancel-safe, pure JVM testable)</strong></summary>
+
+```kotlin
+fun createCheckoutStore(
+  scope: CoroutineScope,
+  repo: CheckoutRepository,
+  runtime: EkamRuntime = EkamRuntime(),
+) = createStore<CheckoutState, CheckoutAction, CheckoutEvent>(
+  name = "CheckoutStore",
+  initialState = CheckoutState(),
+  scope = scope,
+  runtime = runtime,
+) {
+  on<CheckoutAction.QueryChanged> { action ->
+    update { copy(query = action.query, isSearching = true, error = null) }
+    task(
+      key = "search",
+      mode = TaskMode.Latest,          // Auto-cancels stale searches; prevents ghost onError writes
+      debounce = 300.milliseconds,     // Built-in virtual-clock-friendly debounce
+      onError = { e -> update { copy(isSearching = false, error = e.message) } },
+    ) {
+      val items = repo.search(action.query)
+      update { copy(results = items, isSearching = false) } // Routed back through single-writer actor
+    }
+  }
+
+  on<CheckoutAction.Submit> {
+    task(
+      key = "submit",
+      mode = TaskMode.Drop,            // Atomic double-tap protection while in flight
+      onError = { e -> update { copy(isSubmitting = false, error = e.message) } },
+    ) {
+      update { copy(isSubmitting = true) }
+      val receipt = repo.submit(currentState.cart)          // CancellationException always rethrows
+      update { copy(isSubmitting = false) }
+      emitEvent(CheckoutEvent.NavigateReceipt(receipt.id))
+    }
+  }
+}
+```
+
+</details>
+
+What changed:
+- **Zero manual `Job?` bookkeeping** — `TaskMode.Latest`, `Drop`, `Sequential`, and `Concurrent` are first-class runtime primitives.
+- **No `CancellationException` traps** — cancellation is always rethrown, never retried, and never passed to `onError`.
+- **No stale ghost writes** — `Latest` / `Drop` release admission atomically under the actor, and every `update`/`emitEvent` from `TaskScope` routes back through the single-writer FIFO queue.
+- **Zero Android dependency in tests** — the store runs on pure JVM with deterministic virtual time (`store.test(this)`).
+
 ## The 6-Verb Unified DSL
 
 Every store—from a 10-line counter to a production search or checkout screen—uses the exact same 6 verbs inside `createStore<State, Action, Event>(...)` (or `createStateStore<State, Action>(...)` when no one-shot events are needed). No marker interfaces, no public `Command` generic, no `EffectHandler`, and no Tier-1/Tier-2 split.
 
 | Verb | Where | Purpose | Guarantees |
 |---|---|---|---|
-| `on<ActionSubtype> { action -> ... }` | `StoreBuilder` | Handle an exact concrete action type | Synchronous & pure; duplicate registration fails fast at build time |
+| `on<ActionSubtype> { action -> ... }` | `StoreBuilder` | Handle an exact concrete action type | Synchronous & pure; duplicate or abstract/interface registration fails fast at build time |
 | `onStart { ... }` | `StoreBuilder` | Run once on store start (after state restore) | Synchronous; launch startup `task(...)` work without `ViewModel.init` boilerplate |
 | `observe(flow, name, mode) { value -> ... }` | `StoreBuilder` | Collect continuous `Flow` tied to store scope | Supports `AlwaysActive` & `WhileSubscribed`; emissions route through the actor |
 | `update { copy(...) }` | `HandlerScope` / `TaskScope` | Pure, synchronous state transition | `@EkamDsl` blocks `suspend`, `task`, and `emitEvent` inside `update` at compile time |
@@ -210,13 +317,45 @@ class SearchStoreTest {
 }
 ```
 
+## How Ekam Compares (and When Not to Use It)
+
+| Framework | Authoring Model | Keyed Concurrency, Debounce & Retry | Compile-Time Guardrails | Platforms | Best Fit |
+|---|---|---|---|---|---|
+| **Ekam MVI 1.0** | 6-verb `@EkamDsl` (`on`, `onStart`, `observe`, `update`, `task`, `emitEvent`) over a single-writer FIFO actor | Built-in (`Latest`, `Sequential`, `Drop`, `Concurrent`, `debounce`, `TaskRetryPolicy`, `ObserveRetryPolicy`) | `@EkamDsl` blocks `suspend`/`task`/`emitEvent` inside `update`; build-time duplicate/abstract `on<T>` checks | Android / JVM (KMP planned separately) | Android teams wanting strong coroutine concurrency semantics, low boilerplate, and predictable AI/human conventions |
+| **Plain `ViewModel` + `StateFlow`** | Ad-hoc `MutableStateFlow` + `viewModelScope.launch` | Manual (`Job?`, `delay`, `flatMapLatest`, custom locks) | None | Android / KMP | Small apps or simple forms with minimal async coordination |
+| **Orbit MVI** | `intent { reduce { ... }; postSideEffect(...) }` container DSL | Manual coroutine operators inside `intent` | Minimal DSL scoping | KMP + Android | Teams wanting minimal ceremony and mature KMP support today |
+| **MVIKotlin / Mobius** | Strict `Executor` + pure `Reducer` (+ `Bootstrapper` / `EffectHandler`) | Explicit effect/message routing (more boilerplate) | Strong structural separation across types | KMP + Android (MVIKotlin) / JVM (Mobius) | Teams needing strict Elm-style reducer purity across multiplatform targets |
+| **FlowMVI** | Plugin-based `Store` with composable middleware/plugins | Plugin & operator driven | Strong DSL + plugin lifecycle | KMP + Android | Multiplatform apps that want a rich, extensible plugin ecosystem |
+| **Mavericks** | `MavericksViewModel` + `Async<T>` + `setState` | `execute` helpers with `retainValue` / `Async` | Lifecycle/process-death conventions | Android | Legacy/existing Airbnb-style Android codebases (heavier ViewModel coupling) |
+| **Cash App Molecule** | `@Composable` functions emitting `StateFlow` | Compose `LaunchedEffect` / `produceState` | Compose compiler + runtime | KMP + Android | Teams that love expressing state machines directly in Compose runtime |
+
+### When **not** to choose Ekam today
+
+Be pragmatic—Ekam is probably **not** the right pick right now if:
+- **You need Kotlin Multiplatform (iOS/Desktop/Web) today.** Ekam 1.0 is deliberately Android/JVM-first (`:ekam-core` is pure JVM, Android-free); KMP targets are planned as a separate effort. Consider **Orbit MVI**, **FlowMVI**, **MVIKotlin**, or **Molecule** for KMP today.
+- **You need a Maven Central release right now.** Stable `1.0.0` is merged on `main`, but Maven Central publication is not finished yet—today you consume Ekam from source.
+- **Your screens are simple CRUD forms.** Plain `ViewModel` + `StateFlow` is zero dependencies and already plenty when you don't juggle cancelling/debounced/double-tap-guarded async workflows.
+- **You want `@Composable`-driven state derivation.** Use **Cash App Molecule** if your team prefers writing presenters inside the Compose runtime.
+
+## Built for Humans & AI Coding Agents
+
+Ad-hoc MVI codebases are hard for both new teammates and AI coding assistants: every screen invents its own `Job?` cancellation, error mapping, and event channel pattern.
+
+Ekam removes guesswork with one small, enforceable surface:
+- **One 6-verb grammar** (`on`, `onStart`, `observe`, `update`, `task`, `emitEvent`) across every feature.
+- **Compile-time `@EkamDsl` fences** that stop `suspend` calls, side effects, or nested tasks from leaking into `update { ... }`.
+- **First-class agent context shipped in-repo:**
+  - [`AGENTS.md`](AGENTS.md) & [`CLAUDE.md`](CLAUDE.md) — canonical architecture rules, quick-reference table, and copy-pasteable feature pattern.
+  - [`docs/llms-full.txt`](docs/llms-full.txt) — single-file LLM reference matching the current `main` API.
+  - [`.agents/skills/`](.agents/skills/) — dedicated skills for feature engineering, runtime debugging, and architecture review.
+
 ## Architecture
 
 ### Module boundaries
 
 ![Ekam 1.0 Module Architecture](docs/assets/ekam-module-architecture.svg)
 
-`:ekam-core` depends only on `kotlinx-coroutines-core`—Android, Compose, Hilt, Lint, and developer tooling sit in outer integration modules, and `:ekam-ai-api` remains standalone. `:ekam-bom` and `:ekam-catalog` align versions without adding runtime layers. See [Architecture Overview](https://nagasubscribe-collab.github.io/Ekam/#/architecture/overview) for full module details.
+`:ekam-core` depends only on `kotlinx-coroutines-core`, and `:ekam-android` depends only on `:ekam-core` plus AndroidX Lifecycle/Compose—completely decoupled from `:ekam-platform` and `navigation-compose` (verified in CI). `:ekam-hilt`, `:ekam-platform`, `:ekam-tooling`, `:studio:desktop`, and standalone `:ekam-ai-api` are strictly opt-in outer modules, while `:ekam-bom` and `:ekam-catalog` align versions without adding runtime layers. See [Architecture Overview](https://nagasubscribe-collab.github.io/Ekam/#/architecture/overview) for full module details.
 
 ### Store runtime execution
 
